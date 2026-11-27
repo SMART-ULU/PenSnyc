@@ -994,7 +994,7 @@ ALƏTLƏR:
    ✋ Seç — çərçivə çəkin və ya obyektə klikləyin; sürüşdürün, küncündən böyüdün.
    ✏️ Qələm — yenidən basın: 9 fırça (karandaş, fırça, kalliqrafiya, neon, sprey,
       qırıq / nöqtəli xətt, lazer), rəng seçici, şəffaflıq, 💧 damcı
-   Qələmi bir an saxlayın → xətt düzəlir (15°-yə yapışır). ⚙ → "Fiqur tanıma".
+   Qələmi bir an saxlayın → xətt düzəlir (15°-yə yapışır). ⚙ → ""Fiqur tanıma"".
    🖍️ Marker   🧹 Pozan (yenidən basın: bütöv xətt)
    🔤 Mətn   📝 Qeyd   🔷 2D/3D fiqurlar (bucaqlar avtomatik)
    📏 Xətkeş — kənarından çəkilən xətt düz olur; təkərlə fırladın.
