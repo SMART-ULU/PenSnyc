@@ -1,0 +1,106 @@
+name: PenSync yığımı
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Windows (PenSync.exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Yığ (tək fayl, .NET quraşdırmadan işləyir)
+        run: >
+          dotnet publish windows/PenSync/PenSync.csproj -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -p:DebugType=none -o out
+
+      - name: Paketi hazırla
+        shell: pwsh
+        run: |
+          $pkg = "PenSync_v9_Windows"
+          New-Item -ItemType Directory -Path "$pkg/app" -Force | Out-Null
+          Copy-Item out/PenSync.exe "$pkg/app/"
+          Copy-Item windows/installer/install.ps1, windows/installer/uninstall.ps1 "$pkg/app/"
+          Copy-Item "windows/installer/Qurasdir_(Install).bat", "windows/installer/Sil_(Uninstall).bat", "windows/installer/Birbasa_Islet_(Portable).bat" $pkg
+          Copy-Item docs/OXU_MENI.txt, docs/DEYISIKLIKLER.txt $pkg
+          Compress-Archive -Path $pkg -DestinationPath "$pkg.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PenSync_v9_Windows
+          path: PenSync_v9_Windows.zip
+
+  android:
+    name: Android (APK) + veb versiya
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Asılılıqlar
+        run: npm ci
+
+      - name: Android layihəsi
+        run: |
+          npx cap add android
+          npx @capacitor/assets generate --android || true
+          npx cap sync android
+          node scripts/prepare-android.js
+
+      - name: APK yığ
+        working-directory: android/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Faylları topla
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk ../PenSync_v9_Android.apk
+          cd www && zip -qr ../../PenSync_v9_Web.zip .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PenSync_v9_Android
+          path: PenSync_v9_Android.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PenSync_v9_Web
+          path: PenSync_v9_Web.zip
+
+  release:
+    name: Release (teq qoyulanda)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

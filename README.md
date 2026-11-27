@@ -1,0 +1,33 @@
+# PenSync v9
+
+Müəllimlər üçün interaktiv ekran lövhəsi: ekranın üstündə qələmlə yazmaq, 2D/3D fiqurlar
+(bucaqlar avtomatik), xətkeş, fənn simvolları, səsli video izah, əl yazısını çap mətninə çevirmək.
+
+| Platforma | Qovluq | Texnologiya |
+|---|---|---|
+| Windows 10/11 | `windows/PenSync` | C# / WPF (.NET 8), tək `PenSync.exe` |
+| Android | `android` | HTML/JS + Capacitor 6 |
+| iPhone / brauzer | `android/www` | eyni veb versiya (PWA) |
+
+## Hazır faylları yükləmək
+GitHub-da **Actions** → son uğurlu yığım → **Artifacts**:
+`PenSync_v9_Windows.zip`, `PenSync_v9_Android.apk`, `PenSync_v9_Web.zip`.
+`v9.0` kimi teq qoyulanda fayllar **Releases** səhifəsinə də düşür.
+
+İstifadə təlimatı: [docs/OXU_MENI.txt](docs/OXU_MENI.txt) · Dəyişikliklər: [docs/DEYISIKLIKLER.txt](docs/DEYISIKLIKLER.txt)
+
+## Özünüz yığmaq
+Windows (Windows-da, .NET 8 SDK ilə):
+```
+dotnet publish windows/PenSync/PenSync.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o out
+```
+Android: `android/APK_Yarat.bat` (Node.js + Android Studio lazımdır).
+
+## Kodun quruluşu (Windows)
+- `Program.cs` — tək nüsxə, ikinci açılışdan siqnal, xəta jurnalı
+- `AppController.cs` — pəncərələr, alətlər, saxla/aç, video, qısa yollar
+- `Board.cs` — InkCanvas, səhifələr, geri al, pozan, mətn, fiqur jestləri
+- `ShapeElement.cs` — 2D/3D fiqurlar və bucaqlar
+- `Toolbar.cs` — alətlər paneli; `Windows.cs` — lövhə, xətkeş, simcə, taskbar, ekran kəsmə
+- `Recorder.cs` — MP4 (Media Foundation H.264 + AAC) / AVI; `Handwriting.cs` — əl yazısı tanıma
+- `ProjectFile.cs` — `.pensync` (ZIP: manifest.json + ISF + şəkillər)

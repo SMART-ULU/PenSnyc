@@ -1,0 +1,879 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Ink;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace PenSync
+{
+    /// <summary>Proqramın bütün hissələrini idarə edir.</summary>
+    public sealed class AppController
+    {
+        public Settings Settings { get; private set; }
+        public Board Board { get; private set; }
+        public OverlayWindow Overlay { get; private set; }
+        public ToolbarWindow Toolbar { get; private set; }
+        private DockWindow _dock;
+        private TaskbarHost _host;
+        public bool DesktopMode { get; private set; }
+
+        private ScreenRecorder _rec;
+        private DispatcherTimer _recTimer;
+        private bool _exiting;
+        private int _symbolCount;
+
+        // ==================================================================
+        public void Start(bool dockOnly)
+        {
+            Settings = Settings.Load();
+            ShapeElement.AnglesVisible = Settings.ShowAngles;
+
+            Board = new Board { PenOnly = Settings.PenOnly };
+            try { Board.SetColor((Color)ColorConverter.ConvertFromString(Settings.PenColor)); } catch { }
+            Board.SetThickness(Settings.Thickness);
+            Board.StrokeCollectedHook = s => { if (Settings.RulerSnap) Overlay.SnapStrokeToRuler(s); };
+            Board.StateChanged += () => Toolbar?.Refresh();
+            Board.OcrRegionSelected += r => _ = RunOcrAsync(r);
+
+            Overlay = new OverlayWindow(Board);
+            Overlay.PreviewKeyDown += (s, e) => HandleKey(e);
+            Overlay.Activated += (s, e) => { if (_dock != null) Native.BringTopmost(_dock); };
+
+            // Lövhə bir dəfə görünməz açılır ki, alətlər paneli ona "bağlana" bilsin
+            Overlay.PlaceOn(DefaultMonitor());
+            Overlay.Opacity = 0;
+            Overlay.Show();
+            Overlay.Hide();
+            Overlay.Opacity = 1;
+
+            Toolbar = new ToolbarWindow(this) { Owner = Overlay };
+            Toolbar.LocationChanged += (s, e) => { };
+
+            _dock = new DockWindow();
+            _dock.Clicked += Toggle;
+            _dock.Moved += SaveDockPosition;
+            _dock.ContextMenu = BuildDockMenu();
+            _dock.SourceInitialized += (s, e) => PlaceDock();
+
+            _host = new TaskbarHost();
+            _host.Activated2 += Toggle;
+            _host.Hotkey += Toggle;
+            _host.CloseRequested += Exit;
+
+            _host.Show();
+            _dock.Show();
+            ApplyCaptureExclusion();
+
+            Toolbar.Refresh();
+            if (!dockOnly) ShowBoard();
+        }
+
+        private ContextMenu BuildDockMenu()
+        {
+            var cm = new ContextMenu();
+            void Add(string h, Action a) { var mi = new MenuItem { Header = h }; mi.Click += (s, e) => a(); cm.Items.Add(mi); }
+            Add("✏  Qələmi aç / bağla   (Ctrl+Alt+P)", Toggle);
+            Add("⏺  Video qeydi başlat / dayandır", () => { if (!Overlay.IsVisible) ShowBoard(); ToggleRecording(); });
+            Add("✂  Ekrandan sahə kəs", () => { if (!Overlay.IsVisible) ShowBoard(); Snip(); });
+            cm.Items.Add(new Separator());
+            var auto = new MenuItem { Header = "🚀  Windows ilə birlikdə açılsın", IsCheckable = true };
+            auto.Click += (s, e) => Settings.StartWithWindows = auto.IsChecked;
+            cm.Items.Add(auto);
+            cm.Opened += (s, e) => auto.IsChecked = Settings.StartWithWindows;
+            Add("❓  Kömək", ShowHelp);
+            cm.Items.Add(new Separator());
+            Add("❌  Proqramdan çıx", Exit);
+            return cm;
+        }
+
+        private Native.Monitor DefaultMonitor()
+        {
+            var mons = Native.GetMonitors();
+            return mons.FirstOrDefault(m => m.Primary) ?? mons.FirstOrDefault() ?? Native.MonitorAtCursor();
+        }
+
+        private void PlaceDock()
+        {
+            int x = Settings.DockX, y = Settings.DockY;
+            if (x == int.MinValue || !Native.IsOnAnyMonitor(x + 10, y + 10))
+            {
+                var m = DefaultMonitor();
+                x = m.Work.Left + (int)(4 * m.Scale);
+                y = m.Work.Top + (m.Work.Height - (int)(62 * m.Scale)) / 2;
+            }
+            Native.MoveWindowPx(_dock, x, y);
+        }
+
+        private void SaveDockPosition()
+        {
+            var r = Native.WindowRect(_dock);
+            Settings.DockX = r.Left; Settings.DockY = r.Top;
+            Settings.Save();
+        }
+
+        public void SaveToolbarPosition()
+        {
+            if (Toolbar == null || !Toolbar.IsVisible) return;
+            var r = Native.WindowRect(Toolbar);
+            Settings.ToolbarX = r.Left; Settings.ToolbarY = r.Top;
+            Settings.Save();
+        }
+
+        private Native.Monitor MonitorOfDock()
+        {
+            if (_dock == null || !_dock.IsVisible) return DefaultMonitor();
+            var r = Native.WindowRect(_dock);
+            return Native.MonitorAt(r.Left + r.Width / 2, r.Top + r.Height / 2);
+        }
+
+        public void ApplyCaptureExclusion()
+        {
+            bool ex = Settings.HideToolbarInRecording;
+            if (Toolbar != null) Native.ExcludeFromCapture(Toolbar, ex);
+            if (_dock != null) Native.ExcludeFromCapture(_dock, ex);
+        }
+
+        // ==================================================================
+        // Lövhəni göstər / gizlət
+        // ==================================================================
+        public void ShowBoard()
+        {
+            var mon = MonitorOfDock();
+            Overlay.PlaceOn(mon);
+            if (!Overlay.IsVisible) Overlay.Show();
+            Native.PlacePixels(Overlay, mon.Work);
+            bool first = !Toolbar.IsVisible;
+            Toolbar.Show();
+            Toolbar.UpdateMaxSize();
+            if (first) PlaceToolbar(mon);
+            SetDesktopMode(false);
+            SetTool(Tool.Pen);
+            Overlay.Activate();
+            ApplyCaptureExclusion();
+            _dock.SetActive(true);
+            Native.BringTopmost(_dock);
+        }
+
+        private void PlaceToolbar(Native.Monitor mon)
+        {
+            Toolbar.UpdateLayout();
+            int x = (int)Settings.ToolbarX, y = (int)Settings.ToolbarY;
+            bool valid = !double.IsNaN(Settings.ToolbarX) && !double.IsNaN(Settings.ToolbarY) && mon.Bounds.Contains(x + 20, y + 10);
+            if (!valid)
+            {
+                int w = (int)(Toolbar.ActualWidth * mon.Scale);
+                x = mon.Work.Left + Math.Max(0, (mon.Work.Width - w) / 2);
+                y = mon.Work.Top + (int)(4 * mon.Scale);
+            }
+            Native.MoveWindowPx(Toolbar, x, y);
+        }
+
+        public void HideBoard()
+        {
+            if (DesktopMode) SetDesktopMode(false);
+            Board.Ink.Select(new StrokeCollection());
+            SaveToolbarPosition();
+            Toolbar.Hide();
+            Overlay.Hide();
+            _dock.SetActive(false);
+        }
+
+        public void Toggle()
+        {
+            if (Overlay.IsVisible) HideBoard(); else ShowBoard();
+        }
+
+        public void FocusOverlay() => Overlay.Activate();
+
+        public void SetDesktopMode(bool on)
+        {
+            DesktopMode = on;
+            Native.SetClickThrough(Overlay, on);
+            Board.SetSeeThrough(on);
+            if (on) Board.Ink.Select(new StrokeCollection());
+            Toolbar?.Refresh();
+        }
+
+        // ==================================================================
+        // Alətlər
+        // ==================================================================
+        public void SetTool(Tool t, string shape = null)
+        {
+            if (DesktopMode) SetDesktopMode(false);
+            Board.SetTool(t, shape);
+            Toolbar.Refresh();
+            Toolbar.UpdateSelectionPanels();
+        }
+
+        public void SetColor(Color c)
+        {
+            if (Board.Tool == Tool.Eraser || Board.Tool == Tool.Ocr) SetTool(Tool.Pen);
+            Board.SetColor(c);
+            Settings.PenColor = c.ToString();
+            Settings.Save();
+            Toolbar.Refresh();
+        }
+
+        public void ChangeThickness(int delta)
+        {
+            Board.SetThickness(Board.Thickness + delta);
+            Settings.Thickness = Board.Thickness;
+            Toolbar.Refresh();
+            Toolbar.UpdateSelectionPanels();
+        }
+
+        public void SetShowAngles(bool on)
+        {
+            Settings.ShowAngles = on;
+            Settings.Save();
+            ShapeElement.AnglesVisible = on;
+            foreach (var p in Board.Pages)
+                foreach (var el in Board.ElementsOf(p).OfType<ShapeElement>()) el.InvalidateVisual();
+        }
+
+        public void ToggleRuler()
+        {
+            var r = Overlay.Ruler;
+            if (r.Visibility == Visibility.Visible) r.Visibility = Visibility.Collapsed;
+            else
+            {
+                r.Visibility = Visibility.Visible;
+                double l = Canvas.GetLeft(r), t = Canvas.GetTop(r);
+                if (l < 0 || t < 0 || l > Overlay.ActualWidth - 50 || t > Overlay.ActualHeight - 30)
+                {
+                    Canvas.SetLeft(r, (Overlay.ActualWidth - RulerControl.LengthDip) / 2);
+                    Canvas.SetTop(r, Overlay.ActualHeight / 2);
+                }
+            }
+            Toolbar.Refresh();
+        }
+
+        public void SetBackground(BgMode m)
+        {
+            if (DesktopMode) SetDesktopMode(false);
+            Board.SetBackground(m);
+        }
+
+        public void GoPage(int d)
+        {
+            if (d > 0 && Board.Index == Board.Pages.Count - 1) { AddPage(); return; }
+            Board.SwitchTo(Board.Index + d);
+            Toast($"Səhifə {Board.Index + 1} / {Board.Pages.Count}");
+        }
+
+        public void AddPage()
+        {
+            Board.AddPage();
+            Toast($"Yeni səhifə: {Board.Index + 1} / {Board.Pages.Count}");
+        }
+
+        public void DeletePage()
+        {
+            bool hasContent = Board.Ink.Strokes.Count > 0 || Board.Ink.Children.Count > 0;
+            if (hasContent && !Confirm($"Səhifə {Board.Index + 1} silinsin? Bu əməliyyatı geri almaq olmur.")) return;
+            Board.DeletePage();
+        }
+
+        public void InsertSymbol(string sym)
+        {
+            if (DesktopMode) SetDesktopMode(false);
+            double cx = Overlay.ActualWidth / 2 - 40 + (_symbolCount % 6) * 36;
+            double cy = Overlay.ActualHeight / 2 - 40 + (_symbolCount / 6 % 5) * 36;
+            _symbolCount++;
+            var tb = Board.CreateText(new Point(cx, cy), sym, 32, null, false);
+            Board.SetTool(Tool.Select);
+            Board.Ink.Select(new UIElement[] { tb });
+            Toolbar.Refresh();
+        }
+
+        public void DuplicateSelection()
+        {
+            var strokes = Board.Ink.GetSelectedStrokes();
+            var els = Board.Ink.GetSelectedElements().ToList();
+            if (strokes.Count == 0 && els.Count == 0) return;
+            const double off = 24;
+            var newStrokes = new StrokeCollection();
+            var newEls = new List<UIElement>();
+            Board.Cur.Undo.BeginGroup();
+            foreach (var s in strokes)
+            {
+                var c = s.Clone();
+                var m = Matrix.Identity; m.Translate(off, off);
+                c.Transform(m, false);
+                newStrokes.Add(c);
+            }
+            if (newStrokes.Count > 0) Board.Ink.Strokes.Add(newStrokes);
+            foreach (var el in els)
+            {
+                double x = InkCanvas.GetLeft(el) + off, y = InkCanvas.GetTop(el) + off;
+                UIElement copy = null;
+                switch (el)
+                {
+                    case ShapeElement sh:
+                        var ns = new ShapeElement();
+                        ns.SetState(sh.GetState());
+                        copy = ns;
+                        Board.AddElement(ns, x, y);
+                        break;
+                    case TextBox tb when Board.IsNote(tb):
+                        var n = Board.CreateNote(new Point(x, y), tb.Text);
+                        n.Width = tb.Width; n.Height = tb.Height;
+                        copy = n;
+                        break;
+                    case TextBox tb:
+                        var t2 = Board.CreateText(new Point(x, y), tb.Text, tb.FontSize, (tb.Foreground as SolidColorBrush)?.Color, false);
+                        copy = t2;
+                        break;
+                    case Image img:
+                        var ni = new Image { Source = img.Source, Stretch = Stretch.Fill, Width = img.ActualWidth, Height = img.ActualHeight, Tag = img.Tag };
+                        Board.AddElement(ni, x, y);
+                        copy = ni;
+                        break;
+                }
+                if (copy != null) newEls.Add(copy);
+            }
+            Board.Cur.Undo.EndGroup();
+            Board.Ink.Select(newStrokes, newEls);
+        }
+
+        // ==================================================================
+        // Şəkillər
+        // ==================================================================
+        public async void Snip()
+        {
+            try
+            {
+                if (DesktopMode) SetDesktopMode(false);
+                var mon = Overlay.Monitor ?? MonitorOfDock();
+                bool boardVisible = Overlay.IsVisible;
+                Toolbar.Hide(); Overlay.Hide(); _dock.Hide();
+                await Task.Delay(220);
+                BitmapSource shot;
+                try { shot = Native.CaptureScreen(mon.Bounds); }
+                finally
+                {
+                    _dock.Show();
+                    if (boardVisible) { Overlay.Show(); Toolbar.Show(); Native.PlacePixels(Overlay, mon.Work); }
+                }
+                var w = new SnipWindow(shot, mon) { Owner = Toolbar.IsVisible ? Toolbar : null };
+                if (w.ShowDialog() != true || w.Result == null) return;
+                if (!Overlay.IsVisible) ShowBoard();
+                var r = w.ResultRect;
+                var p = Overlay.PointFromScreen(new Point(r.Left, r.Top));
+                var size = new Size(r.Width / mon.Scale, r.Height / mon.Scale);
+                Board.AddImage(w.Result, EncodePng(w.Result), new Rect(p, size));
+                Toolbar.Refresh();
+                Overlay.Activate();
+            }
+            catch (Exception ex) { ShowError(ex); }
+        }
+
+        public void ImportImage()
+        {
+            var dlg = new OpenFileDialog { Filter = "Şəkillər (*.png;*.jpg;*.jpeg;*.bmp;*.gif)|*.png;*.jpg;*.jpeg;*.bmp;*.gif|Bütün fayllar|*.*", Title = "Şəkil əlavə et" };
+            if (dlg.ShowDialog(Toolbar) != true) return;
+            try
+            {
+                var bytes = File.ReadAllBytes(dlg.FileName);
+                InsertImageBytes(bytes);
+            }
+            catch (Exception ex) { ShowError(ex, "Şəkil açılmadı"); }
+        }
+
+        private void InsertImageBytes(byte[] bytes)
+        {
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.StreamSource = new MemoryStream(bytes);
+            bmp.EndInit();
+            bmp.Freeze();
+            InsertBitmap(bmp, bytes);
+        }
+
+        private void InsertBitmap(BitmapSource bmp, byte[] encoded)
+        {
+            if (DesktopMode) SetDesktopMode(false);
+            double maxW = Overlay.ActualWidth * 0.6, maxH = Overlay.ActualHeight * 0.6;
+            double w = bmp.Width, h = bmp.Height;
+            double k = Math.Min(1, Math.Min(maxW / w, maxH / h));
+            w *= k; h *= k;
+            Board.AddImage(bmp, encoded, new Rect((Overlay.ActualWidth - w) / 2, (Overlay.ActualHeight - h) / 2, w, h));
+            Toolbar.Refresh();
+        }
+
+        public static byte[] EncodePng(BitmapSource b)
+        {
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(b));
+            using var ms = new MemoryStream();
+            enc.Save(ms);
+            return ms.ToArray();
+        }
+
+        // ==================================================================
+        // Saxla / aç
+        // ==================================================================
+        private async Task<BitmapSource> CaptureUnderBoardAsync()
+        {
+            var mon = Overlay.Monitor;
+            Toolbar.Hide(); Overlay.Hide(); _dock.Hide();
+            await Task.Delay(220);
+            try { return Native.CaptureScreen(mon.Work); }
+            finally { _dock.Show(); Overlay.Show(); Toolbar.Show(); Native.PlacePixels(Overlay, mon.Work); }
+        }
+
+        public async void SavePng()
+        {
+            try
+            {
+                var dlg = new SaveFileDialog
+                {
+                    Filter = "PNG şəkil (*.png)|*.png",
+                    FileName = $"Lovhe_{DateTime.Now:yyyyMMdd_HHmmss}.png",
+                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)
+                };
+                if (dlg.ShowDialog(Toolbar) != true) return;
+                double scale = Overlay.Monitor?.Scale ?? 1;
+                BitmapSource img;
+                if (Board.Cur.Bg == BgMode.Transparent)
+                {
+                    // Şəffaf rejimdə arxadakı ekran da şəklə düşsün
+                    var under = await CaptureUnderBoardAsync();
+                    img = Board.RenderPage(scale, null, under);
+                }
+                else img = Board.RenderPage(scale);
+                File.WriteAllBytes(dlg.FileName, EncodePng(img));
+                Toast("Şəkil saxlanıldı ✔");
+            }
+            catch (Exception ex) { ShowError(ex, "Şəkil saxlanmadı"); }
+        }
+
+        public void SaveAllPng()
+        {
+            try
+            {
+                var dlg = new OpenFolderDialog { Title = "Səhifələrin saxlanacağı qovluğu seçin", InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) };
+                if (dlg.ShowDialog(Toolbar) != true) return;
+                int cur = Board.Index;
+                double scale = Overlay.Monitor?.Scale ?? 1;
+                string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                for (int i = 0; i < Board.Pages.Count; i++)
+                {
+                    Board.SwitchTo(i);
+                    Overlay.UpdateLayout();
+                    var bg = Board.Cur.Bg == BgMode.Transparent ? Brushes.White : null;
+                    var img = Board.RenderPage(scale, bg);
+                    File.WriteAllBytes(Path.Combine(dlg.FolderName, $"Lovhe_{stamp}_sehife{i + 1:00}.png"), EncodePng(img));
+                }
+                Board.SwitchTo(cur);
+                Toast($"{Board.Pages.Count} səhifə saxlanıldı ✔");
+            }
+            catch (Exception ex) { ShowError(ex, "Səhifələr saxlanmadı"); }
+        }
+
+        public void SaveProject()
+        {
+            var dlg = new SaveFileDialog
+            {
+                Filter = "PenSync layihəsi (*.pensync)|*.pensync",
+                FileName = $"Dars_{DateTime.Now:yyyyMMdd_HHmm}.pensync",
+                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+            };
+            if (dlg.ShowDialog(Toolbar) != true) return;
+            try { ProjectFile.Save(Board, dlg.FileName); Toast("Layihə saxlanıldı ✔"); }
+            catch (Exception ex) { ShowError(ex, "Layihə saxlanmadı"); }
+        }
+
+        public void OpenProject()
+        {
+            var dlg = new OpenFileDialog { Filter = "PenSync layihəsi (*.pensync)|*.pensync", InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) };
+            if (dlg.ShowDialog(Toolbar) != true) return;
+            OpenProjectFile(dlg.FileName);
+        }
+
+        public void OpenProjectFile(string path)
+        {
+            try
+            {
+                if (HasAnyContent() && !Confirm("Cari lövhə bağlanacaq. Davam edilsin?\n(Əvvəlcə saxlamaq üçün \"Xeyr\" seçin.)")) return;
+                ProjectFile.Load(Board, path);
+                Toolbar.Refresh();
+                Toast($"Açıldı: {Path.GetFileName(path)}");
+            }
+            catch (Exception ex) { ShowError(ex, "Layihə açılmadı"); }
+        }
+
+        private static string LastBoardPath => Path.Combine(AppInfo.DataDir, "son_lovhe.pensync");
+
+        public void RestoreLastBoard()
+        {
+            if (!File.Exists(LastBoardPath)) { Toast("Saxlanmış son lövhə yoxdur"); return; }
+            OpenProjectFile(LastBoardPath);
+        }
+
+        private bool HasAnyContent() =>
+            Board.Pages.Any(p => p.Strokes.Count > 0 || Board.ElementsOf(p).Count > 0);
+
+        public void OpenRecordFolder()
+        {
+            try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Settings.EffectiveRecordFolder}\"") { UseShellExecute = true }); }
+            catch (Exception ex) { ShowError(ex); }
+        }
+
+        // ==================================================================
+        // Video qeyd
+        // ==================================================================
+        public void ToggleRecording()
+        {
+            if (_rec == null) StartRecording();
+            else _ = StopRecordingAsync(true);
+        }
+
+        private void StartRecording()
+        {
+            try
+            {
+                var mon = Overlay.Monitor ?? MonitorOfDock();
+                string path = Path.Combine(Settings.EffectiveRecordFolder, $"Izah_Qeydi_{DateTime.Now:yyyyMMdd_HHmmss}.mp4");
+                _rec = new ScreenRecorder(path, mon.Bounds, Settings.RecordMicrophone, Settings.RecordCursor);
+                _rec.Start();
+            }
+            catch (Exception ex)
+            {
+                _rec = null;
+                ShowError(ex, "Video qeyd başlamadı");
+                return;
+            }
+            _recTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            bool blink = false;
+            _recTimer.Tick += (s, e) =>
+            {
+                if (_rec == null) return;
+                blink = !blink;
+                var t = _rec.Elapsed;
+                string mic = _rec.HasAudio ? "🎙 " : "";
+                Toolbar.SetRecordingState(true, _rec.Paused, $"{mic}{(int)t.TotalMinutes:00}:{t.Seconds:00}");
+                Toolbar.BlinkRecord(_rec.Paused || blink);
+                if (_rec.Failed != null) { var f = _rec.Failed; _ = StopRecordingAsync(false); ShowError(f, "Video qeyd dayandı"); }
+            };
+            _recTimer.Start();
+            Toolbar.SetRecordingState(true, false, _rec.HasAudio ? "🎙 00:00" : "00:00");
+            _dock.SetRecording(true);
+            Toast(_rec.HasAudio ? "Video qeyd başladı (mikrofon ilə) — dayandırmaq üçün F9" : "Video qeyd başladı (səssiz) — dayandırmaq üçün F9");
+        }
+
+        public void TogglePause()
+        {
+            if (_rec == null) return;
+            _rec.SetPaused(!_rec.Paused);
+            var t = _rec.Elapsed;
+            Toolbar.SetRecordingState(true, _rec.Paused, $"{(int)t.TotalMinutes:00}:{t.Seconds:00}");
+        }
+
+        private async Task StopRecordingAsync(bool ask)
+        {
+            var rec = _rec;
+            if (rec == null) return;
+            _rec = null;
+            _recTimer?.Stop();
+            Toolbar.SetRecordingState(false, false, null);
+            Toolbar.BlinkRecord(true);
+            _dock.SetRecording(false);
+            string path = null;
+            try { path = await Task.Run(() => rec.Stop()); }
+            catch (Exception ex) { Log.Error("StopRecording", ex); }
+            if (!ask || path == null || !File.Exists(path)) return;
+
+            double mb = Math.Round(new FileInfo(path).Length / 1048576.0, 1);
+            try
+            {
+                var list = new System.Collections.Specialized.StringCollection { path };
+                Clipboard.SetFileDropList(list);
+            }
+            catch { }
+            var res = MessageBox.Show(Toolbar.IsVisible ? Toolbar : (Window)_dock,
+                $"İzah videosu saxlanıldı ({mb} MB) və göndərmək üçün buferə kopyalandı.\nWhatsApp / Telegram-da Ctrl+V ilə göndərə bilərsiniz.\n\n{path}\n\n• BƏLİ — videonu indi izlə\n• XEYR — qovluğu aç\n• LƏĞV ET — lövhəyə qayıt",
+                "İzah videosu hazırdır", MessageBoxButton.YesNoCancel, MessageBoxImage.Information);
+            try
+            {
+                if (res == MessageBoxResult.Yes) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+                else if (res == MessageBoxResult.No) Process.Start("explorer.exe", $"/select,\"{path}\"");
+            }
+            catch (Exception ex) { ShowError(ex); }
+        }
+
+        // ==================================================================
+        // Əl yazısı → çap mətni
+        // ==================================================================
+        public void StartOcr()
+        {
+            if (DesktopMode) SetDesktopMode(false);
+            var sel = Board.Tool == Tool.Select ? Board.Ink.GetSelectedStrokes() : new StrokeCollection();
+            if (sel.Count > 0) { _ = ConvertStrokesAsync(sel.Where(s => !s.DrawingAttributes.IsHighlighter).ToList()); return; }
+            if (!Board.Ink.Strokes.Any(s => !s.DrawingAttributes.IsHighlighter))
+            {
+                Info("Lövhədə əl yazısı tapılmadı. Əvvəlcə qələmlə rəqəm və ya hərf yazın, sonra bu düyməyə basın.", "Əl yazısı → çap mətni");
+                return;
+            }
+            SetTool(Tool.Ocr);
+            Toast("Yazının üstündən çərçivə çəkin — ya da sadəcə klikləyin (hamısı çevrilir)");
+        }
+
+        private async Task RunOcrAsync(Rect? region)
+        {
+            var strokes = Board.Ink.Strokes.Where(s => !s.DrawingAttributes.IsHighlighter &&
+                (region == null || s.StylusPoints.Any(p => region.Value.Contains(p.ToPoint())))).ToList();
+            if (strokes.Count == 0) { SetTool(Tool.Pen); Toast("Seçilmiş sahədə yazı tapılmadı"); return; }
+            await ConvertStrokesAsync(strokes);
+        }
+
+        private async Task ConvertStrokesAsync(List<Stroke> strokes)
+        {
+            Overlay.Cursor = Cursors.Wait;
+            Toolbar.Cursor = Cursors.Wait;
+            HandwritingResult res;
+            try { res = await Handwriting.ConvertAsync(Board, strokes, Settings.OnlineHandwriting); }
+            finally { Overlay.Cursor = null; Toolbar.Cursor = null; }
+
+            if (res.Created.Count == 0)
+            {
+                SetTool(Tool.Pen);
+                string why = res.Diagnostics.Count > 0 ? "\n\nSəbəb:\n• " + string.Join("\n• ", res.Diagnostics.Distinct()) : "";
+                Info("Əl yazısı tanınmadı. Yazını bir az böyük və aydın yazıb təkrar cəhd edin. Əl yazınız silinmədi." + why +
+                     "\n\nİpucu: internetə qoşulun (⚙ → \"Əl yazısını internetlə tanı\" aktiv olsun), ya da Windows Parametrləri → Vaxt və dil → Dil → dil → Seçimlər → \"Əl yazısı\" paketini quraşdırın.",
+                     "Əl yazısı → çap mətni");
+                return;
+            }
+            Board.SetTool(Tool.Select);
+            Board.Ink.Select(res.Created.Cast<UIElement>());
+            Toolbar.Refresh();
+            Toolbar.UpdateSelectionPanels();
+            Toast($"{res.Created.Count} sətir çap mətninə çevrildi ✔ ({res.Engine})");
+        }
+
+        // ==================================================================
+        // Klaviatura
+        // ==================================================================
+        public void HandleKey(KeyEventArgs e)
+        {
+            try { HandleKeyCore(e); }
+            catch (Exception ex) { Log.Error("HandleKey", ex); }
+        }
+
+        private void HandleKeyCore(KeyEventArgs e)
+        {
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            var mods = Keyboard.Modifiers;
+            bool ctrl = mods.HasFlag(ModifierKeys.Control), shift = mods.HasFlag(ModifierKeys.Shift);
+            bool typing = Keyboard.FocusedElement is TextBox;
+
+            switch (key)
+            {
+                case Key.F1: ShowHelp(); e.Handled = true; return;
+                case Key.F9: ToggleRecording(); e.Handled = true; return;
+                case Key.F10: SetDesktopMode(!DesktopMode); e.Handled = true; return;
+            }
+            if (typing)
+            {
+                if (key == Key.Escape) { Keyboard.ClearFocus(); Overlay.Focus(); SetTool(Tool.Select); e.Handled = true; }
+                return; // mətn yazılarkən digər qısa yollar işləməsin
+            }
+            if (ctrl)
+            {
+                switch (key)
+                {
+                    case Key.Z when shift: Board.Redo(); break;
+                    case Key.Z: Board.Undo(); break;
+                    case Key.Y: Board.Redo(); break;
+                    case Key.S when shift: SaveProject(); break;
+                    case Key.S: SavePng(); break;
+                    case Key.O: OpenProject(); break;
+                    case Key.D: DuplicateSelection(); break;
+                    case Key.A: SetTool(Tool.Select); Board.Ink.Select(Board.Ink.Strokes, Board.Ink.Children.Cast<UIElement>()); break;
+                    case Key.C: Board.Ink.CopySelection(); break;
+                    case Key.X: Board.CutSelection(); break;
+                    case Key.V: if (!Board.PasteInk()) PasteFromClipboard(); break;
+                    default: return;
+                }
+                Toolbar.Refresh();
+                e.Handled = true;
+                return;
+            }
+            switch (key)
+            {
+                case Key.Delete:
+                case Key.Back: Board.DeleteSelection(); break;
+                case Key.Escape:
+                case Key.Enter:
+                    if (Board.Tool == Tool.Shape || Board.Tool == Tool.Ocr) SetTool(Tool.Pen);
+                    else Board.Ink.Select(new StrokeCollection());
+                    break;
+                case Key.PageDown: GoPage(+1); break;
+                case Key.PageUp: GoPage(-1); break;
+                case Key.P: SetTool(Tool.Pen); break;
+                case Key.M: SetTool(Tool.Marker); break;
+                case Key.E: SetTool(Tool.Eraser); break;
+                case Key.T: SetTool(Tool.Text); break;
+                case Key.S: SetTool(Tool.Select); break;
+                case Key.R: ToggleRuler(); break;
+                case Key.OemOpenBrackets: ChangeThickness(-1); break;
+                case Key.OemCloseBrackets: ChangeThickness(+1); break;
+                default: return;
+            }
+            Toolbar.Refresh();
+            e.Handled = true;
+        }
+
+        private void PasteFromClipboard()
+        {
+            try
+            {
+                if (Clipboard.ContainsImage())
+                {
+                    var img = Clipboard.GetImage();
+                    if (img == null) return;
+                    // Bufer şəkli bəzən alfa kanalı səhv gəlir — Bgr32-yə çeviririk
+                    var conv = new FormatConvertedBitmap(img, PixelFormats.Bgr32, null, 0);
+                    conv.Freeze();
+                    InsertBitmap(conv, EncodePng(conv));
+                }
+                else if (Clipboard.ContainsFileDropList())
+                {
+                    foreach (string f in Clipboard.GetFileDropList())
+                    {
+                        var ext = Path.GetExtension(f).ToLowerInvariant();
+                        if (ext is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif") InsertImageBytes(File.ReadAllBytes(f));
+                    }
+                }
+                else if (Clipboard.ContainsText())
+                {
+                    var tb = Board.CreateText(new Point(Overlay.ActualWidth / 3, Overlay.ActualHeight / 3), Clipboard.GetText(), 24, null, false);
+                    Board.SetTool(Tool.Select);
+                    Board.Ink.Select(new UIElement[] { tb });
+                }
+            }
+            catch (Exception ex) { ShowError(ex, "Buferdən əlavə edilmədi"); }
+        }
+
+        // ==================================================================
+        // Dialoqlar
+        // ==================================================================
+        private Window DialogOwner => Toolbar != null && Toolbar.IsVisible ? Toolbar : null;
+
+        public void ShowHelp()
+        {
+            string t =
+$@"PENSYNC v{AppInfo.Version} — İSTİFADƏ BƏLƏDÇİSİ
+
+SİMCƏ: ekranın kənarındakı yuvarlaq düyməyə klik — lövhə açılır/bağlanır.
+   Sürüşdürmək olar. Sağ klik — menyu. Qısa yol: Ctrl + Alt + P (hər yerdən).
+
+İŞLƏMƏ REJİMİ (🖱️, F10): yazılar ekranda qalır, amma siçan arxadakı
+   proqramlara (PDF, brauzer, PowerPoint) klikləyir.
+
+ALƏTLƏR:
+   ✋ Seç — çərçivə çəkin və ya obyektə klikləyin; sürüşdürün, küncündən böyüdün.
+   ✏️ Qələm (təzyiqə həssas)   🖍️ Marker   🧹 Pozan (yenidən basın: bütöv xətt)
+   🔤 Mətn   📝 Qeyd   🔷 2D/3D fiqurlar (bucaqlar avtomatik)
+   📏 Xətkeş — kənarından çəkilən xətt düz olur; təkərlə fırladın.
+   ∑ Fənn simvolları   ✂️ Ekrandan kəs   🖼️ Şəkil əlavə et
+   ✍️ Əl yazısı → çap mətni   ◀ 1/1 ▶ Səhifələr   ▦ Lövhə fonu
+   ⏺ Səsli video izah (MP4) — bitəndə fayl buferə kopyalanır.
+
+QISA YOLLAR:
+   Ctrl+Z / Ctrl+Y — geri / irəli al     Delete — seçiləni sil
+   Ctrl+D — kopyala    Ctrl+A — hamısını seç    Ctrl+V — şəkil/mətn yapışdır
+   Ctrl+S — PNG saxla   Ctrl+Shift+S — layihəni saxla   Ctrl+O — layihəni aç
+   P qələm · M marker · E pozan · T mətn · S seç · R xətkeş · [ ] qalınlıq
+   PageUp / PageDown — səhifələr    F9 — video    F10 — işləmə rejimi    F1 — kömək
+
+Xəta jurnalı: %LOCALAPPDATA%\PenSync\xeta.log";
+            MessageBox.Show(DialogOwner ?? (Window)_dock, t, "PenSync — Kömək", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
+        public bool Confirm(string text) =>
+            MessageBox.Show(DialogOwner ?? (Window)_dock, text, "PenSync", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+
+        public void Info(string text, string title) =>
+            MessageBox.Show(DialogOwner ?? (Window)_dock, text, title, MessageBoxButton.OK, MessageBoxImage.Information);
+
+        public void ShowError(Exception ex, string what = "Xəta baş verdi")
+        {
+            Log.Error(what, ex);
+            try { MessageBox.Show(DialogOwner ?? (Window)_dock, $"{what}:\n\n{ex.Message}\n\nProqram işləməyə davam edir.", "PenSync", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch { }
+        }
+
+        private Window _toast;
+        private DispatcherTimer _toastTimer;
+
+        /// <summary>Qısa, özü bağlanan bildiriş.</summary>
+        public void Toast(string text)
+        {
+            try
+            {
+                var mon = Overlay.Monitor ?? DefaultMonitor();
+                if (_toast == null)
+                {
+                    _toast = new Window
+                    {
+                        WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent,
+                        ShowInTaskbar = false, Topmost = true, ShowActivated = false, SizeToContent = SizeToContent.WidthAndHeight,
+                        ResizeMode = ResizeMode.NoResize, IsHitTestVisible = false, WindowStartupLocation = WindowStartupLocation.Manual
+                    };
+                    _toast.SourceInitialized += (s, e) => { Native.MakeToolWindow(_toast, true); Native.SetClickThrough(_toast, true); };
+                    _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.6) };
+                    _toastTimer.Tick += (s, e) => { _toastTimer.Stop(); _toast.Hide(); };
+                }
+                _toast.Content = new Border
+                {
+                    Background = Res.Hex("#EE1E1E1E"), CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 10, 16, 10),
+                    BorderBrush = Res.Hex("#007ACC"), BorderThickness = new Thickness(1),
+                    Child = new TextBlock { Text = text, Foreground = Brushes.White, FontSize = 15, FontFamily = new FontFamily("Segoe UI") }
+                };
+                _toast.Show();
+                _toast.UpdateLayout();
+                int w = (int)(_toast.ActualWidth * mon.Scale), h = (int)(_toast.ActualHeight * mon.Scale);
+                Native.MoveWindowPx(_toast, mon.Work.Left + (mon.Work.Width - w) / 2, mon.Work.Bottom - h - (int)(40 * mon.Scale));
+                Native.BringTopmost(_toast);
+                _toastTimer.Stop();
+                _toastTimer.Start();
+            }
+            catch (Exception ex) { Log.Error("Toast", ex); }
+        }
+
+        // ==================================================================
+        public void Exit()
+        {
+            if (_exiting) return;
+            _exiting = true;
+            try
+            {
+                if (_rec != null) { var r = _rec; _rec = null; _recTimer?.Stop(); try { r.Stop(); } catch (Exception ex) { Log.Error("Exit.Stop", ex); } }
+                if (Settings.AutoSaveBoard && HasAnyContent())
+                {
+                    try { ProjectFile.Save(Board, LastBoardPath); } catch (Exception ex) { Log.Error("AutoSave", ex); }
+                }
+                SaveToolbarPosition();
+                Settings.Save();
+            }
+            catch (Exception ex) { Log.Error("Exit", ex); }
+            try { _host.AllowClose = true; _host.Close(); } catch { }
+            try { _toast?.Close(); } catch { }
+            try { Toolbar.Close(); } catch { }
+            try { _dock.Close(); } catch { }
+            try { Overlay.Close(); } catch { }
+            Application.Current.Shutdown();
+        }
+    }
+}

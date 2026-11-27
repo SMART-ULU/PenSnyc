@@ -1,0 +1,1447 @@
+// PenSync v9 — Android / planşet / brauzer lövhəsi
+'use strict';
+(() => {
+  const VERSION = '9.0';
+  const $ = s => document.querySelector(s);
+  const $$ = s => Array.from(document.querySelectorAll(s));
+  const cap = window.Capacitor;
+  const isNative = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
+  const Plug = (cap && cap.Plugins) || {};
+
+  const PALETTE = ['#FF3B30', '#007AFF', '#34C759', '#FFCC00', '#FF9500', '#AF52DE', '#FF2D55', '#5AC8FA', '#8B5A2B', '#111111', '#8E8E93', '#FFFFFF'];
+  const SUBJECTS = [
+    ['Riyaziyyat', ['√', '∛', 'π', '∞', '∑', '∏', '∫', '∆', '∠', '⊥', '∥', '≈', '≠', '≡', '≤', '≥', '±', '×', '÷', '°', '∈', '∉', '⊂', '∪', '∩', '∅', 'ℕ', 'ℤ', 'ℚ', 'ℝ', 'α', 'β', 'γ', 'θ', 'φ', 'x²', 'x³', '½', '⅓', '¼', '⇒', '⇔', '∀', '∃', 'log', 'lim', 'sin', 'cos', 'tg', 'ctg']],
+    ['Fizika', ['Ω', 'μ', 'λ', 'ρ', 'ω', 'Δ', 'Φ', 'Ψ', 'η', 'τ', 'ν', 'ε', 'σ', '→', '↑', '↓', '←', '⇌', '℃', 'K', 'Å', 'ħ', '∝', 'F⃗', 'v⃗', 'a⃗', 'm/s', 'm/s²', 'N', 'J', 'W', 'Pa', 'Hz', 'V', 'A']],
+    ['Kimya', ['→', '⇌', '↑', '↓', 'Δ', 'H₂O', 'CO₂', 'O₂', 'H₂', 'N₂', 'H₂SO₄', 'HCl', 'HNO₃', 'NaOH', 'NaCl', 'CaCO₃', 'NH₃', 'CH₄', 'C₂H₅OH', '⁺', '⁻', '²⁺', '³⁺', '²⁻', '₂', '₃', '₄', '(aq)', '(s)', '(g)', '(l)']],
+    ['İnformatika', ['∧', '∨', '¬', '⊕', '⇒', '⇔', '0', '1', '{ }', '[ ]', '( )', '&&', '||', '!=', '==', '<=', '>=', ':=', '←', '→', '✓', '✗', 'if', 'else', 'for', 'while', 'print()', 'input()']],
+  ];
+  const BGS = [['white', '⬜ Ağ'], ['black', '⬛ Qara'], ['chalk', '🟩 Yaşıl'], ['grid', '▦ Dama'], ['lined', '☰ Xətli'], ['dots', '⠿ Nöqtəli']];
+
+  // ------------------------------------------------------------------ ayarlar
+  const loadJSON = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (_) { return {}; } };
+  const S = Object.assign({ color: '#FF3B30', size: 4, angles: true, penOnly: false, snap: true, online: true, mic: true, bottom: false }, loadJSON('pensync.settings'));
+  const saveSettings = () => { try { localStorage.setItem('pensync.settings', JSON.stringify(S)); } catch (_) { } };
+
+  // ------------------------------------------------------------------ model
+  // Qayda: lövhədəki obyektlər DƏYİŞDİRİLMİR, həmişə yenisi ilə əvəzlənir — ona görə geri al çox ucuzdur.
+  let nextId = 1;
+  const newPage = (bg = 'white') => ({ bg, items: [], undo: [], redo: [] });
+  let pages = [newPage()];
+  let pi = 0;
+  const page = () => pages[pi];
+
+  let tool = 'pen', pendingShape = null, eraseWhole = false;
+  let selection = new Set();
+  const view = { s: 1, x: 0, y: 0 };
+
+  // ------------------------------------------------------------------ kətanlar
+  const board = $('#board');
+  const ctx = board.getContext('2d');
+  const cache = document.createElement('canvas');
+  const cctx = cache.getContext('2d');
+  let dpr = 1, W = 0, H = 0, cacheDirty = true, rafPending = false;
+
+  function resize() {
+    dpr = Math.min(3, window.devicePixelRatio || 1);
+    W = window.innerWidth; H = window.innerHeight;
+    for (const c of [board, cache]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+    cacheDirty = true;
+    render();
+  }
+
+  const toWorld = (sx, sy) => ({ x: (sx - view.x) / view.s, y: (sy - view.y) / view.s });
+  const toScreen = (wx, wy) => ({ x: wx * view.s + view.x, y: wy * view.s + view.y });
+
+  // ------------------------------------------------------------------ çəkmə
+  function drawBackground(c, bg, w, h, v) {
+    c.save();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    const k = c.canvas.width / w; // piksel/CSS
+    c.scale(k, k);
+    const colors = { white: '#ffffff', black: '#181818', chalk: '#1E3A2F', grid: '#ffffff', lined: '#ffffff', dots: '#ffffff' };
+    c.fillStyle = colors[bg] || '#ffffff';
+    c.fillRect(0, 0, w, h);
+    if (bg === 'grid' || bg === 'lined' || bg === 'dots') {
+      const step = (bg === 'lined' ? 32 : 25) * v.s;
+      if (step > 4) {
+        const ox = ((v.x % step) + step) % step, oy = ((v.y % step) + step) % step;
+        if (bg === 'dots') {
+          c.fillStyle = '#9AA5B1';
+          for (let x = ox; x < w; x += step) for (let y = oy; y < h; y += step) { c.beginPath(); c.arc(x, y, 1.3, 0, 7); c.fill(); }
+        } else {
+          c.strokeStyle = bg === 'grid' ? '#BFDBF5' : '#9CC9F0'; c.lineWidth = bg === 'grid' ? 0.8 : 1;
+          c.beginPath();
+          for (let y = oy; y < h; y += step) { c.moveTo(0, y + 0.5); c.lineTo(w, y + 0.5); }
+          if (bg === 'grid') for (let x = ox; x < w; x += step) { c.moveTo(x + 0.5, 0); c.lineTo(x + 0.5, h); }
+          c.stroke();
+        }
+      }
+    }
+    c.restore();
+  }
+
+  const widthAt = (size, p) => size * Math.max(0.25, Math.min(1.8, 0.35 + 1.3 * p));
+
+  function strokePath(c, p) {
+    const n = p.length / 3;
+    c.beginPath();
+    c.moveTo(p[0], p[1]);
+    if (n === 2) { c.lineTo(p[3], p[4]); return; }
+    for (let i = 1; i < n - 1; i++) {
+      const mx = (p[i * 3] + p[(i + 1) * 3]) / 2, my = (p[i * 3 + 1] + p[(i + 1) * 3 + 1]) / 2;
+      c.quadraticCurveTo(p[i * 3], p[i * 3 + 1], mx, my);
+    }
+    c.lineTo(p[(n - 1) * 3], p[(n - 1) * 3 + 1]);
+  }
+
+  function drawStroke(c, it) {
+    const p = it.pts, n = p.length / 3;
+    if (n === 0) return;
+    c.save();
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    c.strokeStyle = it.color; c.fillStyle = it.color;
+    if (it.tool === 'marker') {
+      c.globalAlpha = 0.35;
+      c.lineWidth = it.size * 4;
+      if (n === 1) { c.beginPath(); c.arc(p[0], p[1], it.size * 2, 0, 7); c.fill(); }
+      else { strokePath(c, p); c.stroke(); }
+    } else if (n === 1) {
+      c.beginPath(); c.arc(p[0], p[1], widthAt(it.size, p[2]) / 2, 0, 7); c.fill();
+    } else {
+      let constant = true;
+      for (let i = 1; i < n; i++) if (Math.abs(p[i * 3 + 2] - p[2]) > 0.02) { constant = false; break; }
+      if (constant) { c.lineWidth = widthAt(it.size, p[2]); strokePath(c, p); c.stroke(); }
+      else {
+        // Təzyiqə görə dəyişən qalınlıq: hər hissə ayrıca
+        let px = p[0], py = p[1];
+        for (let i = 1; i < n; i++) {
+          const x = p[i * 3], y = p[i * 3 + 1];
+          const nx = i < n - 1 ? (x + p[(i + 1) * 3]) / 2 : x, ny = i < n - 1 ? (y + p[(i + 1) * 3 + 1]) / 2 : y;
+          c.lineWidth = widthAt(it.size, p[i * 3 + 2]);
+          c.beginPath(); c.moveTo(px, py); c.quadraticCurveTo(x, y, nx, ny); c.stroke();
+          px = nx; py = ny;
+        }
+      }
+    }
+    c.restore();
+  }
+
+  const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  const measureCtx = document.createElement('canvas').getContext('2d');
+
+  function noteLines(it) {
+    measureCtx.font = `${it.size}px ${FONT}`;
+    const maxW = (it.w || 220) - 20, out = [];
+    for (const para of String(it.text).split('\n')) {
+      let line = '';
+      for (const word of para.split(' ')) {
+        const t = line ? line + ' ' + word : word;
+        if (measureCtx.measureText(t).width > maxW && line) { out.push(line); line = word; } else line = t;
+      }
+      out.push(line);
+    }
+    return out;
+  }
+
+  function textBox(it) {
+    if (it.note) {
+      const lines = noteLines(it);
+      return { x: it.x, y: it.y, w: it.w || 220, h: Math.max(it.h || 130, lines.length * it.size * 1.3 + 20) };
+    }
+    measureCtx.font = `600 ${it.size}px ${FONT}`;
+    const lines = String(it.text).split('\n');
+    const w = Math.max(10, ...lines.map(l => measureCtx.measureText(l).width));
+    return { x: it.x, y: it.y, w: w + 4, h: lines.length * it.size * 1.25 + 4 };
+  }
+
+  function drawText(c, it) {
+    c.save();
+    c.textBaseline = 'top';
+    if (it.note) {
+      const b = textBox(it);
+      c.shadowColor = 'rgba(0,0,0,.3)'; c.shadowBlur = 8; c.shadowOffsetY = 2;
+      c.fillStyle = '#FFF49C'; roundRect(c, b.x, b.y, b.w, b.h, 4); c.fill();
+      c.shadowColor = 'transparent';
+      c.strokeStyle = '#E0C23C'; c.lineWidth = 1; c.stroke();
+      c.fillStyle = '#111'; c.font = `${it.size}px ${FONT}`;
+      noteLines(it).forEach((l, i) => c.fillText(l, b.x + 10, b.y + 10 + i * it.size * 1.3));
+    } else {
+      c.fillStyle = it.color; c.font = `600 ${it.size}px ${FONT}`;
+      String(it.text).split('\n').forEach((l, i) => c.fillText(l, it.x + 2, it.y + 2 + i * it.size * 1.25));
+    }
+    c.restore();
+  }
+
+  const imgCache = new Map();
+  function getImage(src) {
+    let im = imgCache.get(src);
+    if (!im) {
+      im = new Image();
+      im.onload = () => { cacheDirty = true; render(); };
+      im.src = src;
+      imgCache.set(src, im);
+    }
+    return im;
+  }
+
+  function drawItem(c, it) {
+    switch (it.type) {
+      case 'stroke': drawStroke(c, it); break;
+      case 'shape': drawShape(c, it, S.angles); break;
+      case 'text': drawText(c, it); break;
+      case 'image': {
+        const im = getImage(it.src);
+        if (im.complete && im.naturalWidth) c.drawImage(im, it.x, it.y, it.w, it.h);
+        else { c.save(); c.strokeStyle = '#999'; c.setLineDash([6, 4]); c.strokeRect(it.x, it.y, it.w, it.h); c.restore(); }
+        break;
+      }
+    }
+  }
+
+  function renderPageTo(c, pg, w, h, v, scale) {
+    drawBackground(c, pg.bg, w, h, v);
+    c.save();
+    c.setTransform(scale * v.s, 0, 0, scale * v.s, scale * v.x, scale * v.y);
+    for (const it of pg.items) drawItem(c, it);
+    c.restore();
+  }
+
+  // Canlı (hələ bitməmiş) obyektlər: çəkilən xətt, fiqur önizləməsi
+  let live = null;         // {type:'stroke'|'shape', ...}
+  let boxRect = null;      // seçim / əl yazısı çərçivəsi (dünya koordinatları)
+  let eraserAt = null;     // ekran nöqtəsi
+
+  function drawLive(c, scale) {
+    if (!live) return;
+    c.save();
+    c.setTransform(scale * view.s, 0, 0, scale * view.s, scale * view.x, scale * view.y);
+    drawItem(c, live);
+    c.restore();
+  }
+
+  function render() {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(frame);
+  }
+
+  function frame() {
+    rafPending = false;
+    if (cacheDirty) {
+      renderPageTo(cctx, page(), W, H, view, dpr);
+      cacheDirty = false;
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(cache, 0, 0);
+    drawLive(ctx, dpr);
+    drawOverlays();
+    if (rec) recordFrame();
+    positionSelbar();
+  }
+
+  function drawOverlays() {
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (boxRect) {
+      const a = toScreen(boxRect.x, boxRect.y);
+      ctx.strokeStyle = tool === 'ocr' ? '#00E676' : '#1E90FF';
+      ctx.fillStyle = tool === 'ocr' ? 'rgba(0,255,127,.12)' : 'rgba(30,144,255,.10)';
+      ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5;
+      ctx.fillRect(a.x, a.y, boxRect.w * view.s, boxRect.h * view.s);
+      ctx.strokeRect(a.x, a.y, boxRect.w * view.s, boxRect.h * view.s);
+      ctx.setLineDash([]);
+    }
+    const sb = selectionBounds();
+    if (sb) {
+      const a = toScreen(sb.x, sb.y), w = sb.w * view.s, h = sb.h * view.s;
+      ctx.strokeStyle = '#1E90FF'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
+      ctx.strokeRect(a.x - 4, a.y - 4, w + 8, h + 8);
+      ctx.setLineDash([]);
+      const hs = handles(sb);
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = '#1E90FF'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(hs.resize.x, hs.resize.y, 9, 0, 7); ctx.fill(); ctx.stroke();
+      if (hs.rotate) {
+        ctx.beginPath(); ctx.moveTo(a.x + w / 2, a.y - 4); ctx.lineTo(hs.rotate.x, hs.rotate.y); ctx.stroke();
+        ctx.fillStyle = '#FFD700'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(hs.rotate.x, hs.rotate.y, 9, 0, 7); ctx.fill(); ctx.stroke();
+      }
+    }
+    if (eraserAt && tool === 'eraser') {
+      ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(eraserAt.x, eraserAt.y, eraserRadius(), 0, 7); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // ------------------------------------------------------------------ həndəsə
+  function itemBounds(it) {
+    switch (it.type) {
+      case 'stroke': {
+        const p = it.pts; let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+        for (let i = 0; i < p.length; i += 3) { if (p[i] < x1) x1 = p[i]; if (p[i] > x2) x2 = p[i]; if (p[i + 1] < y1) y1 = p[i + 1]; if (p[i + 1] > y2) y2 = p[i + 1]; }
+        const pad = (it.tool === 'marker' ? it.size * 2 : it.size) / 2 + 1;
+        return { x: x1 - pad, y: y1 - pad, w: x2 - x1 + pad * 2, h: y2 - y1 + pad * 2 };
+      }
+      case 'text': return textBox(it);
+      default: return { x: it.x, y: it.y, w: it.w, h: it.h };
+    }
+  }
+
+  const union = (a, b) => {
+    if (!a) return b;
+    const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+    return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+  };
+  const intersects = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+  function distToSeg(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    let t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+  }
+
+  function hitItem(it, x, y, tol) {
+    const b = itemBounds(it);
+    if (it.type === 'stroke') {
+      if (x < b.x - tol || x > b.x + b.w + tol || y < b.y - tol || y > b.y + b.h + tol) return false;
+      const p = it.pts, r = (it.tool === 'marker' ? it.size * 2 : it.size / 2) + tol;
+      if (p.length === 3) return Math.hypot(x - p[0], y - p[1]) <= r;
+      for (let i = 3; i < p.length; i += 3) if (distToSeg(x, y, p[i - 3], p[i - 2], p[i], p[i + 1]) <= r) return true;
+      return false;
+    }
+    if (it.type === 'shape') {
+      // nöqtəni fiqurun öz (fırlanmamış) koordinatlarına çevir
+      const cx = it.x + it.w / 2, cy = it.y + it.h / 2, a = -(it.rot || 0) * Math.PI / 180;
+      const lx = Math.cos(a) * (x - cx) - Math.sin(a) * (y - cy) + it.w / 2;
+      const ly = Math.sin(a) * (x - cx) + Math.cos(a) * (y - cy) + it.h / 2;
+      if (isLineLike(it.kind)) {
+        const ax = it.flipX ? it.w : 0, ay = it.flipY ? it.h : 0;
+        return distToSeg(lx, ly, ax, ay, it.w - ax, it.h - ay) <= it.size / 2 + tol + 4;
+      }
+      return lx >= -tol && ly >= -tol && lx <= it.w + tol && ly <= it.h + tol;
+    }
+    return x >= b.x - tol && y >= b.y - tol && x <= b.x + b.w + tol && y <= b.y + b.h + tol;
+  }
+
+  function topItemAt(x, y, tol) {
+    const items = page().items;
+    for (let i = items.length - 1; i >= 0; i--) if (hitItem(items[i], x, y, tol)) return items[i];
+    return null;
+  }
+
+  function translateItem(it, dx, dy) {
+    if (it.type === 'stroke') {
+      const p = it.pts.slice();
+      for (let i = 0; i < p.length; i += 3) { p[i] += dx; p[i + 1] += dy; }
+      return { ...it, pts: p };
+    }
+    return { ...it, x: it.x + dx, y: it.y + dy };
+  }
+
+  function scaleItem(it, ox, oy, sx, sy) {
+    const X = v => ox + (v - ox) * sx, Y = v => oy + (v - oy) * sy;
+    switch (it.type) {
+      case 'stroke': {
+        const p = it.pts.slice();
+        for (let i = 0; i < p.length; i += 3) { p[i] = X(p[i]); p[i + 1] = Y(p[i + 1]); }
+        return { ...it, pts: p };
+      }
+      case 'text':
+        if (it.note) return { ...it, x: X(it.x), y: Y(it.y), w: Math.max(80, (it.w || 220) * sx), h: Math.max(60, (it.h || 130) * sy) };
+        return { ...it, x: X(it.x), y: Y(it.y), size: Math.max(8, Math.min(240, it.size * Math.sqrt(sx * sy))) };
+      default:
+        return { ...it, x: X(it.x), y: Y(it.y), w: Math.max(4, it.w * sx), h: Math.max(2, it.h * sy) };
+    }
+  }
+
+  // ------------------------------------------------------------------ geri al
+  const snapshot = () => ({ items: page().items, bg: page().bg });
+
+  function pushUndo(snap) {
+    const p = page();
+    if (snap.items === p.items && snap.bg === p.bg) return;
+    p.undo.push(snap);
+    if (p.undo.length > 150) p.undo.shift();
+    p.redo = [];
+  }
+
+  function changed() {
+    cacheDirty = true;
+    updateUI();
+    scheduleAutosave();
+    render();
+  }
+
+  function setItems(items) { page().items = items; }
+
+  function mutate(fn) {
+    const snap = snapshot();
+    fn();
+    pushUndo(snap);
+    changed();
+  }
+
+  function undo() {
+    const p = page();
+    if (!p.undo.length) return;
+    p.redo.push(snapshot());
+    const s = p.undo.pop();
+    p.items = s.items; p.bg = s.bg;
+    selection.clear();
+    changed();
+  }
+
+  function redo() {
+    const p = page();
+    if (!p.redo.length) return;
+    p.undo.push(snapshot());
+    const s = p.redo.pop();
+    p.items = s.items; p.bg = s.bg;
+    selection.clear();
+    changed();
+  }
+
+  const selectedItems = () => page().items.filter(it => selection.has(it.id));
+
+  function selectionBounds() {
+    if (tool !== 'select' || selection.size === 0) return null;
+    let b = null;
+    for (const it of selectedItems()) b = union(b, itemBounds(it));
+    return b;
+  }
+
+  function handles(b) {
+    const a = toScreen(b.x, b.y), w = b.w * view.s, h = b.h * view.s;
+    const one = selection.size === 1 ? selectedItems()[0] : null;
+    return {
+      resize: { x: a.x + w + 4, y: a.y + h + 4 },
+      rotate: one && one.type === 'shape' ? { x: a.x + w / 2, y: a.y - 34 } : null
+    };
+  }
+
+  // ------------------------------------------------------------------ pozan
+  const eraserRadius = () => Math.max(12, S.size * 3);
+
+  /** Seyrək nöqtələrin arasını doldurur ki, pozan xəttin ortasından da kəsə bilsin. */
+  function resample(p, step) {
+    const out = [p[0], p[1], p[2]];
+    for (let i = 3; i < p.length; i += 3) {
+      const ax = p[i - 3], ay = p[i - 2], ap = p[i - 1], bx = p[i], by = p[i + 1], bp = p[i + 2];
+      const n = Math.floor(Math.hypot(bx - ax, by - ay) / step);
+      for (let k = 1; k < n; k++) { const t = k / n; out.push(ax + (bx - ax) * t, ay + (by - ay) * t, ap + (bp - ap) * t); }
+      out.push(bx, by, bp);
+    }
+    return out;
+  }
+
+  function eraseAt(sx, sy) {
+    const w = toWorld(sx, sy), r = eraserRadius() / view.s;
+    const items = page().items;
+    let out = null;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      let replacement = [it];
+      if (it.type === 'stroke') {
+        if (!hitItem(it, w.x, w.y, r)) { if (out) out.push(it); continue; }
+        if (eraseWhole) replacement = [];
+        else {
+          // Nöqtəvi pozan: xətti pozulan yerdən hissələrə bölür
+          replacement = [];
+          let run = [];
+          const p = resample(it.pts, Math.max(1.5, r / 3));
+          for (let j = 0; j < p.length; j += 3) {
+            if (Math.hypot(p[j] - w.x, p[j + 1] - w.y) <= r + it.size / 2) {
+              if (run.length >= 6) replacement.push({ ...it, id: nextId++, pts: run });
+              run = [];
+            } else run.push(p[j], p[j + 1], p[j + 2]);
+          }
+          if (run.length >= 6) replacement.push({ ...it, id: nextId++, pts: run });
+          // Seqment arasından keçəndə (nöqtələr uzaqdırsa) bütöv sil
+          if (replacement.length === 1 && replacement[0].pts.length === p.length) replacement = [];
+        }
+      } else {
+        if (!hitItem(it, w.x, w.y, r)) { if (out) out.push(it); continue; }
+        if (it.type === 'text' && it.note && !eraseWhole) { if (out) out.push(it); continue; }
+        replacement = [];
+      }
+      if (!out) out = items.slice(0, i);
+      out.push(...replacement);
+    }
+    if (out) { setItems(out); cacheDirty = true; }
+  }
+
+  // ------------------------------------------------------------------ xətkeş
+  const ruler = { x: 0, y: 0, angle: 0, visible: false, placed: false, w: 640, h: 78 };
+  const rulerEl = $('#ruler');
+
+  function layoutRuler() {
+    rulerEl.hidden = !ruler.visible;
+    rulerEl.style.transform = `translate(${ruler.x}px, ${ruler.y}px) rotate(${ruler.angle}deg)`;
+    $('#ruler-angle').textContent = `${ruler.angle}°`;
+    $('#btn-ruler').classList.toggle('active', ruler.visible);
+  }
+
+  function drawRulerTicks() {
+    const c = $('#ruler-ticks'), k = Math.min(3, window.devicePixelRatio || 1);
+    c.width = ruler.w * k; c.height = ruler.h * k;
+    const g = c.getContext('2d');
+    g.scale(k, k);
+    const cm = 96 / 2.54;
+    g.strokeStyle = '#000'; g.fillStyle = '#000'; g.font = '10px system-ui'; g.textAlign = 'center';
+    for (let mm = 0, x = 10; x <= ruler.w - 10; mm++, x += cm / 10) {
+      const len = mm % 10 === 0 ? 20 : mm % 5 === 0 ? 13 : 8;
+      g.lineWidth = mm % 10 === 0 ? 1.3 : 0.8;
+      g.beginPath(); g.moveTo(x, 0); g.lineTo(x, len); g.stroke();
+      if (mm % 10 === 0) g.fillText(String(mm / 10), x, 31);
+    }
+  }
+
+  function rulerEdges() {
+    const cx = ruler.x + ruler.w / 2, cy = ruler.y + ruler.h / 2, a = ruler.angle * Math.PI / 180;
+    const R = (lx, ly) => ({ x: cx + lx * Math.cos(a) - ly * Math.sin(a), y: cy + lx * Math.sin(a) + ly * Math.cos(a) });
+    const hw = ruler.w / 2, hh = ruler.h / 2;
+    return [[R(-hw, -hh), R(hw, -hh)], [R(-hw, hh), R(hw, hh)]];
+  }
+
+  /** Xətkeşin kənarından başlayan xətti düz kənara yapışdırır (ekran koordinatlarında hesablanır). */
+  function snapToRuler(it) {
+    if (!ruler.visible || !S.snap || it.pts.length < 6) return it;
+    const p = it.pts, s0 = toScreen(p[0], p[1]);
+    for (const [A, B] of rulerEdges()) {
+      let ux = B.x - A.x, uy = B.y - A.y; const len = Math.hypot(ux, uy); ux /= len; uy /= len;
+      const nx = -uy, ny = ux;
+      const sd = (s0.x - A.x) * nx + (s0.y - A.y) * ny, t0 = (s0.x - A.x) * ux + (s0.y - A.y) * uy;
+      if (Math.abs(sd) > 30 || t0 < -15 || t0 > len + 15) continue;
+      let tmin = Infinity, tmax = -Infinity;
+      for (let i = 0; i < p.length; i += 3) {
+        const s = toScreen(p[i], p[i + 1]);
+        const t = (s.x - A.x) * ux + (s.y - A.y) * uy;
+        tmin = Math.min(tmin, t); tmax = Math.max(tmax, t);
+      }
+      if (tmax - tmin < 4) return it;
+      const off = Math.sign(sd || 1) * ((it.tool === 'marker' ? it.size * 2 : it.size / 2) * view.s + 1);
+      const a = toWorld(A.x + ux * tmin + nx * off, A.y + uy * tmin + ny * off);
+      const b = toWorld(A.x + ux * tmax + nx * off, A.y + uy * tmax + ny * off);
+      return { ...it, pts: [a.x, a.y, 0.5, b.x, b.y, 0.5] };
+    }
+    return it;
+  }
+
+  // ------------------------------------------------------------------ toxunuş / qələm
+  const pointers = new Map();
+  let action = null;     // {kind:'draw'|'erase'|'move'|'resize'|'rotate'|'box'|'shape'|'pan'|'pinch', ...}
+  let actionSnap = null;
+
+  function touchCount() { let n = 0; for (const p of pointers.values()) if (p.type === 'touch') n++; return n; }
+
+  function cancelAction() {
+    if (!action) return;
+    if (actionSnap) { page().items = actionSnap.items; page().bg = actionSnap.bg; }
+    live = null; boxRect = null; action = null; actionSnap = null;
+    cacheDirty = true; render();
+  }
+
+  function startPinch() {
+    const pts = [...pointers.values()].filter(p => p.type === 'touch').slice(0, 2);
+    if (pts.length < 2) return;
+    const cx = (pts[0].x + pts[1].x) / 2, cy = (pts[0].y + pts[1].y) / 2;
+    action = { kind: 'pinch', d0: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1, s0: view.s, w0: toWorld(cx, cy) };
+  }
+
+  board.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    try { board.setPointerCapture(e.pointerId); } catch (_) { }
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+    closeSheets(['sheet-color', 'sheet-symbols', 'sheet-menu', 'sheet-shapes']);
+
+    if (e.pointerType === 'touch' && touchCount() >= 2) {
+      // İki barmaq: böyüt / sürüşdür. Yeni başlamış xətti ləğv et.
+      if (action && action.kind !== 'pinch') {
+        if (action.kind === 'draw' && live && live.pts.length > 36) finishAction(); else cancelAction();
+      }
+      startPinch();
+      return;
+    }
+    if (action) return;
+
+    const touchPan = e.pointerType === 'touch' && S.penOnly;
+    if (touchPan || e.button === 1 || e.button === 2) {
+      action = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, id: e.pointerId };
+      return;
+    }
+    if (e.button > 0) return;
+    const w = toWorld(e.clientX, e.clientY);
+    const pressure = e.pointerType === 'pen' ? (e.pressure || 0.5) : 0.5;
+    actionSnap = snapshot();
+
+    switch (tool) {
+      case 'pen': case 'marker':
+        live = { type: 'stroke', id: nextId++, tool, color: S.color, size: S.size, pts: [w.x, w.y, pressure] };
+        action = { kind: 'draw', id: e.pointerId, pen: e.pointerType === 'pen' };
+        break;
+      case 'eraser':
+        action = { kind: 'erase', id: e.pointerId };
+        eraserAt = { x: e.clientX, y: e.clientY };
+        eraseAt(e.clientX, e.clientY);
+        break;
+      case 'select': {
+        const sb = selectionBounds();
+        if (sb) {
+          const hs = handles(sb);
+          if (Math.hypot(e.clientX - hs.resize.x, e.clientY - hs.resize.y) < 22) {
+            action = { kind: 'resize', id: e.pointerId, b: sb, orig: selectedItems() };
+            break;
+          }
+          if (hs.rotate && Math.hypot(e.clientX - hs.rotate.x, e.clientY - hs.rotate.y) < 22) {
+            action = { kind: 'rotate', id: e.pointerId, item: selectedItems()[0] };
+            break;
+          }
+        }
+        const hit = topItemAt(w.x, w.y, 8 / view.s);
+        if (hit) {
+          if (!selection.has(hit.id)) { selection = new Set([hit.id]); }
+          action = { kind: 'move', id: e.pointerId, start: w, orig: selectedItems(), moved: false, tapped: hit };
+        } else {
+          selection.clear();
+          action = { kind: 'box', id: e.pointerId, start: w };
+          boxRect = { x: w.x, y: w.y, w: 0, h: 0 };
+        }
+        updateUI();
+        break;
+      }
+      case 'text': case 'note': {
+        const hit = topItemAt(w.x, w.y, 6 / view.s);
+        if (hit && hit.type === 'text') editText(hit);
+        else openTextDialog(tool === 'note', null, w);
+        actionSnap = null;
+        break;
+      }
+      case 'shape':
+        live = { type: 'shape', id: nextId++, kind: pendingShape, x: w.x, y: w.y, w: 1, h: 1, depth: 70, rot: 0, skew: 0, color: S.color, size: S.size, flipX: false, flipY: false, fill: false };
+        action = { kind: 'shape', id: e.pointerId, start: w };
+        break;
+      case 'ocr':
+        action = { kind: 'box', id: e.pointerId, start: w };
+        boxRect = { x: w.x, y: w.y, w: 0, h: 0 };
+        break;
+    }
+    render();
+  }, { passive: false });
+
+  board.addEventListener('pointermove', e => {
+    const pt = pointers.get(e.pointerId);
+    if (pt) { pt.x = e.clientX; pt.y = e.clientY; }
+    if (tool === 'eraser' && e.pointerType !== 'touch') { eraserAt = { x: e.clientX, y: e.clientY }; if (!action) render(); }
+    if (!action) return;
+
+    if (action.kind === 'pinch') {
+      const pts = [...pointers.values()].filter(p => p.type === 'touch').slice(0, 2);
+      if (pts.length < 2) return;
+      const cx = (pts[0].x + pts[1].x) / 2, cy = (pts[0].y + pts[1].y) / 2;
+      const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      view.s = Math.max(0.25, Math.min(6, action.s0 * d / action.d0));
+      view.x = cx - action.w0.x * view.s; view.y = cy - action.w0.y * view.s;
+      cacheDirty = true; updateZoomChip(); render();
+      return;
+    }
+    if (e.pointerId !== action.id) return;
+    const w = toWorld(e.clientX, e.clientY);
+
+    switch (action.kind) {
+      case 'pan':
+        view.x = action.vx + (e.clientX - action.sx); view.y = action.vy + (e.clientY - action.sy);
+        cacheDirty = true; updateZoomChip();
+        break;
+      case 'draw': {
+        const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+        for (const ev of (evs.length ? evs : [e])) {
+          const q = toWorld(ev.clientX, ev.clientY);
+          const p = live.pts, lx = p[p.length - 3], ly = p[p.length - 2];
+          if (Math.hypot(q.x - lx, q.y - ly) * view.s < 1.2) continue;
+          p.push(q.x, q.y, action.pen ? (ev.pressure || 0.5) : 0.5);
+        }
+        break;
+      }
+      case 'erase':
+        eraserAt = { x: e.clientX, y: e.clientY };
+        eraseAt(e.clientX, e.clientY);
+        break;
+      case 'move': {
+        const dx = w.x - action.start.x, dy = w.y - action.start.y;
+        if (Math.hypot(dx, dy) * view.s > 3) action.moved = true;
+        const moved = new Map(action.orig.map(it => [it.id, translateItem(it, dx, dy)]));
+        setItems(actionSnap.items.map(it => moved.get(it.id) || it));
+        cacheDirty = true;
+        break;
+      }
+      case 'resize': {
+        const b = action.b;
+        const nw = Math.max(10, w.x - b.x), nh = Math.max(10, w.y - b.y);
+        let sx = nw / Math.max(1, b.w), sy = nh / Math.max(1, b.h);
+        const one = action.orig.length === 1 ? action.orig[0] : null;
+        if (one && (one.type === 'image' || (one.type === 'text' && !one.note)) || e.shiftKey) { const k = Math.max(sx, sy); sx = sy = k; }
+        const scaled = new Map(action.orig.map(it => [it.id, scaleItem(it, b.x, b.y, sx, sy)]));
+        setItems(actionSnap.items.map(it => scaled.get(it.id) || it));
+        cacheDirty = true;
+        break;
+      }
+      case 'rotate': {
+        const it = action.item, cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+        let ang = Math.round(Math.atan2(w.y - cy, w.x - cx) * 180 / Math.PI + 90);
+        if (ang > 180) ang -= 360;
+        if (Math.abs(ang % 15) < 3 || Math.abs(ang % 15) > 12) ang = Math.round(ang / 15) * 15; // 15°-yə yapışma
+        setItems(actionSnap.items.map(x => x.id === it.id ? { ...x, rot: ang } : x));
+        cacheDirty = true;
+        break;
+      }
+      case 'box': {
+        const s = action.start;
+        boxRect = { x: Math.min(s.x, w.x), y: Math.min(s.y, w.y), w: Math.abs(w.x - s.x), h: Math.abs(w.y - s.y) };
+        break;
+      }
+      case 'shape': {
+        const s = action.start;
+        let ww = Math.abs(w.x - s.x), hh = Math.abs(w.y - s.y);
+        if (e.shiftKey && !isLineLike(live.kind)) ww = hh = Math.max(ww, hh);
+        live = { ...live, x: Math.min(s.x, w.x), y: Math.min(s.y, w.y), w: Math.max(1, ww), h: Math.max(1, hh),
+          flipX: w.x < s.x, flipY: w.y < s.y, depth: is3D(live.kind) ? Math.max(15, Math.round(ww * 0.35)) : live.depth };
+        break;
+      }
+    }
+    render();
+  });
+
+  function finishAction() {
+    const a = action;
+    action = null;
+    if (!a) return;
+    switch (a.kind) {
+      case 'draw':
+        if (live) {
+          const it = snapToRuler(live);
+          live = null;
+          setItems([...page().items, it]);
+        }
+        break;
+      case 'shape': {
+        let s = live; live = null;
+        if (s.w < 10 && s.h < 10) {
+          s = { ...s, w: s.kind === 'Transportir' ? 260 : 170, h: s.kind === 'Transportir' ? 130 : isLineLike(s.kind) ? 80 : 140, flipX: false, flipY: false };
+          if (is3D(s.kind)) s.depth = 70;
+        }
+        setItems([...page().items, s]);
+        setTool('select');
+        selection = new Set([s.id]);
+        openShapeProps();
+        break;
+      }
+      case 'box': {
+        const r = boxRect; boxRect = null;
+        if (tool === 'ocr') { runOcr(r.w * view.s < 12 && r.h * view.s < 12 ? null : r); break; }
+        if (r.w * view.s > 6 || r.h * view.s > 6) {
+          selection = new Set(page().items.filter(it => intersects(itemBounds(it), r)).map(it => it.id));
+        }
+        break;
+      }
+      case 'move':
+        if (!a.moved && a.tapped && a.tapped.type === 'text' && a.wasSelected) editText(a.tapped);
+        break;
+    }
+    if (actionSnap) { pushUndo(actionSnap); actionSnap = null; }
+    eraserAt = tool === 'eraser' && eraserAt ? eraserAt : null;
+    changed();
+    if (selection.size === 1 && selectedItems()[0]?.type === 'shape' && !$('#sheet-shape-props').hidden) loadShapeProps();
+  }
+
+  function onUp(e) {
+    pointers.delete(e.pointerId);
+    if (!action) return;
+    if (action.kind === 'pinch') {
+      if (touchCount() < 2) { action = null; cacheDirty = true; render(); }
+      return;
+    }
+    if (e.pointerId !== action.id) return;
+    if (action.kind === 'pan') { action = null; render(); return; }
+    finishAction();
+  }
+  board.addEventListener('pointerup', onUp);
+  board.addEventListener('pointercancel', e => {
+    pointers.delete(e.pointerId);
+    if (action && (action.kind === 'pinch' ? touchCount() < 2 : e.pointerId === action.id)) {
+      if (action.kind === 'draw') finishAction(); else if (action.kind === 'pinch' || action.kind === 'pan') { action = null; render(); } else finishAction();
+    }
+  });
+  board.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch' && !action) { eraserAt = null; render(); } });
+  board.addEventListener('contextmenu', e => e.preventDefault());
+  board.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) {
+      const w0 = toWorld(e.clientX, e.clientY);
+      view.s = Math.max(0.25, Math.min(6, view.s * Math.exp(-e.deltaY * 0.0015)));
+      view.x = e.clientX - w0.x * view.s; view.y = e.clientY - w0.y * view.s;
+    } else { view.x -= e.deltaX; view.y -= e.deltaY; }
+    cacheDirty = true; updateZoomChip(); render();
+  }, { passive: false });
+
+  // ------------------------------------------------------------------ alətlər
+  function setTool(t, shape) {
+    tool = t;
+    pendingShape = t === 'shape' ? shape : null;
+    if (t !== 'select') selection.clear();
+    if (t !== 'eraser') eraserAt = null;
+    board.style.cursor = t === 'text' || t === 'note' ? 'text' : t === 'select' ? 'default' : 'crosshair';
+    updateUI();
+    render();
+  }
+
+  function setColor(c) {
+    S.color = c; saveSettings();
+    if (tool === 'select' && selection.size) {
+      mutate(() => setItems(page().items.map(it => {
+        if (!selection.has(it.id) || (it.type === 'text' && it.note) || it.type === 'image') return it;
+        return { ...it, color: c };
+      })));
+    } else if (tool === 'eraser' || tool === 'ocr') setTool('pen');
+    updateUI();
+  }
+
+  function setSize(v) {
+    S.size = Math.max(1, Math.min(40, Math.round(v))); saveSettings();
+    updateUI();
+  }
+
+  // ------------------------------------------------------------------ mətn
+  let textDlg = null;
+  function openTextDialog(note, item, at) {
+    textDlg = { note, item, at };
+    $('#text-title').textContent = item ? 'Mətni redaktə et' : note ? 'Yapışqan qeyd' : 'Mətn';
+    $('#text-input').value = item ? item.text : '';
+    const size = item ? item.size : note ? 16 : Math.round(18 + S.size * 2);
+    $('#text-size').value = size; $('#text-size-out').value = size;
+    $('#modal-text').hidden = false;
+    setTimeout(() => $('#text-input').focus(), 50);
+  }
+  function editText(it) { openTextDialog(!!it.note, it, null); }
+  $('#text-size').addEventListener('input', e => { $('#text-size-out').value = e.target.value; });
+  $('#text-cancel').addEventListener('click', () => { $('#modal-text').hidden = true; textDlg = null; });
+  $('#text-ok').addEventListener('click', () => {
+    const d = textDlg; textDlg = null;
+    $('#modal-text').hidden = true;
+    if (!d) return;
+    const text = $('#text-input').value.replace(/\s+$/, '');
+    const size = +$('#text-size').value;
+    if (d.item) {
+      mutate(() => setItems(text ? page().items.map(it => it.id === d.item.id ? { ...it, text, size } : it) : page().items.filter(it => it.id !== d.item.id)));
+      return;
+    }
+    if (!text) return;
+    const it = d.note
+      ? { type: 'text', id: nextId++, note: true, x: d.at.x, y: d.at.y, w: 220, h: 130, text, size, color: '#111111' }
+      : { type: 'text', id: nextId++, x: d.at.x, y: d.at.y, text, size, color: S.color };
+    mutate(() => setItems([...page().items, it]));
+  });
+
+  function viewCenter() { return toWorld(W / 2, H / 2); }
+
+  let symCount = 0;
+  function insertSymbol(sym) {
+    const c = viewCenter();
+    const it = { type: 'text', id: nextId++, x: c.x - 40 + (symCount % 6) * 36, y: c.y - 40 + (Math.floor(symCount / 6) % 5) * 36, text: sym, size: 32, color: S.color };
+    symCount++;
+    mutate(() => setItems([...page().items, it]));
+    setTool('select');
+    selection = new Set([it.id]);
+    updateUI(); render();
+  }
+
+  // ------------------------------------------------------------------ şəkil
+  $('#btn-image').addEventListener('click', () => $('#file-image').click());
+  $('#file-image').addEventListener('change', async e => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      const src = await downscaleImage(await readAsDataURL(f), 2000);
+      const im = await loadImage(src);
+      const k = Math.min(1, (W * 0.6) / view.s / im.width, (H * 0.6) / view.s / im.height);
+      const w = im.width * k, h = im.height * k, c = viewCenter();
+      const it = { type: 'image', id: nextId++, x: c.x - w / 2, y: c.y - h / 2, w, h, src };
+      mutate(() => setItems([...page().items, it]));
+      setTool('select'); selection = new Set([it.id]); updateUI(); render();
+    } catch (err) { toast('Şəkil açılmadı: ' + err); }
+  });
+
+  const readAsDataURL = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+  const readAsText = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsText(f); });
+  const loadImage = src => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej('format'); im.src = src; });
+
+  async function downscaleImage(src, max) {
+    const im = await loadImage(src);
+    if (im.width <= max && im.height <= max) return src;
+    const k = max / Math.max(im.width, im.height);
+    const c = document.createElement('canvas');
+    c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.9);
+  }
+
+  // ------------------------------------------------------------------ əl yazısı → mətn
+  function startOcr() {
+    const strokes = page().items.filter(it => it.type === 'stroke' && it.tool === 'pen');
+    if (!strokes.length) { toast('Əvvəlcə qələmlə yazın, sonra bu düyməyə basın'); return; }
+    if (!S.online) { toast('Əl yazısı tanıma üçün Menyu → "internetlə tanı" aktiv olmalıdır'); return; }
+    if (tool === 'select' && selectedItems().some(it => it.type === 'stroke')) { convertStrokes(selectedItems().filter(it => it.type === 'stroke' && it.tool === 'pen')); return; }
+    setTool('ocr');
+    toast('Yazının üstündən çərçivə çəkin — ya da toxunun (hamısı çevrilir)');
+  }
+
+  function runOcr(r) {
+    const strokes = page().items.filter(it => it.type === 'stroke' && it.tool === 'pen' && (!r || intersects(itemBounds(it), r)));
+    if (!strokes.length) { setTool('pen'); toast('Seçilmiş sahədə yazı tapılmadı'); return; }
+    convertStrokes(strokes);
+  }
+
+  function groupLines(strokes) {
+    const items = strokes.map(s => ({ s, b: itemBounds(s) })).sort((a, b) => a.b.y - b.b.y);
+    const lines = [];
+    let cur = null;
+    for (const it of items) {
+      const merge = cur && (it.b.y - (cur.b.y + cur.b.h)) <= 0.35 * Math.max(it.b.h, cur.b.h);
+      if (!merge) { cur = { strokes: [], b: null }; lines.push(cur); }
+      cur.strokes.push(it.s); cur.b = union(cur.b, it.b);
+    }
+    for (const l of lines) l.strokes.sort((a, b) => strokes.indexOf(a) - strokes.indexOf(b));
+    return lines;
+  }
+
+  async function recognize(line, lang) {
+    const minX = line.b.x, minY = line.b.y;
+    const ink = line.strokes.map(s => {
+      const xs = [], ys = [], ts = [];
+      for (let i = 0; i < s.pts.length; i += 3) { xs.push(+(s.pts[i] - minX).toFixed(1)); ys.push(+(s.pts[i + 1] - minY).toFixed(1)); ts.push(ts.length * 15); }
+      if (xs.length === 1) { xs.push(xs[0] + 0.6); ys.push(ys[0] + 0.6); ts.push(15); }
+      return [xs, ys, ts];
+    });
+    const body = { options: 'enable_pre_space', requests: [{ writing_guide: { writing_area_width: Math.max(10, Math.ceil(line.b.w)), writing_area_height: Math.max(10, Math.ceil(line.b.h)) }, ink, language: lang }] };
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 9000);
+    try {
+      const r = await fetch('https://inputtools.google.com/request?ime=handwriting&app=mobilesearch&cs=1&oe=UTF-8', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal
+      });
+      const j = await r.json();
+      if (j[0] === 'SUCCESS' && j[1] && j[1][0] && j[1][0][1] && j[1][0][1].length) return String(j[1][0][1][0]).trim();
+      return '';
+    } finally { clearTimeout(t); }
+  }
+
+  async function convertStrokes(strokes) {
+    toast('Tanınır...');
+    const lines = groupLines(strokes);
+    const snap = snapshot();
+    let items = page().items, made = 0, err = '';
+    for (const ln of lines) {
+      let text = '';
+      try { text = await recognize(ln, 'az'); if (!text) text = await recognize(ln, 'en'); }
+      catch (e) { err = String(e && e.message || e); }
+      if (!text) continue;
+      const ids = new Set(ln.strokes.map(s => s.id));
+      const size = Math.max(20, Math.min(72, Math.round(ln.b.h * 0.7)));
+      items = items.filter(it => !ids.has(it.id));
+      items.push({ type: 'text', id: nextId++, x: ln.b.x, y: ln.b.y - size * 0.1, text, size, color: ln.strokes[0].color });
+      made++;
+    }
+    page().items = items;
+    pushUndo(snap);
+    setTool(made ? 'select' : 'pen');
+    changed();
+    toast(made ? `${made} sətir çap mətninə çevrildi ✔` : 'Əl yazısı tanınmadı' + (err ? ' (internet: ' + err + ')' : '') + '. Əl yazınız silinmədi.');
+  }
+
+  // ------------------------------------------------------------------ saxla / paylaş
+  const stamp = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; };
+
+  async function shareFiles(files, title) { // files: [{name, base64 | text, mime}]
+    if (isNative && Plug.Filesystem && Plug.Share) {
+      const uris = [];
+      for (const f of files) {
+        const opts = { path: f.name, directory: 'CACHE', data: f.base64 ?? f.text };
+        if (f.text != null) opts.encoding = 'utf8';
+        const r = await Plug.Filesystem.writeFile(opts);
+        uris.push(r.uri);
+      }
+      try { await Plug.Share.share({ title, files: uris }); }
+      catch (e) { if (!String(e).toLowerCase().includes('cancel')) throw e; }
+      return;
+    }
+    for (const f of files) {
+      const blob = f.text != null ? new Blob([f.text], { type: f.mime }) : await (await fetch(`data:${f.mime};base64,${f.base64}`)).blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = f.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }
+  }
+
+  function pageImage(pg) {
+    const c = document.createElement('canvas');
+    c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
+    renderPageTo(c.getContext('2d'), pg, W, H, view, dpr);
+    return c.toDataURL('image/png').split(',')[1];
+  }
+
+  async function savePng() {
+    try {
+      selection.clear(); render();
+      await shareFiles([{ name: `Lovhe_${stamp()}.png`, base64: pageImage(page()), mime: 'image/png' }], 'PenSync lövhə');
+      toast('Şəkil hazırdır ✔');
+    } catch (e) { toast('Saxlama xətası: ' + e); }
+  }
+
+  async function savePngAll() {
+    try {
+      const st = stamp();
+      await shareFiles(pages.map((p, i) => ({ name: `Lovhe_${st}_sehife${String(i + 1).padStart(2, '0')}.png`, base64: pageImage(p), mime: 'image/png' })), 'PenSync səhifələr');
+      toast(`${pages.length} səhifə hazırdır ✔`);
+    } catch (e) { toast('Saxlama xətası: ' + e); }
+  }
+
+  function serialize() {
+    return JSON.stringify({ app: 'PenSync', format: 1, version: VERSION, pages: pages.map(p => ({ bg: p.bg, items: p.items })) });
+  }
+
+  function deserialize(text) {
+    const j = JSON.parse(text);
+    if (!j || j.app !== 'PenSync' || !Array.isArray(j.pages)) throw new Error('Bu fayl PenSync layihəsi deyil');
+    let max = 0;
+    const ps = j.pages.map(p => {
+      const items = (p.items || []).filter(it => it && it.type);
+      for (const it of items) max = Math.max(max, it.id || 0);
+      return { ...newPage(p.bg || 'white'), items };
+    });
+    nextId = max + 1;
+    pages = ps.length ? ps : [newPage()];
+    pi = 0; selection.clear();
+    changed();
+  }
+
+  async function saveProject() {
+    try { await shareFiles([{ name: `Dars_${stamp()}.pensync.json`, text: serialize(), mime: 'application/json' }], 'PenSync layihəsi'); toast('Layihə hazırdır ✔'); }
+    catch (e) { toast('Saxlama xətası: ' + e); }
+  }
+
+  $('#file-project').addEventListener('change', async e => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    try { deserialize(await readAsText(f)); toast('Layihə açıldı ✔'); }
+    catch (err) { toast('Açılmadı: ' + (err.message || err)); }
+  });
+
+  // Avtomatik saxlama
+  let autosaveTimer = null;
+  function scheduleAutosave() {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(autosave, 1500);
+  }
+  async function autosave() {
+    const data = serialize();
+    try {
+      if (isNative && Plug.Filesystem) await Plug.Filesystem.writeFile({ path: 'autosave.json', directory: 'DATA', data, encoding: 'utf8' });
+      else localStorage.setItem('pensync.autosave', data);
+    } catch (_) { /* yaddaş dolu ola bilər — səssiz keç */ }
+  }
+  async function restoreAutosave() {
+    try {
+      let data = null;
+      if (isNative && Plug.Filesystem) data = (await Plug.Filesystem.readFile({ path: 'autosave.json', directory: 'DATA', encoding: 'utf8' })).data;
+      else data = localStorage.getItem('pensync.autosave');
+      if (data) deserialize(data);
+    } catch (_) { }
+  }
+
+  // ------------------------------------------------------------------ video qeyd
+  let rec = null; // {recorder, canvas, ctx, chunks, mime, start, paused, mic, timer}
+
+  function recordFrame() {
+    const r = rec, c = r.ctx;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.drawImage(cache, 0, 0, r.canvas.width, r.canvas.height);
+    drawLive(c, r.canvas.width / W);
+  }
+
+  async function startRecording() {
+    if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { toast('Bu cihazda video qeyd dəstəklənmir'); return; }
+    const k = Math.min(1, 1280 / Math.max(W * dpr, H * dpr)) * dpr;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(W * k) & ~1; canvas.height = Math.round(H * k) & ~1;
+    const stream = canvas.captureStream(30);
+    let mic = null;
+    if (S.mic && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); mic.getAudioTracks().forEach(t => stream.addTrack(t)); }
+      catch (_) { toast('Mikrofon icazəsi verilmədi — səssiz qeyd'); }
+    }
+    const types = ['video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    const mime = types.find(t => MediaRecorder.isTypeSupported(t)) || '';
+    const recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 2500000 } : undefined);
+    rec = { recorder, canvas, ctx: canvas.getContext('2d'), chunks: [], mime: recorder.mimeType || mime || 'video/webm', start: Date.now(), pausedMs: 0, pauseAt: 0, mic, stream };
+    recorder.ondataavailable = ev => { if (ev.data && ev.data.size) rec && rec.chunks.push(ev.data); };
+    recorder.start(1000);
+    rec.timer = setInterval(() => { render(); updateRecUI(); }, 250);
+    // Kətan dəyişməsə də kadr axsın
+    rec.keepAlive = setInterval(() => { if (rec) recordFrame(); }, 100);
+    recordFrame();
+    updateRecUI();
+    toast(mic ? 'Video qeyd başladı (səslə)' : 'Video qeyd başladı');
+  }
+
+  function stopRecording() {
+    const r = rec;
+    if (!r) return;
+    rec = null;
+    clearInterval(r.timer); clearInterval(r.keepAlive);
+    r.recorder.onstop = async () => {
+      r.stream.getTracks().forEach(t => t.stop());
+      if (r.mic) r.mic.getTracks().forEach(t => t.stop());
+      const blob = new Blob(r.chunks, { type: r.mime });
+      const ext = r.mime.includes('mp4') ? 'mp4' : 'webm';
+      try {
+        const base64 = await blobToBase64(blob);
+        await shareFiles([{ name: `Izah_Qeydi_${stamp()}.${ext}`, base64, mime: r.mime.split(';')[0] }], 'PenSync izah videosu');
+        toast(`Video hazırdır ✔ (${(blob.size / 1048576).toFixed(1)} MB)`);
+      } catch (e) { toast('Video saxlanmadı: ' + e); }
+    };
+    r.recorder.stop();
+    updateRecUI();
+  }
+
+  const blobToBase64 = b => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(b); });
+
+  function updateRecUI() {
+    const btn = $('#btn-rec'), t = $('#rec-time');
+    btn.classList.toggle('rec', !!rec);
+    $('#rec-glyph').textContent = rec ? '⏹' : '⏺';
+    t.hidden = !rec;
+    if (rec) { const s = Math.floor((Date.now() - rec.start) / 1000); t.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
+  }
+
+  // ------------------------------------------------------------------ səhifələr
+  function goPage(i) {
+    if (i < 0 || i >= pages.length) return;
+    pi = i; selection.clear(); changed();
+    toast(`Səhifə ${pi + 1} / ${pages.length}`);
+  }
+  function addPage() {
+    pages.splice(pi + 1, 0, newPage(page().bg));
+    goPage(pi + 1);
+  }
+  function deletePage() {
+    if (page().items.length && !confirm(`Səhifə ${pi + 1} silinsin? Bunu geri almaq olmur.`)) return;
+    if (pages.length === 1) { mutate(() => setItems([])); return; }
+    pages.splice(pi, 1);
+    pi = Math.min(pi, pages.length - 1);
+    selection.clear(); changed();
+  }
+
+  // ------------------------------------------------------------------ UI
+  function updateUI() {
+    $$('.tb[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
+    $('#btn-shapes').classList.toggle('active', tool === 'shape');
+    $('#btn-ocr').classList.toggle('active', tool === 'ocr');
+    $('#eraser-glyph').textContent = eraseWhole ? '🧽' : '🧹';
+    $('#btn-undo').disabled = !page().undo.length;
+    $('#btn-redo').disabled = !page().redo.length;
+    $('#page-label').textContent = `${pi + 1}/${pages.length}`;
+    $('#color-dot').style.background = S.color;
+    $('#size-label').textContent = S.size;
+    $$('#swatches button').forEach(b => b.classList.toggle('active', b.dataset.c === S.color));
+    $('#size-range').value = S.size; $('#size-out').value = S.size;
+    drawSizePreview();
+    $$('#bg-grid button').forEach(b => b.classList.toggle('active', b.dataset.bg === page().bg));
+    document.body.classList.toggle('tb-bottom', !!S.bottom);
+    if (!(selection.size === 1 && selectedItems()[0]?.type === 'shape')) $('#sheet-shape-props').hidden = true;
+    positionSelbar();
+  }
+
+  function positionSelbar() {
+    const bar = $('#selbar');
+    const sb = action && (action.kind === 'move' || action.kind === 'resize' || action.kind === 'rotate') ? null : selectionBounds();
+    if (!sb) { bar.hidden = true; return; }
+    const items = selectedItems(), one = items.length === 1 ? items[0] : null;
+    $('#sel-edit').hidden = !(one && one.type === 'text');
+    $('#sel-props').hidden = !(one && one.type === 'shape');
+    bar.hidden = false;
+    const a = toScreen(sb.x, sb.y), bw = bar.offsetWidth || 220, bh = bar.offsetHeight || 48;
+    let x = a.x + sb.w * view.s / 2 - bw / 2, y = a.y - bh - (one && one.type === 'shape' ? 52 : 14);
+    if (y < 64) y = a.y + sb.h * view.s + 20;
+    x = Math.max(6, Math.min(W - bw - 6, x)); y = Math.max(6, Math.min(H - bh - 6, y));
+    bar.style.left = x + 'px'; bar.style.top = y + 'px';
+  }
+
+  function updateZoomChip() {
+    const chip = $('#zoom-reset');
+    const off = Math.abs(view.s - 1) > 0.01 || Math.abs(view.x) > 1 || Math.abs(view.y) > 1;
+    chip.hidden = !off;
+    chip.textContent = Math.round(view.s * 100) + '%';
+  }
+  function resetView() { view.s = 1; view.x = 0; view.y = 0; cacheDirty = true; updateZoomChip(); render(); }
+
+  function drawSizePreview() {
+    const c = $('#size-preview');
+    if (!c || c.closest('.sheet').hidden) return;
+    const k = window.devicePixelRatio || 1, w = c.clientWidth || 300;
+    c.width = w * k; c.height = 40 * k;
+    const g = c.getContext('2d'); g.scale(k, k);
+    g.strokeStyle = S.color; g.lineCap = 'round'; g.lineWidth = S.size;
+    g.beginPath(); g.moveTo(20, 26); g.bezierCurveTo(w * 0.35, 4, w * 0.65, 38, w - 20, 14); g.stroke();
+  }
+
+  let toastTimer = null;
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 2800);
+  }
+
+  const SHEETS = ['sheet-color', 'sheet-shapes', 'sheet-shape-props', 'sheet-symbols', 'sheet-menu'];
+  function closeSheets(ids = SHEETS) { ids.forEach(id => { $('#' + id).hidden = true; }); }
+  function toggleSheet(id) {
+    const el = $('#' + id), open = el.hidden;
+    closeSheets();
+    el.hidden = !open;
+    if (open && id === 'sheet-color') drawSizePreview();
+  }
+
+  // Fiqur ayarları
+  let sliderSnap = null;
+  const SP = { 'sp-w': 'w', 'sp-h': 'h', 'sp-d': 'depth', 'sp-r': 'rot', 'sp-k': 'skew', 'sp-t': 'size' };
+  function selectedShape() { const it = selection.size === 1 ? selectedItems()[0] : null; return it && it.type === 'shape' ? it : null; }
+  function openShapeProps() { if (!selectedShape()) return; closeSheets(); $('#sheet-shape-props').hidden = false; loadShapeProps(); }
+  function loadShapeProps() {
+    const s = selectedShape();
+    if (!s) return;
+    $('#shape-title').textContent = s.kind;
+    for (const [id, key] of Object.entries(SP)) {
+      const el = $('#' + id);
+      el.value = Math.round(s[key] || 0);
+      el.nextElementSibling.value = Math.round(s[key] || 0) + (key === 'rot' || key === 'skew' ? '°' : '');
+    }
+    $('#sp-d-row').hidden = !is3D(s.kind);
+    $('#sp-fill').checked = !!s.fill;
+  }
+  function patchShape(patch, final) {
+    const s = selectedShape();
+    if (!s) return;
+    if (!sliderSnap) sliderSnap = snapshot();
+    setItems(page().items.map(it => it.id === s.id ? { ...it, ...patch } : it));
+    cacheDirty = true; render();
+    if (final) { pushUndo(sliderSnap); sliderSnap = null; changed(); }
+  }
+  for (const [id, key] of Object.entries(SP)) {
+    const el = $('#' + id);
+    el.addEventListener('input', () => {
+      const v = +el.value;
+      el.nextElementSibling.value = v + (key === 'rot' || key === 'skew' ? '°' : '');
+      patchShape({ [key]: v }, false);
+    });
+    el.addEventListener('change', () => patchShape({}, true));
+  }
+  $('#sp-fill').addEventListener('change', e => patchShape({ fill: e.target.checked }, true));
+  $('#sp-reset').addEventListener('click', () => { patchShape({ rot: 0, skew: 0 }, true); loadShapeProps(); });
+  $('#sp-done').addEventListener('click', () => { selection.clear(); $('#sheet-shape-props').hidden = true; updateUI(); render(); });
+
+  // ------------------------------------------------------------------ düymələr
+  function buildUI() {
+    $('#version').textContent = 'v' + VERSION;
+    const sw = $('#swatches');
+    for (const c of PALETTE) {
+      const b = document.createElement('button');
+      b.style.background = c; b.dataset.c = c; b.title = c;
+      b.addEventListener('click', () => setColor(c));
+      sw.appendChild(b);
+    }
+    $('#size-range').addEventListener('input', e => {
+      setSize(+e.target.value);
+      if (tool === 'select' && selection.size) {
+        if (!sliderSnap) sliderSnap = snapshot();
+        setItems(page().items.map(it => selection.has(it.id) && (it.type === 'stroke' || it.type === 'shape') ? { ...it, size: S.size } : it));
+        cacheDirty = true; render();
+      }
+    });
+    $('#size-range').addEventListener('change', () => { if (sliderSnap) { pushUndo(sliderSnap); sliderSnap = null; changed(); } });
+
+    const mk = (parent, label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.addEventListener('click', fn); parent.appendChild(b); return b; };
+    for (const k of KINDS_2D) mk($('#kinds-2d'), k, () => { setTool('shape', k); closeSheets(); toast(`${k}: lövhədə dartın`); });
+    for (const k of KINDS_3D) mk($('#kinds-3d'), k, () => { setTool('shape', k); closeSheets(); toast(`${k}: lövhədə dartın`); });
+
+    const tabs = $('#sym-tabs'), grid = $('#sym-grid');
+    const loadSyms = (i) => {
+      grid.innerHTML = '';
+      $$('#sym-tabs button').forEach((b, j) => b.classList.toggle('active', i === j));
+      for (const s of SUBJECTS[i][1]) mk(grid, s, () => insertSymbol(s));
+    };
+    SUBJECTS.forEach(([name], i) => mk(tabs, name, () => loadSyms(i)));
+    loadSyms(0);
+
+    for (const [id, label] of BGS) {
+      const b = mk($('#bg-grid'), label, () => mutate(() => { page().bg = id; }));
+      b.dataset.bg = id;
+    }
+
+    $$('.tb[data-tool]').forEach(b => b.addEventListener('click', () => {
+      const t = b.dataset.tool;
+      if (t === 'eraser' && tool === 'eraser') { eraseWhole = !eraseWhole; toast(eraseWhole ? 'Pozan: bütöv xətt' : 'Pozan: nöqtəvi'); }
+      setTool(t);
+    }));
+    $('#btn-shapes').addEventListener('click', () => toggleSheet('sheet-shapes'));
+    $('#btn-color').addEventListener('click', () => toggleSheet('sheet-color'));
+    $('#btn-symbols').addEventListener('click', () => toggleSheet('sheet-symbols'));
+    $('#btn-menu').addEventListener('click', () => { syncToggles(); toggleSheet('sheet-menu'); });
+    $('#btn-undo').addEventListener('click', undo);
+    $('#btn-redo').addEventListener('click', redo);
+    $('#btn-ocr').addEventListener('click', startOcr);
+    $('#btn-prev').addEventListener('click', () => goPage(pi - 1));
+    $('#btn-next').addEventListener('click', () => pi === pages.length - 1 ? addPage() : goPage(pi + 1));
+    $('#btn-page').addEventListener('click', () => { syncToggles(); toggleSheet('sheet-menu'); });
+    $('#btn-rec').addEventListener('click', () => rec ? stopRecording() : startRecording());
+    $('#btn-ruler').addEventListener('click', () => {
+      ruler.visible = !ruler.visible;
+      if (ruler.visible && (!ruler.placed || ruler.x < -ruler.w + 40 || ruler.x > W - 40 || ruler.y < 0 || ruler.y > H - 40)) {
+        ruler.placed = true;
+        ruler.x = (W - ruler.w) / 2; ruler.y = H / 2 - ruler.h / 2;
+      }
+      layoutRuler();
+    });
+    $('#zoom-reset').addEventListener('click', resetView);
+
+    $('#sel-del').addEventListener('click', deleteSelection);
+    $('#sel-dup').addEventListener('click', duplicateSelection);
+    $('#sel-front').addEventListener('click', () => mutate(() => {
+      const items = page().items;
+      setItems([...items.filter(it => !selection.has(it.id)), ...items.filter(it => selection.has(it.id))]);
+    }));
+    $('#sel-edit').addEventListener('click', () => { const it = selectedItems()[0]; if (it) editText(it); });
+    $('#sel-props').addEventListener('click', openShapeProps);
+
+    $('#m-addpage').addEventListener('click', () => { closeSheets(); addPage(); });
+    $('#m-delpage').addEventListener('click', () => { closeSheets(); deletePage(); });
+    $('#m-clear').addEventListener('click', () => { closeSheets(); mutate(() => setItems([])); });
+    $('#m-zoom').addEventListener('click', () => { closeSheets(); resetView(); });
+    $('#m-png').addEventListener('click', () => { closeSheets(); savePng(); });
+    $('#m-pngall').addEventListener('click', () => { closeSheets(); savePngAll(); });
+    $('#m-save').addEventListener('click', () => { closeSheets(); saveProject(); });
+    $('#m-open').addEventListener('click', () => { closeSheets(); $('#file-project').click(); });
+    $('#m-help').addEventListener('click', () => { closeSheets(); $('#modal-help').hidden = false; });
+    $$('[data-close]').forEach(b => b.addEventListener('click', () => { b.closest('.sheet').hidden = true; }));
+    $$('[data-close-modal]').forEach(b => b.addEventListener('click', () => { b.closest('.modal').hidden = true; }));
+
+    const toggles = { 's-angles': 'angles', 's-penonly': 'penOnly', 's-snap': 'snap', 's-online': 'online', 's-mic': 'mic', 's-bottom': 'bottom' };
+    for (const [id, key] of Object.entries(toggles)) {
+      $('#' + id).addEventListener('change', e => {
+        S[key] = e.target.checked; saveSettings();
+        if (key === 'angles') cacheDirty = true;
+        updateUI(); render();
+      });
+    }
+    window.syncToggles = () => { for (const [id, key] of Object.entries(toggles)) $('#' + id).checked = !!S[key]; };
+
+    // Xətkeş: sürüşdür, təkərlə fırlat, düymələr
+    let rDrag = null;
+    rulerEl.addEventListener('pointerdown', e => {
+      if (e.target.closest('button')) return;
+      e.preventDefault(); e.stopPropagation();
+      rulerEl.setPointerCapture(e.pointerId);
+      rDrag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: ruler.x, y: ruler.y };
+    });
+    rulerEl.addEventListener('pointermove', e => {
+      if (!rDrag || e.pointerId !== rDrag.id) return;
+      ruler.x = rDrag.x + e.clientX - rDrag.sx; ruler.y = rDrag.y + e.clientY - rDrag.sy;
+      layoutRuler();
+    });
+    const endR = () => { rDrag = null; };
+    rulerEl.addEventListener('pointerup', endR);
+    rulerEl.addEventListener('pointercancel', endR);
+    rulerEl.addEventListener('wheel', e => { e.preventDefault(); rotateRuler(ruler.angle + (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 15 : 1)); }, { passive: false });
+    $$('.ruler-bar button').forEach(b => b.addEventListener('click', () => {
+      const d = +b.dataset.rot;
+      rotateRuler(d === 0 ? 0 : ruler.angle + d);
+    }));
+    drawRulerTicks();
+  }
+
+  function rotateRuler(a) {
+    a = Math.round(a) % 360;
+    if (a > 180) a -= 360;
+    if (a < -180) a += 360;
+    ruler.angle = a;
+    layoutRuler();
+  }
+  function syncToggles() { window.syncToggles && window.syncToggles(); }
+
+  function deleteSelection() {
+    if (!selection.size) return;
+    mutate(() => setItems(page().items.filter(it => !selection.has(it.id))));
+    selection.clear(); updateUI(); render();
+  }
+
+  function duplicateSelection() {
+    const copies = selectedItems().map(it => ({ ...translateItem(it, 24, 24), id: nextId++ }));
+    if (!copies.length) return;
+    mutate(() => setItems([...page().items, ...copies]));
+    selection = new Set(copies.map(c => c.id));
+    updateUI(); render();
+  }
+
+  // Klaviatura (Chromebook / brauzer / klaviaturalı planşet)
+  window.addEventListener('keydown', e => {
+    if (!$('#modal-text').hidden) { if (e.key === 'Escape') $('#text-cancel').click(); if (e.key === 'Enter' && e.ctrlKey) $('#text-ok').click(); return; }
+    const k = e.key.toLowerCase();
+    if (e.ctrlKey || e.metaKey) {
+      if (k === 'z' && e.shiftKey || k === 'y') { redo(); e.preventDefault(); }
+      else if (k === 'z') { undo(); e.preventDefault(); }
+      else if (k === 'd') { duplicateSelection(); e.preventDefault(); }
+      else if (k === 's') { savePng(); e.preventDefault(); }
+      return;
+    }
+    if (k === 'delete' || k === 'backspace') deleteSelection();
+    else if (k === 'escape') { if (tool === 'shape' || tool === 'ocr') setTool('pen'); else { selection.clear(); closeSheets(); updateUI(); render(); } }
+    else if (k === 'p') setTool('pen');
+    else if (k === 'm') setTool('marker');
+    else if (k === 'e') setTool('eraser');
+    else if (k === 't') setTool('text');
+    else if (k === 's') setTool('select');
+    else if (k === 'pagedown') pi === pages.length - 1 ? addPage() : goPage(pi + 1);
+    else if (k === 'pageup') goPage(pi - 1);
+    else if (k === '[') setSize(S.size - 1);
+    else if (k === ']') setSize(S.size + 1);
+  });
+
+  // Android "Geri" düyməsi: əvvəlcə açıq paneli bağla
+  if (isNative && Plug.App && Plug.App.addListener) {
+    Plug.App.addListener('backButton', () => {
+      const openModal = $$('.modal').find(m => !m.hidden);
+      if (openModal) { openModal.hidden = true; return; }
+      if (SHEETS.some(id => !$('#' + id).hidden)) { closeSheets(); return; }
+      if (selection.size) { selection.clear(); updateUI(); render(); return; }
+      if (Plug.App.minimizeApp) Plug.App.minimizeApp();
+    });
+    Plug.App.addListener('pause', () => autosave());
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) autosave(); });
+
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !isNative) {
+    navigator.serviceWorker.register('sw.js').catch(() => { });
+  }
+
+  // ------------------------------------------------------------------ başla
+  window.addEventListener('resize', resize);
+  buildUI();
+  resize();
+  setTool('pen');
+  restoreAutosave().then(() => { updateUI(); render(); });
+
+  // Test və sazlama üçün
+  window.PenSync = { get pages() { return pages; }, get tool() { return tool; }, setTool, undo, redo, serialize, deserialize, view };
+})();

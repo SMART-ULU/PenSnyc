@@ -1,0 +1,66 @@
+﻿================================================================================
+                 PENSYNC v9 — İSTİFADƏ TƏLİMATI
+================================================================================
+
+1. KOMPÜTERƏ (WINDOWS 10 / 11) QURAŞDIRMAQ
+   • ZIP arxivini əvvəlcə qovluğa çıxarın (Sağ klik → "Extract All / Hamısını çıxar").
+   • "Qurasdir_(Install).bat" faylına iki dəfə klikləyin. Admin hüququ lazım deyil.
+   • Köhnə versiya (v8.x, "Ekran Lövhəsi Pro") avtomatik təmizlənir.
+   • İş masasında və Başlat menyusunda "PenSync" simcəsi yaranır.
+   • .NET və ya başqa proqram quraşdırmağa ehtiyac yoxdur — hər şey PenSync.exe-nin içindədir.
+
+   Windows "Naməlum naşir / SmartScreen" xəbərdarlığı göstərsə:
+   "Ətraflı məlumat" (More info) → "Hər halda işlət" (Run anyway).
+
+   Quraşdırmadan işlətmək: "Birbasa_Islet_(Portable).bat".
+   Silmək: Parametrlər → Tətbiqlər → "PenSync v9" → Sil, ya da "Sil_(Uninstall).bat".
+
+2. ƏSAS İSTİFADƏ
+   • Proqram Windows ilə birlikdə açılır, ekranın SOL kənarında kiçik yuvarlaq simcə qalır.
+   • Simcəyə klik → lövhə açılır, qələm dərhal hazırdır. Yenidən klik → bağlanır.
+   • Simcəni sürüşdürmək olar. Sağ klik → menyu (video, ekran kəsmə, çıxış).
+   • Hər yerdən qısa yol: Ctrl + Alt + P.
+   • Taskbar-a bərkitmək: PenSync açıq olanda aşağıdakı düyməyə sağ klik → "Pin to taskbar".
+
+3. ALƏTLƏR
+   🖱️ İşləmə rejimi (F10) — yazılar ekranda qalır, siçan arxadakı proqramlara klikləyir.
+   ✋ Seç — obyektə klikləyin və ya çərçivə çəkin; sürüşdürün, küncündən böyüdün.
+   ✏️ Qələm — qrafik planşet / smartbord qələmində təzyiqə həssasdır.
+   🖍️ Marker   🧹 Pozan (yenidən basın: nöqtəvi ↔ bütöv xətt)   🔤 Mətn   📝 Qeyd
+   🔷 Fiqurlar — 14 növ 2D və 6 növ 3D fiqur; daxili bucaqlar avtomatik.
+      Seçiləndə panel açılır: ölçü, dərinlik, dönmə, əyilim, qalınlıq, dolğu.
+   📏 Xətkeş — kənarından çəkilən xətt avtomatik düz olur. Təkərlə fırladın.
+   ∑ Fənn simvolları   ✂️ Ekrandan sahə kəs   🖼️ Şəkil əlavə et (Ctrl+V da olar)
+   ✍️ Əl yazısı → çap mətni
+   ◀ 1/3 ▶ Səhifələr   ▦ Fon: şəffaf, ağ, qara, yaşıl, dama, xətli, nöqtəli
+   ⏺ Səsli video izah (F9) — MP4; bitəndə fayl buferə kopyalanır (WhatsApp-da Ctrl+V).
+   💾 PNG, bütün səhifələr, layihə (.pensync) saxla/aç, son lövhəni bərpa et.
+   ⚙️ Ayarlar: bucaqlar, xətkeşə yapışma, yalnız qələm, şaquli panel, mikrofon,
+      panel videoda görünməsin, internetlə əl yazısı tanıma, Windows ilə açılma.
+
+4. QISA YOLLAR
+   Ctrl+Z / Ctrl+Y — geri / irəli al        Delete — seçiləni sil
+   Ctrl+C / X / V — kopyala / kəs / yapışdır  Ctrl+D — dublikat    Ctrl+A — hamısı
+   Ctrl+S — PNG     Ctrl+Shift+S — layihəni saxla     Ctrl+O — layihəni aç
+   P qələm · M marker · E pozan · T mətn · S seç · R xətkeş · [ ] qalınlıq
+   PageUp / PageDown — səhifələr   F9 — video   F10 — işləmə rejimi   F1 — kömək
+
+5. ƏL YAZISI → ÇAP MƏTNİ
+   • Qələmlə yazın, ✍️ düyməsinə basın, yazının üstündən çərçivə çəkin
+     (və ya sadəcə klikləyin — hamısı çevrilir).
+   • Əvvəl internet vasitəsilə (Google, azərbaycanca) tanınır; internet yoxdursa
+     Windows-un oflayn tanıyıcısı işləyir. İnternet tanımasını ⚙️-dən söndürmək olar
+     (o zaman yazı xətləri heç yerə göndərilmir).
+   • Tanınmayan yazı silinmir.
+
+6. TELEFON VƏ PLANŞET (ANDROID)
+   • "PenSync_v9_Android.apk" faylını telefona göndərib açın
+     ("Naməlum mənbələrdən quraşdırma"ya icazə vermək lazım ola bilər).
+   • Qələm təzyiqi (S-Pen), iki barmaqla böyütmə, fiqurlar, xətkeş, səhifələr,
+     əl yazısı, səsli video qeyd. Lövhə avtomatik yadda qalır.
+   • iPhone / iPad: veb versiyanı (PenSync_v9_Web.zip) saytda yerləşdirib
+     Safari → Paylaş → "Ana ekrana əlavə et".
+
+7. PROBLEM OLARSA
+   Xəta jurnalı: %LOCALAPPDATA%\PenSync\xeta.log  — bu faylı göndərin.
+================================================================================

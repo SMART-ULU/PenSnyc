@@ -1,0 +1,514 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Windows;
+using System.Windows.Media;
+
+namespace PenSync
+{
+    /// <summary>Fiqurun saxlanıla bilən vəziyyəti (geri al və layihə faylı üçün).</summary>
+    public sealed class ShapeState
+    {
+        public string Kind { get; set; }
+        public double Width { get; set; }
+        public double Height { get; set; }
+        public double Depth { get; set; }
+        public double Rotate { get; set; }
+        public double Skew { get; set; }
+        public string Color { get; set; }
+        public double Thickness { get; set; }
+        public bool FlipX { get; set; }
+        public bool FlipY { get; set; }
+        public bool Filled { get; set; }
+    }
+
+    /// <summary>
+    /// Parametrik 2D / 3D həndəsi fiqur. Ölçüsü elementin Width/Height-i ilə idarə olunur,
+    /// ona görə lövhədə seçib künclərindən dartmaq birbaşa işləyir. Daxili bucaqlar avtomatik hesablanır.
+    /// </summary>
+    public sealed class ShapeElement : FrameworkElement
+    {
+        public static readonly string[] Kinds2D =
+        {
+            "Düz xətt", "Ox (vektor)", "İkitərəfli ox", "Düzbucaqlı", "Çevrə / Ellips", "Üçbucaq",
+            "Düzbucaqlı üçbucaq", "Paraleloqram", "Trapesiya", "Romb", "Beşbucaqlı", "Altıbucaqlı",
+            "Koordinat (XY)", "Transportir"
+        };
+        public static readonly string[] Kinds3D =
+        {
+            "3D Kub / Paralelepiped", "3D Silindr", "3D Piramida", "3D Konus", "3D Sfera", "3D Üçbucaqlı prizma"
+        };
+
+        /// <summary>Bütün fiqurlarda bucaqlar göstərilsin?</summary>
+        public static bool AnglesVisible = true;
+
+        private string _kind = "Düzbucaqlı";
+        private double _depth = 70, _rotate, _skew, _thickness = 4;
+        private bool _flipX, _flipY, _filled;
+        private Color _color = Colors.Red;
+
+        public string Kind { get => _kind; set { _kind = value; InvalidateVisual(); } }
+        public double Depth { get => _depth; set { _depth = Math.Max(5, value); InvalidateVisual(); } }
+        public double Rotate { get => _rotate; set { _rotate = value; InvalidateVisual(); } }
+        public double Skew { get => _skew; set { _skew = value; InvalidateVisual(); } }
+        public double Thickness { get => _thickness; set { _thickness = Math.Max(1, value); InvalidateVisual(); } }
+        public bool FlipX { get => _flipX; set { _flipX = value; InvalidateVisual(); } }
+        public bool FlipY { get => _flipY; set { _flipY = value; InvalidateVisual(); } }
+        public bool Filled { get => _filled; set { _filled = value; InvalidateVisual(); } }
+        public Color StrokeColor { get => _color; set { _color = value; InvalidateVisual(); } }
+
+        public bool Is3D => _kind.StartsWith("3D", StringComparison.Ordinal);
+        public bool IsLineLike => _kind == "Düz xətt" || _kind == "Ox (vektor)" || _kind == "İkitərəfli ox";
+
+        public ShapeElement()
+        {
+            SnapsToDevicePixels = false;
+            ClipToBounds = false;
+        }
+
+        public ShapeState GetState() => new ShapeState
+        {
+            Kind = _kind, Width = Width, Height = Height, Depth = _depth, Rotate = _rotate, Skew = _skew,
+            Color = _color.ToString(CultureInfo.InvariantCulture), Thickness = _thickness, FlipX = _flipX, FlipY = _flipY, Filled = _filled
+        };
+
+        public void SetState(ShapeState s)
+        {
+            _kind = s.Kind; Width = s.Width; Height = s.Height; _depth = s.Depth; _rotate = s.Rotate; _skew = s.Skew;
+            try { _color = (Color)ColorConverter.ConvertFromString(s.Color); } catch { _color = Colors.Red; }
+            _thickness = s.Thickness; _flipX = s.FlipX; _flipY = s.FlipY; _filled = s.Filled;
+            InvalidateVisual();
+        }
+
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            double w = double.IsNaN(Width) ? 100 : Width, h = double.IsNaN(Height) ? 100 : Height;
+            return new Size(w, h);
+        }
+
+        // ------------------------------------------------------------------
+        private DrawingContext _dc;
+        private Pen _pen, _dashPen, _thinDash, _markPen;
+        private Brush _fill;
+        private Matrix _skewM;
+        private double _ppd = 1;
+
+        private Point P(double x, double y) => _skewM.Transform(new Point(x, y));
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            double W = Math.Max(4, ActualWidth), H = Math.Max(4, ActualHeight);
+            _dc = dc;
+            _ppd = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+
+            var brush = new SolidColorBrush(_color); brush.Freeze();
+            _pen = new Pen(brush, _thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }; _pen.Freeze();
+            _dashPen = new Pen(brush, _thickness) { DashStyle = new DashStyle(new double[] { 2, 2 }, 0), StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }; _dashPen.Freeze();
+            var light = new SolidColorBrush(Color.FromArgb(170, _color.R, _color.G, _color.B)); light.Freeze();
+            _thinDash = new Pen(light, 1.2) { DashStyle = new DashStyle(new double[] { 4, 4 }, 0) }; _thinDash.Freeze();
+            _markPen = new Pen(light, 1.5); _markPen.Freeze();
+            _fill = null;
+            if (_filled) { _fill = new SolidColorBrush(Color.FromArgb(60, _color.R, _color.G, _color.B)); _fill.Freeze(); }
+
+            // Görünməz, lakin klik tutan fon (seçmək və sürüşdürmək üçün)
+            dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, W, H));
+
+            var center = new Point(W / 2, H / 2);
+            bool rotated = Math.Abs(_rotate) > 0.01;
+            if (rotated) dc.PushTransform(new RotateTransform(_rotate, center.X, center.Y));
+
+            // Əyilim (skew): çoxbucaqlı fiqurlarda nöqtələrə riyazi tətbiq olunur ki, bucaqlar DÜZGÜN hesablansın
+            _skewM = Matrix.Identity;
+            bool curved = IsCurved;
+            bool skewPushed = false;
+            if (Math.Abs(_skew) > 0.01)
+            {
+                var sk = new SkewTransform(_skew, 0, center.X, center.Y);
+                if (curved) { dc.PushTransform(sk); skewPushed = true; }
+                else _skewM = sk.Value;
+            }
+
+            try { Draw(W, H, curved && Math.Abs(_skew) > 0.01); }
+            catch (Exception ex) { Log.Error("ShapeElement.Draw", ex); }
+
+            if (skewPushed) dc.Pop();
+            if (rotated) dc.Pop();
+            _dc = null;
+        }
+
+        private bool IsCurved => _kind is "Çevrə / Ellips" or "3D Silindr" or "3D Konus" or "3D Sfera" or "Transportir";
+
+        private void Draw(double W, double H, bool suppressAngles)
+        {
+            bool angles = AnglesVisible && !suppressAngles;
+            double d = _depth;
+            double dx = Math.Min(d * 0.707, W * 0.6), dy = Math.Min(d * 0.5, H * 0.6);
+
+            switch (_kind)
+            {
+                case "Düz xətt":
+                case "Ox (vektor)":
+                case "İkitərəfli ox":
+                {
+                    var a = P(_flipX ? W : 0, _flipY ? H : 0);
+                    var b = P(_flipX ? 0 : W, _flipY ? 0 : H);
+                    Line(a, b);
+                    if (_kind != "Düz xətt") ArrowHead(a, b);
+                    if (_kind == "İkitərəfli ox") ArrowHead(b, a);
+                    if (angles && (Math.Abs(b.X - a.X) > 15 && Math.Abs(b.Y - a.Y) > 8))
+                    {
+                        var r = new Point(b.X, a.Y);
+                        _dc.DrawLine(_thinDash, a, r);
+                        AngleMark(r, a, b);
+                    }
+                    break;
+                }
+                case "Düzbucaqlı":
+                    Polygon(angles, P(0, 0), P(W, 0), P(W, H), P(0, H));
+                    break;
+                case "Üçbucaq":
+                    Polygon(angles, P(W / 2, 0), P(0, H), P(W, H));
+                    break;
+                case "Düzbucaqlı üçbucaq":
+                    Polygon(angles, P(0, 0), P(0, H), P(W, H));
+                    break;
+                case "Paraleloqram":
+                {
+                    double o = W * 0.25;
+                    Polygon(angles, P(o, 0), P(W, 0), P(W - o, H), P(0, H));
+                    break;
+                }
+                case "Trapesiya":
+                {
+                    double o = W * 0.22;
+                    Polygon(angles, P(o, 0), P(W - o, 0), P(W, H), P(0, H));
+                    break;
+                }
+                case "Romb":
+                    Polygon(angles, P(W / 2, 0), P(W, H / 2), P(W / 2, H), P(0, H / 2));
+                    break;
+                case "Beşbucaqlı":
+                case "Altıbucaqlı":
+                {
+                    int n = _kind == "Beşbucaqlı" ? 5 : 6;
+                    var pts = new Point[n];
+                    for (int i = 0; i < n; i++)
+                    {
+                        double t = -Math.PI / 2 + i * 2 * Math.PI / n;
+                        pts[i] = P(W / 2 + W / 2 * Math.Cos(t), H / 2 + H / 2 * Math.Sin(t));
+                    }
+                    Polygon(angles, pts);
+                    break;
+                }
+                case "Çevrə / Ellips":
+                {
+                    _dc.DrawEllipse(_fill, _pen, new Point(W / 2, H / 2), W / 2, H / 2);
+                    if (angles)
+                    {
+                        var c = new Point(W / 2, H / 2);
+                        _dc.DrawLine(_thinDash, new Point(0, H / 2), new Point(W, H / 2));
+                        _dc.DrawLine(_thinDash, new Point(W / 2, 0), new Point(W / 2, H));
+                        _dc.DrawEllipse(_pen.Brush, null, c, 2.5, 2.5);
+                        Badge(new Point(c.X + 6, c.Y - 22), Math.Abs(W - H) < 1 ? $"r = {Math.Round(W / 2)}" : "O");
+                    }
+                    break;
+                }
+                case "Koordinat (XY)":
+                {
+                    double cx = W / 2, cy = H / 2;
+                    Line(P(0, cy), P(W, cy));
+                    Line(P(cx, H), P(cx, 0));
+                    ArrowHead(P(0, cy), P(W, cy));
+                    ArrowHead(P(cx, H), P(cx, 0));
+                    var tick = new Pen(_pen.Brush, Math.Max(1, _thickness * 0.5)); tick.Freeze();
+                    double step = 25;
+                    for (double x = cx + step; x < W - 12; x += step) _dc.DrawLine(tick, P(x, cy - 4), P(x, cy + 4));
+                    for (double x = cx - step; x > 4; x -= step) _dc.DrawLine(tick, P(x, cy - 4), P(x, cy + 4));
+                    for (double y = cy + step; y < H - 4; y += step) _dc.DrawLine(tick, P(cx - 4, y), P(cx + 4, y));
+                    for (double y = cy - step; y > 12; y -= step) _dc.DrawLine(tick, P(cx - 4, y), P(cx + 4, y));
+                    Label(P(W - 12, cy + 6), "x");
+                    Label(P(cx + 8, 2), "y");
+                    Label(P(cx - 14, cy + 4), "O");
+                    break;
+                }
+                case "Transportir":
+                {
+                    var c = new Point(W / 2, H);
+                    double rx = W / 2, ry = H;
+                    var g = new StreamGeometry();
+                    using (var ctx = g.Open())
+                    {
+                        ctx.BeginFigure(new Point(0, H), true, true);
+                        ctx.ArcTo(new Point(W, H), new Size(rx, ry), 0, false, SweepDirection.Clockwise, true, false);
+                    }
+                    g.Freeze();
+                    var pf = new SolidColorBrush(Color.FromArgb(34, 0, 168, 255)); pf.Freeze();
+                    _dc.DrawGeometry(pf, _pen, g);
+                    var tickPen = new Pen(_pen.Brush, 1); tickPen.Freeze();
+                    for (int deg = 0; deg <= 180; deg += 5)
+                    {
+                        double t = Math.PI * deg / 180.0;
+                        double cos = Math.Cos(t), sin = Math.Sin(t);
+                        double len = deg % 10 == 0 ? 0.12 : 0.06;
+                        var o = new Point(c.X - rx * cos, c.Y - ry * sin);
+                        var i = new Point(c.X - rx * (1 - len) * cos, c.Y - ry * (1 - len) * sin);
+                        _dc.DrawLine(tickPen, o, i);
+                        if (deg % 30 == 0 && W > 140)
+                        {
+                            var lp = new Point(c.X - rx * 0.78 * cos, c.Y - ry * 0.78 * sin);
+                            Label(new Point(lp.X - 9, lp.Y - 7), deg.ToString(CultureInfo.InvariantCulture), 10);
+                        }
+                    }
+                    _dc.DrawEllipse(_pen.Brush, null, c, 3, 3);
+                    break;
+                }
+                // ==================== 3D FİQURLAR ====================
+                case "3D Kub / Paralelepiped":
+                {
+                    double fw = W - dx;
+                    Point f1 = P(0, dy), f2 = P(fw, dy), f3 = P(fw, H), f4 = P(0, H);
+                    Point b1 = P(dx, 0), b2 = P(W, 0), b3 = P(W, H - dy), b4 = P(dx, H - dy);
+                    if (_fill != null) Fill(f1, f2, f3, f4);
+                    Dash(b1, b4); Dash(b4, b3); Dash(f4, b4);
+                    Line(f1, f2); Line(f2, f3); Line(f3, f4); Line(f4, f1);
+                    Line(b1, b2); Line(b2, b3); Line(f1, b1); Line(f2, b2); Line(f3, b3);
+                    if (angles) { AngleMark(f1, f4, f3); AngleMark(f2, f1, b1); }
+                    break;
+                }
+                case "3D Piramida":
+                {
+                    Point apex = P(W / 2, 0);
+                    Point f4 = P(0, H), f3 = P(W - dx, H), b3 = P(W, H - dy), b4 = P(dx, H - dy);
+                    if (_fill != null) Fill(apex, f4, f3);
+                    Dash(f4, b4); Dash(b4, b3); Dash(apex, b4);
+                    Line(f4, f3); Line(f3, b3); Line(apex, f4); Line(apex, f3); Line(apex, b3);
+                    if (angles) { AngleMark(f4, apex, f3); AngleMark(apex, f4, f3); AngleMark(f4, f3, apex); }
+                    break;
+                }
+                case "3D Üçbucaqlı prizma":
+                {
+                    double fw = W - dx;
+                    Point fT = P(fw / 2, dy), fL = P(0, H), fR = P(fw, H);
+                    Point bT = P(fw / 2 + dx, 0), bL = P(dx, H - dy), bR = P(W, H - dy);
+                    if (_fill != null) Fill(fT, fL, fR);
+                    Dash(fL, bL); Dash(bT, bL); Dash(bL, bR);
+                    Line(fT, fL); Line(fL, fR); Line(fR, fT);
+                    Line(fT, bT); Line(fR, bR); Line(bT, bR);
+                    if (angles) { AngleMark(fR, fT, fL); AngleMark(fT, fL, fR); AngleMark(fL, fR, fT); }
+                    break;
+                }
+                case "3D Silindr":
+                {
+                    double ry = Math.Min(Math.Max(8, d * 0.28), H / 3);
+                    var top = new Point(W / 2, ry);
+                    var bot = new Point(W / 2, H - ry);
+                    if (_fill != null) _dc.DrawRectangle(_fill, null, new Rect(0, ry, W, H - 2 * ry));
+                    _dc.DrawEllipse(_fill, _pen, top, W / 2, ry);
+                    _dc.DrawEllipse(null, _dashPen, bot, W / 2, ry);
+                    HalfArc(0, H - ry, W, ry, false);
+                    _dc.DrawLine(_pen, new Point(0, ry), new Point(0, H - ry));
+                    _dc.DrawLine(_pen, new Point(W, ry), new Point(W, H - ry));
+                    if (angles)
+                    {
+                        _dc.DrawLine(_thinDash, top, bot);
+                        _dc.DrawLine(_thinDash, bot, new Point(W, H - ry));
+                        RightAngleMark(bot, new Point(W / 2, H / 2), new Point(W, H - ry));
+                        Badge(new Point(W / 2 + 6, H / 2 - 10), "h");
+                        Badge(new Point(W * 0.72, H - ry - 20), "r");
+                    }
+                    break;
+                }
+                case "3D Konus":
+                {
+                    double ry = Math.Min(Math.Max(8, d * 0.28), H / 3);
+                    var apex = new Point(W / 2, 0);
+                    var bot = new Point(W / 2, H - ry);
+                    if (_fill != null)
+                    {
+                        var g = new StreamGeometry();
+                        using (var c = g.Open()) { c.BeginFigure(apex, true, true); c.LineTo(new Point(0, H - ry), false, false); c.LineTo(new Point(W, H - ry), false, false); }
+                        g.Freeze(); _dc.DrawGeometry(_fill, null, g);
+                    }
+                    _dc.DrawEllipse(null, _dashPen, bot, W / 2, ry);
+                    HalfArc(0, H - ry, W, ry, false);
+                    _dc.DrawLine(_pen, apex, new Point(0, H - ry));
+                    _dc.DrawLine(_pen, apex, new Point(W, H - ry));
+                    if (angles)
+                    {
+                        _dc.DrawLine(_thinDash, apex, bot);
+                        _dc.DrawLine(_thinDash, bot, new Point(W, H - ry));
+                        RightAngleMark(bot, apex, new Point(W, H - ry));
+                        AngleMark(new Point(0, H - ry), apex, new Point(W, H - ry));
+                        AngleMark(apex, new Point(0, H - ry), new Point(W, H - ry));
+                    }
+                    break;
+                }
+                case "3D Sfera":
+                {
+                    _dc.DrawEllipse(_fill, _pen, new Point(W / 2, H / 2), W / 2, H / 2);
+                    double ry = Math.Min(Math.Max(8, d * 0.35), H / 2.5);
+                    _dc.DrawEllipse(null, _thinDash, new Point(W / 2, H / 2), W / 2, ry);
+                    var eqPen = new Pen(_pen.Brush, Math.Max(1.2, _thickness * 0.65)); eqPen.Freeze();
+                    HalfArc(0, H / 2, W, ry, false, eqPen);
+                    if (angles)
+                    {
+                        var c = new Point(W / 2, H / 2);
+                        _dc.DrawEllipse(_pen.Brush, null, c, 2.5, 2.5);
+                        _dc.DrawLine(_thinDash, c, new Point(W, H / 2));
+                        Badge(new Point(W * 0.7, H / 2 - 20), "R");
+                    }
+                    break;
+                }
+                default:
+                    _dc.DrawRectangle(_fill, _pen, new Rect(0, 0, W, H));
+                    break;
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Çəkmə köməkçiləri
+        // ------------------------------------------------------------------
+        private void Line(Point a, Point b) => _dc.DrawLine(_pen, a, b);
+
+        private void Dash(Point a, Point b) => _dc.DrawLine(_dashPen, a, b);
+
+        private void Fill(params Point[] pts)
+        {
+            var g = new StreamGeometry();
+            using (var c = g.Open())
+            {
+                c.BeginFigure(pts[0], true, true);
+                c.PolyLineTo(pts.Skip(1).ToList(), false, false);
+            }
+            g.Freeze();
+            _dc.DrawGeometry(_fill, null, g);
+        }
+
+        private void Polygon(bool angles, params Point[] pts)
+        {
+            var g = new StreamGeometry();
+            using (var c = g.Open())
+            {
+                c.BeginFigure(pts[0], true, true);
+                c.PolyLineTo(pts.Skip(1).ToList(), true, true);
+            }
+            g.Freeze();
+            _dc.DrawGeometry(_fill, _pen, g);
+            if (!angles) return;
+            int n = pts.Length;
+            for (int i = 0; i < n; i++)
+                AngleMark(pts[(i - 1 + n) % n], pts[i], pts[(i + 1) % n]);
+        }
+
+        /// <summary>Ellipsin ön (aşağı) yarısı.</summary>
+        private void HalfArc(double x0, double cy, double w, double ry, bool top, Pen pen = null)
+        {
+            var g = new StreamGeometry();
+            using (var c = g.Open())
+            {
+                c.BeginFigure(new Point(x0, cy), false, false);
+                c.ArcTo(new Point(x0 + w, cy), new Size(w / 2, ry), 0, false,
+                    top ? SweepDirection.Clockwise : SweepDirection.Counterclockwise, true, false);
+            }
+            g.Freeze();
+            _dc.DrawGeometry(null, pen ?? _pen, g);
+        }
+
+        private void ArrowHead(Point from, Point to)
+        {
+            double ang = Math.Atan2(to.Y - from.Y, to.X - from.X);
+            double len = Math.Max(12, _thickness * 3.5);
+            var p1 = new Point(to.X - len * Math.Cos(ang - 0.4), to.Y - len * Math.Sin(ang - 0.4));
+            var p2 = new Point(to.X - len * Math.Cos(ang + 0.4), to.Y - len * Math.Sin(ang + 0.4));
+            _dc.DrawLine(_pen, to, p1);
+            _dc.DrawLine(_pen, to, p2);
+        }
+
+        public static double AngleDegrees(Point prev, Point v, Point next)
+        {
+            double v1x = prev.X - v.X, v1y = prev.Y - v.Y, v2x = next.X - v.X, v2y = next.Y - v.Y;
+            double m1 = Math.Sqrt(v1x * v1x + v1y * v1y), m2 = Math.Sqrt(v2x * v2x + v2y * v2y);
+            if (m1 < 1 || m2 < 1) return 0;
+            double dot = Math.Max(-1, Math.Min(1, (v1x * v2x + v1y * v2y) / (m1 * m2)));
+            return Math.Round(Math.Acos(dot) * 180.0 / Math.PI, 1);
+        }
+
+        private static string Deg(double d)
+        {
+            double r = Math.Round(d, 1);
+            return (Math.Abs(r - Math.Round(r)) < 0.05 ? Math.Round(r).ToString(CultureInfo.InvariantCulture)
+                                                       : r.ToString("0.0", CultureInfo.InvariantCulture)) + "°";
+        }
+
+        private void RightAngleMark(Point v, Point a, Point b)
+        {
+            Vector u1 = a - v, u2 = b - v;
+            if (u1.Length < 8 || u2.Length < 8) return;
+            u1.Normalize(); u2.Normalize();
+            double s = 12;
+            var pA = v + u1 * s; var pB = v + (u1 + u2) * s; var pC = v + u2 * s;
+            _dc.DrawLine(_markPen, pA, pB);
+            _dc.DrawLine(_markPen, pB, pC);
+        }
+
+        /// <summary>Təpədəki bucağın qövsünü və dərəcə nişanını çəkir.</summary>
+        private void AngleMark(Point prev, Point v, Point next)
+        {
+            double deg = AngleDegrees(prev, v, next);
+            if (deg <= 0) return;
+            Vector a = prev - v, b = next - v;
+            double m1 = a.Length, m2 = b.Length;
+            if (m1 < 8 || m2 < 8) return;
+            a.Normalize(); b.Normalize();
+            double r = Math.Min(22, Math.Min(m1, m2) * 0.35);
+            if (r >= 6)
+            {
+                if (Math.Abs(deg - 90) < 0.5)
+                {
+                    double s = Math.Min(14, r);
+                    var pA = v + a * s; var pB = v + (a + b) * s; var pC = v + b * s;
+                    _dc.DrawLine(_markPen, pA, pB);
+                    _dc.DrawLine(_markPen, pB, pC);
+                }
+                else
+                {
+                    double cross = a.X * b.Y - a.Y * b.X;
+                    var g = new StreamGeometry();
+                    using (var c = g.Open())
+                    {
+                        c.BeginFigure(v + a * r, false, false);
+                        c.ArcTo(v + b * r, new Size(r, r), 0, false,
+                            cross >= 0 ? SweepDirection.Clockwise : SweepDirection.Counterclockwise, true, false);
+                    }
+                    g.Freeze();
+                    _dc.DrawGeometry(null, _markPen, g);
+                }
+            }
+            Vector bis = a + b;
+            if (bis.Length < 0.01) bis = new Vector(-a.Y, a.X);
+            bis.Normalize();
+            double dist = Math.Min(38, Math.Max(22, Math.Min(m1, m2) * 0.42));
+            var lp = v + bis * dist;
+            Badge(new Point(lp.X - 14, lp.Y - 9), Deg(deg));
+        }
+
+        private static readonly Brush BadgeBg = Frozen(new SolidColorBrush(Color.FromArgb(0xCC, 0x1E, 0x1E, 0x1E)));
+        private static readonly Typeface BadgeFace = new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+
+        private static Brush Frozen(Brush b) { b.Freeze(); return b; }
+
+        private void Badge(Point at, string text)
+        {
+            var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, BadgeFace, 11, Brushes.Yellow, _ppd);
+            _dc.DrawRoundedRectangle(BadgeBg, null, new Rect(at.X, at.Y, ft.Width + 6, ft.Height + 2), 3, 3);
+            _dc.DrawText(ft, new Point(at.X + 3, at.Y + 1));
+        }
+
+        private void Label(Point at, string text, double size = 13)
+        {
+            var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, BadgeFace, size, _pen.Brush, _ppd);
+            _dc.DrawText(ft, at);
+        }
+    }
+}

@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>PenSync</title>
+  <meta name="theme-color" content="#1E1E1E" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PenSync" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-512.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="stage">
+    <canvas id="board"></canvas>
+    <div id="ruler" hidden>
+      <canvas id="ruler-ticks"></canvas>
+      <div class="ruler-bar">
+        <button data-rot="-15">−15°</button><button data-rot="-1">−1°</button><button data-rot="0">0°</button><button data-rot="1">+1°</button><button data-rot="15">+15°</button>
+        <span id="ruler-angle">0°</span>
+      </div>
+    </div>
+    <button id="zoom-reset" class="chip" hidden title="Görünüşü sıfırla">100%</button>
+  </div>
+
+  <nav id="toolbar" aria-label="Alətlər">
+    <div class="tb-scroll">
+      <button class="tb" data-tool="select" title="Seç və sürüşdür">✋</button>
+      <button class="tb" data-tool="pen" title="Qələm">✏️</button>
+      <button class="tb" data-tool="marker" title="Marker">🖍️</button>
+      <button class="tb" data-tool="eraser" title="Pozan (yenidən basın: bütöv xətt)"><span id="eraser-glyph">🧹</span></button>
+      <button class="tb" data-tool="text" title="Mətn">🔤</button>
+      <button class="tb" data-tool="note" title="Yapışqan qeyd">📝</button>
+      <button class="tb" id="btn-shapes" title="Fiqurlar">🔷</button>
+      <span class="sep"></span>
+      <button class="tb" id="btn-color" title="Rəng və qalınlıq"><span id="color-dot"></span><small id="size-label">4</small></button>
+      <span class="sep"></span>
+      <button class="tb" id="btn-undo" title="Geri al">↩️</button>
+      <button class="tb" id="btn-redo" title="İrəli al">↪️</button>
+      <span class="sep"></span>
+      <button class="tb" id="btn-ruler" title="Xətkeş">📏</button>
+      <button class="tb" id="btn-symbols" title="Fənn simvolları"><b>∑</b></button>
+      <button class="tb" id="btn-ocr" title="Əl yazısı → çap mətni">✍️</button>
+      <button class="tb" id="btn-image" title="Şəkil əlavə et">🖼️</button>
+      <span class="sep"></span>
+      <button class="tb" id="btn-prev" title="Əvvəlki səhifə">◀</button>
+      <button class="tb" id="btn-page" title="Səhifələr"><b id="page-label">1/1</b></button>
+      <button class="tb" id="btn-next" title="Növbəti / yeni səhifə">▶</button>
+      <span class="sep"></span>
+      <button class="tb" id="btn-rec" title="Video izah qeydi"><span id="rec-glyph">⏺</span><small id="rec-time" hidden></small></button>
+      <button class="tb" id="btn-menu" title="Menyu">☰</button>
+    </div>
+  </nav>
+
+  <!-- Seçim paneli -->
+  <div id="selbar" hidden>
+    <button id="sel-edit" title="Mətni redaktə et">✎</button>
+    <button id="sel-props" title="Fiqur ayarları">⚙️</button>
+    <button id="sel-dup" title="Kopyala">⧉</button>
+    <button id="sel-front" title="Önə gətir">⬆</button>
+    <button id="sel-del" title="Sil">🗑</button>
+  </div>
+
+  <!-- Paneller -->
+  <section id="sheet-color" class="sheet" hidden>
+    <div class="sheet-head"><b>Rəng və qalınlıq</b><button class="x" data-close>✕</button></div>
+    <div id="swatches" class="swatches"></div>
+    <label class="row">Qalınlıq <input type="range" id="size-range" min="1" max="40" step="1" /><output id="size-out">4</output></label>
+    <canvas id="size-preview" height="40"></canvas>
+  </section>
+
+  <section id="sheet-shapes" class="sheet" hidden>
+    <div class="sheet-head"><b>Fiqurlar</b><span class="hint">Seçin, sonra lövhədə barmaqla dartın</span><button class="x" data-close>✕</button></div>
+    <h4>2D</h4><div id="kinds-2d" class="grid"></div>
+    <h4>3D</h4><div id="kinds-3d" class="grid"></div>
+  </section>
+
+  <section id="sheet-shape-props" class="sheet" hidden>
+    <div class="sheet-head"><b id="shape-title">Fiqur</b><button class="x" data-close>✕</button></div>
+    <label class="row">Eni <input type="range" id="sp-w" min="10" max="1600" /><output></output></label>
+    <label class="row">Hündürlük <input type="range" id="sp-h" min="2" max="1200" /><output></output></label>
+    <label class="row" id="sp-d-row">Dərinlik <input type="range" id="sp-d" min="5" max="400" /><output></output></label>
+    <label class="row">Dönmə ↻ <input type="range" id="sp-r" min="-180" max="180" /><output></output></label>
+    <label class="row">Əyilim ∠ <input type="range" id="sp-k" min="-60" max="60" /><output></output></label>
+    <label class="row">Qalınlıq <input type="range" id="sp-t" min="1" max="30" /><output></output></label>
+    <div class="row buttons">
+      <label class="check"><input type="checkbox" id="sp-fill" /> Dolğu</label>
+      <button id="sp-reset">0°</button>
+      <button id="sp-done" class="primary">✔ Hazır</button>
+    </div>
+  </section>
+
+  <section id="sheet-symbols" class="sheet" hidden>
+    <div class="sheet-head"><b>Fənn simvolları</b><button class="x" data-close>✕</button></div>
+    <div id="sym-tabs" class="tabs"></div>
+    <div id="sym-grid" class="grid sym"></div>
+  </section>
+
+  <section id="sheet-menu" class="sheet" hidden>
+    <div class="sheet-head"><b>PenSync</b><span class="hint" id="version"></span><button class="x" data-close>✕</button></div>
+    <h4>Lövhə fonu</h4>
+    <div id="bg-grid" class="grid bg"></div>
+    <h4>Səhifələr</h4>
+    <div class="grid list">
+      <button id="m-addpage">➕ Yeni səhifə</button>
+      <button id="m-delpage">🗑 Bu səhifəni sil</button>
+      <button id="m-clear">🧽 Səhifəni təmizlə</button>
+      <button id="m-zoom">🔍 Görünüşü sıfırla</button>
+    </div>
+    <h4>Saxla / aç</h4>
+    <div class="grid list">
+      <button id="m-png">🖼 Səhifəni şəkil kimi saxla / paylaş</button>
+      <button id="m-pngall">📚 Bütün səhifələr (PNG)</button>
+      <button id="m-save">💼 Layihəni saxla</button>
+      <button id="m-open">📂 Layihəni aç</button>
+    </div>
+    <h4>Ayarlar</h4>
+    <div class="toggles">
+      <label class="check"><input type="checkbox" id="s-angles" /> Fiqurlarda bucaqları göstər</label>
+      <label class="check"><input type="checkbox" id="s-penonly" /> Yalnız qələm (barmaqla sürüşdür, çəkmə)</label>
+      <label class="check"><input type="checkbox" id="s-snap" /> Xətti xətkeşə yapışdır</label>
+      <label class="check"><input type="checkbox" id="s-online" /> Əl yazısını internetlə tanı (Google)</label>
+      <label class="check"><input type="checkbox" id="s-mic" /> Videoda mikrofon səsi</label>
+      <label class="check"><input type="checkbox" id="s-bottom" /> Alətlər paneli aşağıda</label>
+    </div>
+    <div class="grid list"><button id="m-help">❓ Kömək</button></div>
+  </section>
+
+  <!-- Mətn dialoqu -->
+  <div id="modal-text" class="modal" hidden>
+    <div class="modal-card">
+      <b id="text-title">Mətn</b>
+      <textarea id="text-input" rows="4" placeholder="Mətni yazın..."></textarea>
+      <label class="row">Ölçü <input type="range" id="text-size" min="10" max="120" /><output id="text-size-out"></output></label>
+      <div class="row buttons">
+        <button id="text-cancel">Ləğv et</button>
+        <button id="text-ok" class="primary">✔ Hazır</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-help" class="modal" hidden>
+    <div class="modal-card help">
+      <b>PenSync — Kömək</b>
+      <ul>
+        <li><b>✏️ Qələm</b> — S-Pen və digər qələmlərdə təzyiqə həssasdır.</li>
+        <li><b>Barmaqla:</b> iki barmaqla böyüt / sürüşdür. "Yalnız qələm" ayarında bir barmaq da sürüşdürür.</li>
+        <li><b>🧹 Pozan</b> — yenidən basın: nöqtəvi ↔ bütöv xətt.</li>
+        <li><b>✋ Seç</b> — obyektə toxunun və ya çərçivə çəkin; dartın; küncdəki dairə ilə böyüdün, sarı dairə ilə fırladın.</li>
+        <li><b>🔷 Fiqurlar</b> — bucaqlar avtomatik hesablanır. Ayarlar: ⚙️ düyməsi.</li>
+        <li><b>📏 Xətkeş</b> — kənarından çəkilən xətt düz olur.</li>
+        <li><b>✍️ Əl yazısı</b> — yazının üstündən çərçivə çəkin (və ya toxunun — hamısı).</li>
+        <li><b>⏺ Video</b> — lövhəni səslə birlikdə video kimi yazır və paylaşır.</li>
+        <li>Lövhə avtomatik yadda saxlanılır.</li>
+      </ul>
+      <div class="row buttons"><button class="primary" data-close-modal>Bağla</button></div>
+    </div>
+  </div>
+
+  <div id="toast" hidden></div>
+  <input type="file" id="file-image" accept="image/*" hidden />
+  <input type="file" id="file-project" accept=".json,.pensync,application/json" hidden />
+
+  <script src="js/shapes.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "appId": "az.pensync.app",
+  "appName": "PenSync",
+  "webDir": "www",
+  "backgroundColor": "#181818",
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}
