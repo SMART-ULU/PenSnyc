@@ -81,8 +81,8 @@ namespace PenSync
         {
             var b = new Button
             {
-                Content = new TextBlock { Text = text, Foreground = Brushes.White, FontSize = 12, FontFamily = new FontFamily("Segoe UI Emoji, Segoe UI") },
-                ToolTip = tip,
+                Content = new TextBlock { Text = Lang.T(text), Foreground = Brushes.White, FontSize = 12, FontFamily = new FontFamily("Segoe UI Emoji, Segoe UI") },
+                ToolTip = Lang.T(tip),
                 Margin = new Thickness(0, 2, 0, 2),
                 Padding = new Thickness(8, 4, 8, 4),
                 MinWidth = 86,
@@ -169,14 +169,14 @@ namespace PenSync
                 CornerRadius = new CornerRadius(6),
                 Margin = new Thickness(4, 0, 4, 0),
                 Cursor = Cursors.Hand,
-                ToolTip = $"Səhifə {i + 1} — klik: keç; sağ klik: köçür / sil",
+                ToolTip = Lang.T($"Səhifə {i + 1} — klik: keç; sağ klik: köçür / sil"),
                 ClipToBounds = true
             };
             System.Windows.Automation.AutomationProperties.SetName(tile, $"Səhifə {i + 1}");
             int index = i;
             tile.MouseLeftButtonUp += (s, e) => C.GoToPage(index);
             var cm = new ContextMenu();
-            void Add(string h, Action a, bool enabled = true) { var mi = new MenuItem { Header = h, IsEnabled = enabled }; mi.Click += (s, e) => a(); cm.Items.Add(mi); }
+            void Add(string h, Action a, bool enabled = true) { var mi = new MenuItem { Header = Lang.T(h), IsEnabled = enabled }; mi.Click += (s, e) => a(); cm.Items.Add(mi); }
             Add("◀  Sola köçür", () => C.MovePage(index, -1), index > 0);
             Add("▶  Sağa köçür", () => C.MovePage(index, +1), index < b.Pages.Count - 1);
             Add("🗑  Bu səhifəni sil", () => { C.GoToPage(index); C.DeletePage(); });

@@ -23,6 +23,22 @@ namespace PenSync
         private readonly Border _chrome;
         private readonly Dictionary<Tool, Button> _toolBtns = new Dictionary<Tool, Button>();
         private Button _btnDesktop, _btnRuler, _btnSymbols, _btnRec, _btnPause, _btnUndo, _btnRedo, _btnShapes, _btnEraser, _btnPage, _btnColor;
+        private TextBlock _zoomTxt;
+        private Button _btnZoom;
+
+        private MenuItem LangMenu()
+        {
+            var root = new MenuItem { Header = "🌐  Dil / Language / Язык" };
+            foreach (var (code, name) in new[] { ("az", "Azərbaycan"), ("en", "English"), ("ru", "Русский") })
+            {
+                var c = code;
+                var mi = new MenuItem { Header = name, IsCheckable = true, IsChecked = C.Settings.Language == code };
+                mi.Click += (s, e) => C.SetLanguage(c);
+                root.Items.Add(mi);
+            }
+            return root;
+        }
+
         private TextBlock _thickTxt, _recIcon, _recTimer, _eraserGlyph, _pauseGlyph;
         private Border _colorDot;
         private Popup _colorPopup;
@@ -125,6 +141,8 @@ namespace PenSync
 
         private Button Btn(object content, string tip, Action click)
         {
+            tip = Lang.T(tip);
+            if (content is TextBlock ctb && ctb.Text.Length > 2) ctb.Text = Lang.T(ctb.Text);
             var b = new Button { Style = _btnStyle, Content = content, ToolTip = tip };
             System.Windows.Automation.AutomationProperties.SetName(b, tip);
             System.Windows.Automation.AutomationProperties.SetHelpText(b, tip);
@@ -229,6 +247,9 @@ namespace PenSync
             _btnPage = Btn(new TextBlock { Text = "1/1", FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Brushes.White }, "Səhifələr — aşağıda səhifə zolağını aç / bağla", C.TogglePageStrip);
             Add(_btnPage);
             Add(Btn("▶", "Növbəti səhifə (PageDown). Son səhifədə: yeni səhifə", "#CBD5E1", () => C.GoPage(+1), 12));
+            _zoomTxt = new TextBlock { Text = "100%", FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Brushes.White };
+            _btnZoom = Btn(_zoomTxt, "Böyütmə: Ctrl + təkər, iki barmaq. Klik — 100%-ə qaytar (Ctrl+0)", C.ResetZoom);
+            Add(_btnZoom);
             Button bgBtn = null; bgBtn = Btn("▦", "Lövhə fonu", "#93C5FD", () => ShowBackgroundMenu(bgBtn), 15); Add(bgBtn);
             Sep();
 
@@ -275,7 +296,7 @@ namespace PenSync
 
         private static MenuItem Item(string header, Action a, bool? isChecked = null, string gesture = null)
         {
-            var mi = new MenuItem { Header = header, InputGestureText = gesture ?? "" };
+            var mi = new MenuItem { Header = Lang.T(header), InputGestureText = gesture ?? "" };
             if (isChecked.HasValue) { mi.IsCheckable = true; mi.IsChecked = isChecked.Value; }
             mi.Click += (s, e) =>
             {
@@ -286,16 +307,17 @@ namespace PenSync
 
         private void ShowShapesMenu()
         {
-            var items = new List<object> { new MenuItem { Header = "2D fiqurlar", IsEnabled = false, FontWeight = FontWeights.Bold } };
-            items.AddRange(ShapeElement.Kinds2D.Select(k => (object)Item("   " + k, () => C.SetTool(Tool.Shape, k), B.PendingShape == k)));
+            var items = new List<object> { new MenuItem { Header = Lang.T("2D fiqurlar"), IsEnabled = false, FontWeight = FontWeights.Bold } };
+            items.AddRange(ShapeElement.Kinds2D.Select(k => (object)Item("   " + Lang.T(k), () => C.SetTool(Tool.Shape, k), B.PendingShape == k)));
             items.Add(new Separator());
-            items.Add(new MenuItem { Header = "3D fiqurlar", IsEnabled = false, FontWeight = FontWeights.Bold });
-            items.AddRange(ShapeElement.Kinds3D.Select(k => (object)Item("   " + k, () => C.SetTool(Tool.Shape, k), B.PendingShape == k)));
+            items.Add(new MenuItem { Header = Lang.T("3D fiqurlar"), IsEnabled = false, FontWeight = FontWeights.Bold });
+            items.AddRange(ShapeElement.Kinds3D.Select(k => (object)Item("   " + Lang.T(k), () => C.SetTool(Tool.Shape, k), B.PendingShape == k)));
             items.Add(new Separator());
             items.Add(new Separator());
             items.Add(Item("📈  Funksiya qrafiki  y = f(x) ...", C.InsertGraph));
+            items.Add(Item("🔳  QR kod ...", C.InsertQr));
             items.Add(new Separator());
-            items.Add(new MenuItem { Header = "İpucu: Shift ilə dartın — bərabər tərəfli", IsEnabled = false });
+            items.Add(new MenuItem { Header = Lang.T("İpucu: Shift ilə dartın — bərabər tərəfli"), IsEnabled = false });
             ShowMenu(_btnShapes, items);
         }
 
@@ -326,7 +348,7 @@ namespace PenSync
                 Item("➕  Yeni səhifə", () => C.AddPage()),
                 Item("🗑  Bu səhifəni sil", () => C.DeletePage()),
                 new Separator(),
-                new MenuItem { Header = $"Səhifə {B.Index + 1} / {B.Pages.Count}", IsEnabled = false }
+                new MenuItem { Header = Lang.T($"Səhifə {B.Index + 1} / {B.Pages.Count}"), IsEnabled = false }
             });
         }
 
@@ -341,6 +363,7 @@ namespace PenSync
                 new Separator(),
                 Item("💼  Layihəni saxla (.pensync — telefonda da açılır)", C.SaveProject, null, "Ctrl+Shift+S"),
                 Item("📂  Layihəni aç", C.OpenProject, null, "Ctrl+O"),
+                Item("📄  PDF / PowerPoint aç (hər səhifə ayrıca lövhə)", C.ImportDocument),
                 Item("⏮  Son lövhəni bərpa et", C.RestoreLastBoard),
                 new Separator(),
                 Item("📁  Video qeydlər qovluğunu aç", C.OpenRecordFolder),
@@ -369,6 +392,10 @@ namespace PenSync
                 Item("💾  Çıxanda lövhəni avtomatik saxla", () => { s.AutoSaveBoard = !s.AutoSaveBoard; s.Save(); }, s.AutoSaveBoard),
                 Item("🚀  Windows ilə birlikdə açılsın", () => Settings.StartWithWindows = !Settings.StartWithWindows, Settings.StartWithWindows),
                 new Separator(),
+                Item("📽  Proyektor rejimi (ikinci ekranda yalnız lövhə)", C.ToggleProjector, C.ProjectorOn),
+                new Separator(),
+                LangMenu(),
+                Item("🔄  Yeniləməni yoxla", () => _ = C.CheckUpdateAsync(true)),
                 Item("❓  Kömək və qısa yollar", C.ShowHelp, null, "F1"),
                 new MenuItem { Header = $"PenSync v{AppInfo.Version}", IsEnabled = false },
             });
@@ -443,7 +470,7 @@ namespace PenSync
         private StackPanel SliderGroup(string label, double min, double max, out Slider sl, out TextBlock val, Action<double> onChange, double width = 80)
         {
             var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 8, 2), VerticalAlignment = VerticalAlignment.Center };
-            sp.Children.Add(new TextBlock { Text = label, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0), FontSize = 12 });
+            sp.Children.Add(new TextBlock { Text = Lang.T(label), Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0), FontSize = 12 });
             var s = new Slider { Minimum = min, Maximum = max, Width = width, VerticalAlignment = VerticalAlignment.Center, IsSnapToTickEnabled = true, TickFrequency = 1, Focusable = false };
             var v = new TextBlock { Foreground = Res.Hex("#FFD700"), FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, MinWidth = 32, Margin = new Thickness(4, 0, 0, 0), FontSize = 12 };
             s.ValueChanged += (o, e) =>
@@ -519,7 +546,7 @@ namespace PenSync
             var sh = SelectedShape;
             if (sh == null) return;
             _loading = true;
-            _shapeTitle.Text = sh.Kind + ":";
+            _shapeTitle.Text = Lang.T(sh.Kind) + ":";
             _sW.Value = Math.Min(_sW.Maximum, sh.Width);
             _sH.Value = Math.Min(_sH.Maximum, sh.Height);
             _sD.Value = Math.Min(_sD.Maximum, sh.Depth);
@@ -528,7 +555,7 @@ namespace PenSync
             _depthGroup.Visibility = sh.Is3D ? Visibility.Visible : Visibility.Collapsed;
             bool graph = sh.Kind == "Funksiya qrafiki", clock = sh.Kind == "Saat siferblatı";
             _extraGroup.Visibility = graph || clock ? Visibility.Visible : Visibility.Collapsed;
-            _extraLabel.Text = graph ? "y =" : "Vaxt:";
+            _extraLabel.Text = graph ? "y =" : Lang.T("Vaxt:");
             if (!_extraBox.IsKeyboardFocused) _extraBox.Text = graph ? sh.Expr : sh.Time;
             _loading = false;
         }
@@ -657,13 +684,14 @@ namespace PenSync
             _btnShapes.Background = B.Tool == Tool.Shape && !C.DesktopMode ? Active : Normal;
             _btnDesktop.Background = C.DesktopMode ? Green : Normal;
             _eraserGlyph.Text = B.EraseWholeStroke ? "🧽" : "🧹";
-            _btnEraser.ToolTip = B.EraseWholeStroke ? "Pozan: BÜTÖV XƏTT (yenidən basın: nöqtəvi)" : "Pozan: NÖQTƏVİ (yenidən basın: bütöv xətt)";
+            _btnEraser.ToolTip = Lang.T(B.EraseWholeStroke ? "Pozan: BÜTÖV XƏTT (yenidən basın: nöqtəvi)" : "Pozan: NÖQTƏVİ (yenidən basın: bütöv xətt)");
             _btnRuler.Background = C.Overlay.Ruler.Visibility == Visibility.Visible ? Active : Normal;
             _btnSymbols.Background = _symbolPanel.Visibility == Visibility.Visible ? Active : Normal;
             _btnUndo.IsEnabled = B.Cur.Undo.CanUndo;
             _btnRedo.IsEnabled = B.Cur.Undo.CanRedo;
             ((TextBlock)_btnPage.Content).Text = $"{B.Index + 1}/{B.Pages.Count}";
             _thickTxt.Text = $"{B.Thickness:0}px";
+            if (_zoomTxt != null) { _zoomTxt.Text = $"{B.Zoom * 100:0}%"; _btnZoom.Visibility = B.CanZoom ? Visibility.Visible : Visibility.Collapsed; }
             if (_toolBtns.TryGetValue(Tool.Pen, out var penBtn) && penBtn.Content is TextBlock pg) pg.Text = BrushKinds.Icon(B.Brush);
             _colorDot.Opacity = Math.Max(0.3, B.Opacity);
             SyncColorPanel();

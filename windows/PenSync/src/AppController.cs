@@ -36,6 +36,7 @@ namespace PenSync
         public void Start(bool dockOnly)
         {
             Settings = Settings.Load();
+            Lang.Load(Settings.Language);
             ShapeElement.AnglesVisible = Settings.ShowAngles;
 
             Board = new Board { PenOnly = Settings.PenOnly };
@@ -82,18 +83,21 @@ namespace PenSync
             ApplyCaptureExclusion();
 
             Toolbar.Refresh();
+            Board.ViewChanged += () => Toolbar?.Refresh();
             if (!dockOnly) ShowBoard();
+            if ((DateTime.Now - Settings.LastUpdateCheck).TotalHours > 24)
+                Overlay.Dispatcher.BeginInvoke(new Action(async () => { await Task.Delay(5000); await CheckUpdateAsync(false); }));
         }
 
         private ContextMenu BuildDockMenu()
         {
             var cm = new ContextMenu();
-            void Add(string h, Action a) { var mi = new MenuItem { Header = h }; mi.Click += (s, e) => a(); cm.Items.Add(mi); }
+            void Add(string h, Action a) { var mi = new MenuItem { Header = Lang.T(h) }; mi.Click += (s, e) => a(); cm.Items.Add(mi); }
             Add("✏  Qələmi aç / bağla   (Ctrl+Alt+P)", Toggle);
             Add("⏺  Video qeydi başlat / dayandır", () => { if (!Overlay.IsVisible) ShowBoard(); ToggleRecording(); });
             Add("✂  Ekrandan sahə kəs", () => { if (!Overlay.IsVisible) ShowBoard(); Snip(); });
             cm.Items.Add(new Separator());
-            var auto = new MenuItem { Header = "🚀  Windows ilə birlikdə açılsın", IsCheckable = true };
+            var auto = new MenuItem { Header = Lang.T("🚀  Windows ilə birlikdə açılsın"), IsCheckable = true };
             auto.Click += (s, e) => Settings.StartWithWindows = auto.IsChecked;
             cm.Items.Add(auto);
             cm.Opened += (s, e) => auto.IsChecked = Settings.StartWithWindows;
@@ -333,6 +337,161 @@ namespace PenSync
             Native.BringTopmost(_timer);
         }
 
+        // ---- Böyütmə
+        public void ZoomBy(double f)
+        {
+            if (!Board.ZoomCenter2(f)) Toast("Böyütmə ağ / qara / dama lövhədə işləyir (şəffaf rejimdə yox)");
+        }
+        public void ResetZoom() { Board.ResetView(); }
+
+        // ---- PDF / PowerPoint idxalı
+        public async void ImportDocument()
+        {
+            var dlg = new OpenFileDialog
+            {
+                Title = "PDF və ya PowerPoint aç — hər səhifə ayrıca lövhə səhifəsi olur",
+                Filter = "PDF və təqdimatlar (*.pdf;*.pptx;*.ppt;*.odp)|*.pdf;*.pptx;*.ppt;*.odp|PDF (*.pdf)|*.pdf|PowerPoint (*.pptx;*.ppt)|*.pptx;*.ppt",
+                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+            };
+            if (dlg.ShowDialog(Toolbar) != true) return;
+            string path = dlg.FileName;
+            try
+            {
+                Overlay.Cursor = Cursors.Wait;
+                string ext = Path.GetExtension(path).ToLowerInvariant();
+                if (ext != ".pdf")
+                {
+                    Toast("Təqdimat PDF-ə çevrilir... (PowerPoint / LibreOffice)");
+                    string pdf = await Importer.PresentationToPdfAsync(path);
+                    if (pdf == null)
+                    {
+                        Overlay.Cursor = null;
+                        Info("PowerPoint faylını açmaq üçün kompüterdə Microsoft PowerPoint və ya pulsuz LibreOffice quraşdırılmalıdır.\n\nAlternativ: PowerPoint-da Fayl → Saxla → PDF seçin və PDF faylını açın.", "PowerPoint");
+                        return;
+                    }
+                    path = pdf;
+                }
+                var progress = new Progress<(int, int)>(v => Toast($"Səhifə {v.Item1} / {v.Item2} hazırlanır..."));
+                var imgs = await Importer.RenderPdfAsync(path, progress);
+                if (DesktopMode) SetDesktopMode(false);
+                var vis = new Size(Overlay.ActualWidth, Overlay.ActualHeight);
+                var pagesEls = new List<List<UIElement>>();
+                foreach (var im in imgs)
+                {
+                    double k = Math.Min((vis.Width - 40) / im.Bitmap.Width, (vis.Height - 110) / im.Bitmap.Height);
+                    double w = im.Bitmap.Width * k, h = im.Bitmap.Height * k;
+                    var img = new Image { Source = im.Bitmap, Stretch = Stretch.Fill, Width = w, Height = h, Tag = im.Bytes };
+                    RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+                    InkCanvas.SetLeft(img, (vis.Width - w) / 2);
+                    InkCanvas.SetTop(img, Math.Max(70, (vis.Height - h) / 2));
+                    pagesEls.Add(new List<UIElement> { img });
+                }
+                Board.InsertPages(pagesEls);
+                SetTool(Tool.Pen);
+                ShowPageStrip();
+                Toast($"{imgs.Count} səhifə açıldı ✔ — üstündən yaza bilərsiniz");
+            }
+            catch (Exception ex) { ShowError(ex, "Fayl açılmadı"); }
+            finally { Overlay.Cursor = null; }
+        }
+
+        // ---- QR kod
+        public void InsertQr()
+        {
+            string text = InputDialog.Ask(Toolbar, "QR kod", "Link və ya mətn yazın — şagirdlər telefonun kamerası ilə oxuyacaq:", "https://");
+            if (string.IsNullOrWhiteSpace(text) || text == "https://") return;
+            try
+            {
+                using var gen = new QRCoder.QRCodeGenerator();
+                using var data = gen.CreateQrCode(text, QRCoder.QRCodeGenerator.ECCLevel.M, true);
+                byte[] png = new QRCoder.PngByteQRCode(data).GetGraphic(8);
+                var bmp = new BitmapImage();
+                bmp.BeginInit(); bmp.CacheOption = BitmapCacheOption.OnLoad; bmp.StreamSource = new MemoryStream(png); bmp.EndInit(); bmp.Freeze();
+                if (DesktopMode) SetDesktopMode(false);
+                var c = Board.ViewCenter();
+                var img = new Image { Source = bmp, Stretch = Stretch.Fill, Width = 260, Height = 260, Tag = png };
+                RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.NearestNeighbor);
+                Board.AddElement(img, c.X - 130, c.Y - 130);
+                Board.SetTool(Tool.Select);
+                Board.Ink.Select(new UIElement[] { img });
+                Toolbar.Refresh();
+                Toast("QR kod hazırdır ✔");
+            }
+            catch (Exception ex) { ShowError(ex, "QR kod yaranmadı"); }
+        }
+
+        // ---- Proyektor (ikinci ekran)
+        private ProjectorWindow _projector;
+        public bool ProjectorOn => _projector != null;
+        public void ToggleProjector()
+        {
+            if (_projector != null) { _projector.Close(); _projector = null; Toast("Proyektor rejimi bağlandı"); return; }
+            var mine = Overlay.Monitor ?? MonitorOfDock();
+            var other = Native.GetMonitors().FirstOrDefault(m => m.Handle != mine.Handle);
+            if (other == null)
+            {
+                Info("İkinci ekran (proyektor / televizor) tapılmadı.\n\nProyektoru qoşun və Windows-da Win + P → \"Genişləndir\" (Extend) seçin, sonra yenidən cəhd edin.", "Proyektor rejimi");
+                return;
+            }
+            if (!Overlay.IsVisible) ShowBoard();
+            _projector = new ProjectorWindow(Board.Root, other);
+            _projector.Closed += (s, e) => _projector = null;
+            _projector.Show();
+            Toast("Proyektor rejimi: ikinci ekranda yalnız lövhə görünür ✔");
+        }
+
+        // ---- Yeniləmə yoxlaması (GitHub Releases)
+        public async Task CheckUpdateAsync(bool manual)
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(AppInfo.UpdateRepo, @"^[\w.-]+/[\w.-]+$"))
+            {
+                if (manual) Info("Yeniləmə yoxlaması üçün GitHub reposu təyin edilməyib.\nProqram GitHub Actions ilə yığılanda bu avtomatik qurulur.", "Yeniləmə");
+                return;
+            }
+            try
+            {
+                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("PenSync-update-check");
+                var json = await http.GetStringAsync($"https://api.github.com/repos/{AppInfo.UpdateRepo}/releases/latest");
+                using var doc = System.Text.Json.JsonDocument.Parse(json);
+                string tag = doc.RootElement.GetProperty("tag_name").GetString();
+                string url = doc.RootElement.GetProperty("html_url").GetString();
+                Settings.LastUpdateCheck = DateTime.Now; Settings.Save();
+                if (IsNewer(tag, AppInfo.Version))
+                {
+                    if (Confirm($"Yeni versiya var: {tag} (sizdə: v{AppInfo.Version}).\nYükləmə səhifəsi açılsın?"))
+                        Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                }
+                else if (manual) Toast($"Sizdə ən son versiyadır (v{AppInfo.Version}) ✔");
+            }
+            catch (Exception ex) { if (manual) ShowError(ex, "Yeniləmə yoxlanmadı (internet?)"); else Log.Error("Update", ex); }
+        }
+
+        private static bool IsNewer(string a, string b)
+        {
+            int[] P(string v) => v.TrimStart('v', 'V').Split('.').Select(x => int.TryParse(new string(x.TakeWhile(char.IsDigit).ToArray()), out int n) ? n : 0).ToArray();
+            var x = P(a); var y = P(b);
+            for (int i = 0; i < Math.Max(x.Length, y.Length); i++)
+            {
+                int p = i < x.Length ? x[i] : 0, q = i < y.Length ? y[i] : 0;
+                if (p != q) return p > q;
+            }
+            return false;
+        }
+
+        // ---- Dil
+        public void SetLanguage(string lang)
+        {
+            if (lang == Settings.Language) return;
+            Settings.Language = lang; Settings.Save();
+            Lang.Load(lang);
+            if (Confirm("Dil dəyişdi. Proqram indi yenidən açılsın?"))
+            {
+                try { Process.Start(new ProcessStartInfo(AppInfo.ExePath) { UseShellExecute = true }); } catch { }
+                Exit();
+            }
+        }
+
         // ---- Funksiya qrafiki
         public void InsertGraph()
         {
@@ -343,7 +502,8 @@ namespace PenSync
             if (DesktopMode) SetDesktopMode(false);
             var sh = new ShapeElement();
             sh.SetState(new ShapeState { Kind = "Funksiya qrafiki", Width = 440, Height = 330, Depth = 70, Color = Board.Color.ToString(), Thickness = 3, Expr = expr, XRange = 10 });
-            Board.AddElement(sh, (Overlay.ActualWidth - 440) / 2, (Overlay.ActualHeight - 330) / 2);
+            var gc = Board.ViewCenter();
+            Board.AddElement(sh, gc.X - 220, gc.Y - 165);
             Board.SetTool(Tool.Select);
             Board.Ink.Select(new UIElement[] { sh });
             Toolbar.Refresh();
@@ -439,8 +599,9 @@ namespace PenSync
         public void InsertSymbol(string sym)
         {
             if (DesktopMode) SetDesktopMode(false);
-            double cx = Overlay.ActualWidth / 2 - 40 + (_symbolCount % 6) * 36;
-            double cy = Overlay.ActualHeight / 2 - 40 + (_symbolCount / 6 % 5) * 36;
+            var vc = Board.ViewCenter();
+            double cx = vc.X - 40 + (_symbolCount % 6) * 36;
+            double cy = vc.Y - 40 + (_symbolCount / 6 % 5) * 36;
             _symbolCount++;
             var tb = Board.CreateText(new Point(cx, cy), sym, 32, null, false);
             Board.SetTool(Tool.Select);
@@ -521,8 +682,8 @@ namespace PenSync
                 if (w.ShowDialog() != true || w.Result == null) return;
                 if (!Overlay.IsVisible) ShowBoard();
                 var r = w.ResultRect;
-                var p = Overlay.PointFromScreen(new Point(r.Left, r.Top));
-                var size = new Size(r.Width / mon.Scale, r.Height / mon.Scale);
+                var p = Board.ScreenToWorld(Overlay.PointFromScreen(new Point(r.Left, r.Top)));
+                var size = new Size(r.Width / mon.Scale / Board.Zoom, r.Height / mon.Scale / Board.Zoom);
                 Board.AddImage(w.Result, EncodePng(w.Result), new Rect(p, size));
                 Toolbar.Refresh();
                 Overlay.Activate();
@@ -556,11 +717,13 @@ namespace PenSync
         private void InsertBitmap(BitmapSource bmp, byte[] encoded)
         {
             if (DesktopMode) SetDesktopMode(false);
-            double maxW = Overlay.ActualWidth * 0.6, maxH = Overlay.ActualHeight * 0.6;
+            var vis = Board.VisibleWorldSize();
+            double maxW = vis.Width * 0.6, maxH = vis.Height * 0.6;
             double w = bmp.Width, h = bmp.Height;
             double k = Math.Min(1, Math.Min(maxW / w, maxH / h));
             w *= k; h *= k;
-            Board.AddImage(bmp, encoded, new Rect((Overlay.ActualWidth - w) / 2, (Overlay.ActualHeight - h) / 2, w, h));
+            var ic = Board.ViewCenter();
+            Board.AddImage(bmp, encoded, new Rect(ic.X - w / 2, ic.Y - h / 2, w, h));
             Toolbar.Refresh();
         }
 
@@ -808,8 +971,8 @@ namespace PenSync
             }
             catch { }
             var res = MessageBox.Show(Toolbar.IsVisible ? Toolbar : (Window)_dock,
-                $"İzah videosu saxlanıldı ({mb} MB) və göndərmək üçün buferə kopyalandı.\nWhatsApp / Telegram-da Ctrl+V ilə göndərə bilərsiniz.\n\n{path}\n\n• BƏLİ — videonu indi izlə\n• XEYR — qovluğu aç\n• LƏĞV ET — lövhəyə qayıt",
-                "İzah videosu hazırdır", MessageBoxButton.YesNoCancel, MessageBoxImage.Information);
+                Lang.T($"İzah videosu saxlanıldı ({mb} MB) və göndərmək üçün buferə kopyalandı.") + "\n" + Lang.T("WhatsApp / Telegram-da Ctrl+V ilə göndərə bilərsiniz.") + "\n\n" + path + "\n\n" + Lang.T("• BƏLİ — videonu indi izlə") + "\n" + Lang.T("• XEYR — qovluğu aç") + "\n" + Lang.T("• LƏĞV ET — lövhəyə qayıt"),
+                Lang.T("İzah videosu hazırdır"), MessageBoxButton.YesNoCancel, MessageBoxImage.Information);
             try
             {
                 if (res == MessageBoxResult.Yes) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
@@ -908,6 +1071,9 @@ namespace PenSync
                     case Key.S: SavePng(); break;
                     case Key.O: OpenProject(); break;
                     case Key.D: DuplicateSelection(); break;
+                    case Key.D0: case Key.NumPad0: ResetZoom(); break;
+                    case Key.OemPlus: case Key.Add: ZoomBy(1.2); break;
+                    case Key.OemMinus: case Key.Subtract: ZoomBy(1 / 1.2); break;
                     case Key.A: SetTool(Tool.Select); Board.Ink.Select(Board.Ink.Strokes, Board.Ink.Children.Cast<UIElement>()); break;
                     case Key.C: Board.Ink.CopySelection(); break;
                     case Key.X: Board.CutSelection(); break;
@@ -966,7 +1132,8 @@ namespace PenSync
                 }
                 else if (Clipboard.ContainsText())
                 {
-                    var tb = Board.CreateText(new Point(Overlay.ActualWidth / 3, Overlay.ActualHeight / 3), Clipboard.GetText(), 24, null, false);
+                    var tc = Board.ViewCenter();
+                    var tb = Board.CreateText(new Point(tc.X - 100, tc.Y - 40), Clipboard.GetText(), 24, null, false);
                     Board.SetTool(Tool.Select);
                     Board.Ink.Select(new UIElement[] { tb });
                 }
@@ -1012,19 +1179,21 @@ QISA YOLLAR:
    PageUp / PageDown — səhifələr    F9 — video    F10 — işləmə rejimi    F1 — kömək
 
 Xəta jurnalı: %LOCALAPPDATA%\PenSync\xeta.log";
-            MessageBox.Show(DialogOwner ?? (Window)_dock, t, "PenSync — Kömək", MessageBoxButton.OK, MessageBoxImage.Information);
+            string ht = Lang.T("__HELP__");
+            if (ht != "__HELP__") t = ht.Replace("{v}", AppInfo.Version);
+            MessageBox.Show(DialogOwner ?? (Window)_dock, t, Lang.T("PenSync — Kömək"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         public bool Confirm(string text) =>
-            MessageBox.Show(DialogOwner ?? (Window)_dock, text, "PenSync", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+            MessageBox.Show(DialogOwner ?? (Window)_dock, Lang.T(text), "PenSync", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
 
         public void Info(string text, string title) =>
-            MessageBox.Show(DialogOwner ?? (Window)_dock, text, title, MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(DialogOwner ?? (Window)_dock, Lang.T(text), Lang.T(title), MessageBoxButton.OK, MessageBoxImage.Information);
 
         public void ShowError(Exception ex, string what = "Xəta baş verdi")
         {
             Log.Error(what, ex);
-            try { MessageBox.Show(DialogOwner ?? (Window)_dock, $"{what}:\n\n{ex.Message}\n\nProqram işləməyə davam edir.", "PenSync", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            try { MessageBox.Show(DialogOwner ?? (Window)_dock, $"{Lang.T(what)}:\n\n{ex.Message}\n\n{Lang.T("Proqram işləməyə davam edir.")}", "PenSync", MessageBoxButton.OK, MessageBoxImage.Warning); }
             catch { }
         }
 
@@ -1053,7 +1222,7 @@ Xəta jurnalı: %LOCALAPPDATA%\PenSync\xeta.log";
                 {
                     Background = Res.Hex("#EE1E1E1E"), CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 10, 16, 10),
                     BorderBrush = Res.Hex("#007ACC"), BorderThickness = new Thickness(1),
-                    Child = new TextBlock { Text = text, Foreground = Brushes.White, FontSize = 15, FontFamily = new FontFamily("Segoe UI") }
+                    Child = new TextBlock { Text = Lang.T(text), Foreground = Brushes.White, FontSize = 15, FontFamily = new FontFamily("Segoe UI") }
                 };
                 _toast.Show();
                 _toast.UpdateLayout();
@@ -1085,7 +1254,7 @@ Xəta jurnalı: %LOCALAPPDATA%\PenSync\xeta.log";
             try { _host.AllowClose = true; _host.Close(); } catch { }
             try { _toast?.Close(); } catch { }
             try { _strip.Close(); } catch { }
-            try { _cover?.Close(); _timer?.Close(); } catch { }
+            try { _cover?.Close(); _timer?.Close(); _projector?.Close(); } catch { }
             try { Toolbar.Close(); } catch { }
             try { _dock.Close(); } catch { }
             try { Overlay.Close(); } catch { }

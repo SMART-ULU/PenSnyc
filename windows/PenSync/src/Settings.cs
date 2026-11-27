@@ -7,7 +7,9 @@ namespace PenSync
 {
     internal static class AppInfo
     {
-        public const string Version = "9.2";
+        public const string Version = "9.3";
+        /// <summary>GitHub Actions yığım zamanı reponun adı ilə əvəz edir (owner/repo).</summary>
+        public const string UpdateRepo = "__PENSYNC_REPO__";
         public const string Name = "PenSync";
         public static string DataDir
         {
@@ -76,6 +78,8 @@ namespace PenSync
         public bool HoldToLine { get; set; } = true;
         public bool Recognize { get; set; } = false;
         public bool GridSnap { get; set; } = true;
+        public string Language { get; set; } = "az";
+        public DateTime LastUpdateCheck { get; set; } = DateTime.MinValue;
         public string RecordFolder { get; set; } = "";
 
         private static string FilePath => Path.Combine(AppInfo.DataDir, "settings.json");

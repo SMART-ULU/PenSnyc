@@ -194,3 +194,5 @@ body.tb-bottom #timer { top: calc(12px + var(--safe-top)); }
 #swatches { grid-template-columns: repeat(12, 1fr); gap: 7px; }
 @media (max-width: 520px) { #swatches { grid-template-columns: repeat(8, 1fr); } }
 .swatches button { max-width: 40px; justify-self: center; width: 100%; }
+
+#s-lang { flex: 1; min-height: 38px; border-radius: 8px; background: #1b1b1c; color: #fff; border: 1px solid #555; padding: 4px 8px; font-size: 14px; }

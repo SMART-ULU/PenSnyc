@@ -1,5 +1,5 @@
 ﻿================================================================================
-                 PENSYNC v9.2 — İSTİFADƏ TƏLİMATI
+                 PENSYNC v9.3 — İSTİFADƏ TƏLİMATI
 ================================================================================
 
 1. KOMPÜTERƏ (WINDOWS 10 / 11) QURAŞDIRMAQ
@@ -39,6 +39,11 @@
    ✍️ Əl yazısı → çap mətni
    ◀ 1/3 ▶ Səhifələr — ortadakı düymə aşağıda səhifə zolağını açır (kliklə keçid)
    ▦ Fon: şəffaf, ağ, qara, yaşıl, dama, xətli, nöqtəli
+   🔍 Böyütmə: Ctrl + təkər, iki barmaq; təkər — sürüşdür; Ctrl+0 — 100% (ağ/qara/dama lövhədə).
+   📄 PDF / PowerPoint aç (💾 menyusu) — hər səhifə ayrıca lövhə səhifəsi olur.
+   🔳 QR kod (🔷 menyusu) — link yazın, şagirdlər telefonla oxuyur.
+   📽 Proyektor rejimi (⚙ menyusu) — ikinci ekranda yalnız lövhə görünür.
+   🌐 Dil: ⚙ → Dil / Language / Язык.   🔄 Yeniləməni yoxla: ⚙ menyusu.
    🔦 Spotlight / pərdə — ekranın bir hissəsini göstər və ya örtüb tədricən aç.
    ⏱️ Taymer / saniyəölçən.   📈 Funksiya qrafiki və 🕙 saat — 🔷 Fiqurlar menyusunda.
    ⏺ Səsli video izah (F9) — MP4; bitəndə fayl buferə kopyalanır (WhatsApp-da Ctrl+V).

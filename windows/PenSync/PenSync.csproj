@@ -6,7 +6,7 @@
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <RootNamespace>PenSync</RootNamespace>
     <AssemblyName>PenSync</AssemblyName>
-    <Version>9.2.0</Version>
+    <Version>9.3.0</Version>
     <Product>PenSync</Product>
     <Description>PenSync — interaktiv tədris lövhəsi</Description>
     <Copyright>PenSync</Copyright>
@@ -33,6 +33,11 @@
   <ItemGroup>
     <EmbeddedResource Include="Assets\PenSync_Icon_256.png" LogicalName="PenSync.Icon256.png" />
     <EmbeddedResource Include="Assets\PenSync.ico" LogicalName="PenSync.Icon.ico" />
+    <EmbeddedResource Include="..\..\i18n\i18n.json" LogicalName="PenSync.i18n.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="QRCoder" Version="1.6.0" />
   </ItemGroup>
 
 </Project>

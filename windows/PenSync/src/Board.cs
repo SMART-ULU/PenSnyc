@@ -24,6 +24,8 @@ namespace PenSync
         /// <summary>Səhifə zolağı üçün kiçik şəkil (yalnız dəyişəndə yenidən çəkilir).</summary>
         public BitmapSource Thumb;
         public bool ThumbDirty = true;
+        /// <summary>Bu səhifənin görünüşü (böyütmə və sürüşdürmə).</summary>
+        public Matrix View = Matrix.Identity;
     }
 
     /// <summary>
@@ -36,6 +38,9 @@ namespace PenSync
         public readonly Grid Root;
         private readonly Rectangle _bgRect;   // fon ayrıca qatda: InkCanvas fonu yalnız "klik tutmaq" üçündür
         private readonly Canvas _overlayLayer; // seçim çərçivəsi və s.
+        private readonly Canvas _world;
+        private readonly MatrixTransform _viewTf = new MatrixTransform(Matrix.Identity);
+        public const double WorldW = 16000, WorldH = 10000;
         public readonly List<Page> Pages = new List<Page>();
         public int Index { get; private set; }
         public Page Cur => Pages[Index];
@@ -62,8 +67,10 @@ namespace PenSync
 
         public Board()
         {
-            Root = new Grid();
-            _bgRect = new Rectangle { IsHitTestVisible = false };
+            // Lövhə ekrandan qat-qat böyük "dünya"dır; görünüş böyüdülüb sürüşdürülə bilər
+            Root = new Grid { ClipToBounds = true, Background = Brushes.Transparent };
+            _world = new Canvas { Width = WorldW, Height = WorldH, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, RenderTransform = _viewTf };
+            _bgRect = new Rectangle { IsHitTestVisible = false, Width = WorldW, Height = WorldH };
             Ink = new InkCanvas
             {
                 Background = new SolidColorBrush(Color.FromArgb(1, 255, 255, 255)),
@@ -71,11 +78,23 @@ namespace PenSync
                 ClipToBounds = true,
                 MoveEnabled = true,
                 ResizeEnabled = true,
+                Width = WorldW,
+                Height = WorldH,
             };
-            _overlayLayer = new Canvas { IsHitTestVisible = false };
-            Root.Children.Add(_bgRect);
-            Root.Children.Add(Ink);
-            Root.Children.Add(_overlayLayer);
+            _overlayLayer = new Canvas { IsHitTestVisible = false, Width = WorldW, Height = WorldH };
+            _world.Children.Add(_bgRect);
+            _world.Children.Add(Ink);
+            _world.Children.Add(_overlayLayer);
+            Root.Children.Add(_world);
+            BuildPenRing();
+            Ink.MouseLeave += (s, e) => _penRing.Visibility = Visibility.Collapsed;
+            Root.PreviewMouseWheel += OnWheel;
+            Root.AddHandler(UIElement.PreviewMouseDownEvent, new MouseButtonEventHandler(OnPanDown), true);
+            Root.PreviewMouseMove += OnPanMove;
+            Root.PreviewMouseUp += OnPanUp;
+            Root.PreviewTouchDown += OnTouchDown;
+            Root.PreviewTouchMove += OnTouchMove;
+            Root.PreviewTouchUp += OnTouchUp;
 
             Ink.StrokeCollected += (s, e) =>
             {
@@ -154,6 +173,8 @@ namespace PenSync
 
         private void Attach(Page p)
         {
+            _viewTf.Matrix = p.View;
+            ViewChanged?.Invoke();
             Ink.Strokes = p.Strokes;
             foreach (var el in p.Elements) Ink.Children.Add(el);
             ApplyBackground();
@@ -198,9 +219,9 @@ namespace PenSync
             var dv = new DrawingVisual();
             using (var dc = dv.RenderOpen())
             {
-                dc.DrawRectangle(MakeBackground(Cur.Bg) ?? Brushes.White, null, new Rect(0, 0, w, h));
+                dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, w, h));
                 dc.PushTransform(new ScaleTransform(k, k));
-                dc.DrawRectangle(new VisualBrush(Ink) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(0, 0, rw, rh));
+                dc.DrawRectangle(new VisualBrush(Root) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(0, 0, rw, rh));
                 dc.Pop();
             }
             var rtb = new RenderTargetBitmap((int)w * 2, (int)h * 2, 192, 192, PixelFormats.Pbgra32);
@@ -241,6 +262,23 @@ namespace PenSync
         /// <summary>Səhifənin elementləri (cari səhifə üçün birbaşa lövhədən).</summary>
         public List<UIElement> ElementsOf(Page p) =>
             p == Cur ? Ink.Children.Cast<UIElement>().ToList() : p.Elements.ToList();
+
+        /// <summary>Cari səhifədən sonra yeni səhifələr əlavə edir (PDF / PowerPoint idxalı).</summary>
+        public void InsertPages(IEnumerable<List<UIElement>> pagesElements)
+        {
+            int at = Index + 1;
+            Page first = null;
+            foreach (var els in pagesElements)
+            {
+                var p = new Page { Bg = BgMode.White, Elements = els };
+                p.Strokes.StrokesChanged += (s, e) => OnStrokesChanged(p, e);
+                p.Undo.Changed += () => { p.ThumbDirty = true; StateChanged?.Invoke(); };
+                Pages.Insert(at++, p);
+                first ??= p;
+            }
+            if (first != null) SwitchTo(Pages.IndexOf(first));
+            StateChanged?.Invoke();
+        }
 
         /// <summary>Layihə açılanda: bütün səhifələri əvəz edir.</summary>
         public void ReplaceAll(List<(BgMode bg, StrokeCollection strokes, List<UIElement> els)> pages)
@@ -433,8 +471,12 @@ namespace PenSync
                     break;
                 default: Ink.EditingMode = InkCanvasEditingMode.None; break;
             }
+            // Qələm / marker: sistem kursoru gizlənir, onun yerinə rəngli halqa qələmin ucunu göstərir
+            Ink.UseCustomCursor = t == Tool.Pen || t == Tool.Marker || t == Tool.Text || t == Tool.Note || t == Tool.Shape || t == Tool.Ocr;
+            if (t != Tool.Pen && t != Tool.Marker && _penRing != null) _penRing.Visibility = Visibility.Collapsed;
             Ink.Cursor = t switch
             {
+                Tool.Pen or Tool.Marker => Cursors.None,
                 Tool.Text => Cursors.IBeam,
                 Tool.Note => Cursors.Hand,
                 Tool.Shape => Cursors.Cross,
@@ -565,6 +607,7 @@ namespace PenSync
             var old = p.Bg;
             if (old == m) return;
             p.Bg = m;
+            if (m == BgMode.Transparent) ResetView();
             ApplyBackground();
             p.Undo.Push(new UndoAction(() => { p.Bg = old; if (p == Cur) ApplyBackground(); }, () => { p.Bg = m; if (p == Cur) ApplyBackground(); }));
             StateChanged?.Invoke();
@@ -840,6 +883,7 @@ namespace PenSync
         private void OnMove(object sender, MouseEventArgs e)
         {
             var pt = e.GetPosition(Ink);
+            UpdatePenRing(pt);
             if (_drawingShape != null) pt = GridSnap(pt);
             if (_drawPts != null && e.LeftButton == MouseButtonState.Pressed) TrackDraw(pt);
             if (_drawingShape != null)
@@ -1122,6 +1166,178 @@ namespace PenSync
         }
 
         // ==================================================================
+        // Görünüş: böyütmə, sürüşdürmə, sonsuz lövhə
+        // ==================================================================
+        public event Action ViewChanged;
+        public double Zoom => _viewTf.Matrix.M11;
+        public bool CanZoom => Cur.Bg != BgMode.Transparent;
+
+        /// <summary>Lövhə pəncərəsindəki nöqtəni dünya (lövhə) koordinatına çevirir.</summary>
+        public Point ScreenToWorld(Point p) { var m = _viewTf.Matrix; m.Invert(); return m.Transform(p); }
+        public Point ViewCenter() => ScreenToWorld(new Point(Root.ActualWidth / 2, Root.ActualHeight / 2));
+        public Size VisibleWorldSize() => new Size(Root.ActualWidth / Zoom, Root.ActualHeight / Zoom);
+
+        private void SetView(Matrix m)
+        {
+            double s = Math.Clamp(m.M11, 0.25, 6);
+            double vw = Math.Max(1, Root.ActualWidth), vh = Math.Max(1, Root.ActualHeight);
+            double ox = Math.Clamp(m.OffsetX, Math.Min(0, vw - WorldW * s), 0);
+            double oy = Math.Clamp(m.OffsetY, Math.Min(0, vh - WorldH * s), 0);
+            var v = new Matrix(s, 0, 0, s, ox, oy);
+            _viewTf.Matrix = v;
+            Cur.View = v;
+            ViewChanged?.Invoke();
+        }
+
+        public void ResetView() => SetView(Matrix.Identity);
+
+        public bool ZoomAt(Point screenPt, double factor)
+        {
+            if (!CanZoom) return false;
+            var m = _viewTf.Matrix;
+            double s = Math.Clamp(m.M11 * factor, 0.25, 6), k = s / m.M11;
+            m.ScaleAt(k, k, screenPt.X, screenPt.Y);
+            SetView(m);
+            return true;
+        }
+
+        public void ZoomCenter(double factor) => ZoomAt(new Point(Root.ActualWidth / 2, Root.ActualHeight / 2), factor);
+        public bool ZoomCenter2(double factor) => ZoomAt(new Point(Root.ActualWidth / 2, Root.ActualHeight / 2), factor);
+
+        public bool PanBy(double dx, double dy)
+        {
+            if (!CanZoom) return false;
+            var m = _viewTf.Matrix;
+            m.Translate(dx, dy);
+            SetView(m);
+            return true;
+        }
+
+        private void OnWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (!CanZoom) return;
+            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) ZoomAt(e.GetPosition(Root), e.Delta > 0 ? 1.15 : 1 / 1.15);
+            else if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) PanBy(e.Delta, 0);
+            else PanBy(0, e.Delta);
+            e.Handled = true;
+        }
+
+        // Orta düymə (təkər) ilə dartmaq — sürüşdürmə
+        private Point? _panFrom;
+        private void OnPanDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Middle || !CanZoom) return;
+            _panFrom = e.GetPosition(Root);
+            Root.CaptureMouse();
+            e.Handled = true;
+        }
+        private void OnPanMove(object sender, MouseEventArgs e)
+        {
+            if (_panFrom == null) return;
+            var p = e.GetPosition(Root);
+            PanBy(p.X - _panFrom.Value.X, p.Y - _panFrom.Value.Y);
+            _panFrom = p;
+        }
+        private void OnPanUp(object sender, MouseButtonEventArgs e)
+        {
+            if (_panFrom == null || e.ChangedButton != MouseButton.Middle) return;
+            _panFrom = null;
+            Root.ReleaseMouseCapture();
+        }
+
+        // İki barmaqla böyütmə / sürüşdürmə (sensor ekran, smartbord)
+        private readonly Dictionary<int, Point> _touches = new Dictionary<int, Point>();
+        private bool _pinching;
+        private double _pinchDist;
+        private Point _pinchMid;
+        private InkCanvasEditingMode _modeBeforePinch;
+        private List<Stroke> _strokesBeforeTouch;
+
+        private void OnTouchDown(object sender, TouchEventArgs e)
+        {
+            _touches[e.TouchDevice.Id] = e.GetTouchPoint(Root).Position;
+            if (_touches.Count == 1) _strokesBeforeTouch = Ink.Strokes.ToList();
+            if (_touches.Count == 2 && CanZoom && !_pinching)
+            {
+                _pinching = true;
+                _modeBeforePinch = Ink.EditingMode;
+                Ink.EditingMode = InkCanvasEditingMode.None;
+                // Birinci barmaqla təsadüfən başlamış xətti sil
+                if (_strokesBeforeTouch != null)
+                {
+                    var extra = Ink.Strokes.Where(st => !_strokesBeforeTouch.Contains(st)).ToList();
+                    if (extra.Count > 0) Ink.Strokes.Remove(new StrokeCollection(extra));
+                }
+                var pts = _touches.Values.ToList();
+                _pinchDist = Math.Max(1, (pts[0] - pts[1]).Length);
+                _pinchMid = new Point((pts[0].X + pts[1].X) / 2, (pts[0].Y + pts[1].Y) / 2);
+            }
+            if (_pinching) e.Handled = true;
+        }
+
+        private void OnTouchMove(object sender, TouchEventArgs e)
+        {
+            if (!_touches.ContainsKey(e.TouchDevice.Id)) return;
+            _touches[e.TouchDevice.Id] = e.GetTouchPoint(Root).Position;
+            if (!_pinching || _touches.Count < 2) return;
+            var pts = _touches.Values.Take(2).ToList();
+            double d = Math.Max(1, (pts[0] - pts[1]).Length);
+            var mid = new Point((pts[0].X + pts[1].X) / 2, (pts[0].Y + pts[1].Y) / 2);
+            var m = _viewTf.Matrix;
+            m.Translate(mid.X - _pinchMid.X, mid.Y - _pinchMid.Y);
+            double s = Math.Clamp(m.M11 * d / _pinchDist, 0.25, 6), k = s / m.M11;
+            m.ScaleAt(k, k, mid.X, mid.Y);
+            SetView(m);
+            _pinchDist = d; _pinchMid = mid;
+            e.Handled = true;
+        }
+
+        private void OnTouchUp(object sender, TouchEventArgs e)
+        {
+            _touches.Remove(e.TouchDevice.Id);
+            if (_pinching && _touches.Count == 0)
+            {
+                _pinching = false;
+                Ink.EditingMode = _modeBeforePinch;
+                e.Handled = true;
+            }
+        }
+
+        // Qələmin yerini göstərən halqa
+        private Canvas _penRing;
+        private Ellipse _ringOuter, _ringInner, _ringDot;
+
+        private void BuildPenRing()
+        {
+            _ringOuter = new Ellipse { Stroke = new SolidColorBrush(Color.FromArgb(230, 255, 255, 255)) };
+            _ringInner = new Ellipse();
+            _ringDot = new Ellipse();
+            _penRing = new Canvas { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            _penRing.Children.Add(_ringOuter); _penRing.Children.Add(_ringInner); _penRing.Children.Add(_ringDot);
+            _overlayLayer.Children.Add(_penRing);
+        }
+
+        private void UpdatePenRing(Point p)
+        {
+            if (Tool != Tool.Pen && Tool != Tool.Marker) { _penRing.Visibility = Visibility.Collapsed; return; }
+            double z = Zoom, lw = 1.5 / z;
+            double w, h;
+            if (Tool == Tool.Marker) { w = Thickness * 2.2; h = Thickness * 5; }
+            else { w = h = Brush == "brush" ? Thickness * 2.4 : Brush == "calli" ? Thickness * 3.2 : Brush == "neon" || Brush == "laser" ? Thickness * 1.3 : Thickness; }
+            w = Math.Max(w, 6 / z); h = Math.Max(h, 6 / z);
+            var col = new SolidColorBrush(Color);
+            _ringInner.Stroke = col; _ringInner.StrokeThickness = lw;
+            _ringInner.Width = w; _ringInner.Height = h;
+            _ringOuter.StrokeThickness = lw; _ringOuter.Width = w + 4 / z; _ringOuter.Height = h + 4 / z;
+            _ringDot.Fill = col; _ringDot.Width = _ringDot.Height = 3.2 / z;
+            Canvas.SetLeft(_ringInner, -w / 2); Canvas.SetTop(_ringInner, -h / 2);
+            Canvas.SetLeft(_ringOuter, -w / 2 - 2 / z); Canvas.SetTop(_ringOuter, -h / 2 - 2 / z);
+            Canvas.SetLeft(_ringDot, -1.6 / z); Canvas.SetTop(_ringDot, -1.6 / z);
+            Canvas.SetLeft(_penRing, p.X); Canvas.SetTop(_penRing, p.Y);
+            _penRing.Visibility = Visibility.Visible;
+        }
+
+        // ==================================================================
         // Şəkil kimi çıxarmaq
         // ==================================================================
         /// <summary>Cari səhifəni şəkil kimi çəkir (fonla birlikdə). scale = piksel/DIP.</summary>
@@ -1135,9 +1351,12 @@ namespace PenSync
             using (var dc = dv.RenderOpen())
             {
                 if (under != null) dc.DrawImage(under, new Rect(0, 0, w, h));
-                var bg = forceBackground ?? MakeBackground(Cur.Bg);
-                if (bg != null && under == null) dc.DrawRectangle(bg, null, new Rect(0, 0, w, h));
-                dc.DrawRectangle(new VisualBrush(Ink) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(0, 0, w, h));
+                if (forceBackground != null && under == null) dc.DrawRectangle(forceBackground, null, new Rect(0, 0, w, h));
+                bool hidden = _penRing.Visibility == Visibility.Visible;
+                _penRing.Visibility = Visibility.Collapsed;
+                Root.UpdateLayout();
+                dc.DrawRectangle(new VisualBrush(Root) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(0, 0, w, h));
+                if (hidden) _penRing.Visibility = Visibility.Visible;
             }
             rtb.Render(dv);
             rtb.Freeze();

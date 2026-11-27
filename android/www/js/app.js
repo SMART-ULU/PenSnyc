@@ -1,7 +1,10 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.2';
+  const VERSION = '9.3';
+  // GitHub Actions yığım zamanı bu yeri reponun adı ilə əvəz edir (owner/repo)
+  const UPDATE_REPO = '__PENSYNC_REPO__';
+  const T = window.T || (s => s);
   const $ = s => document.querySelector(s);
   const $$ = s => Array.from(document.querySelectorAll(s));
   const cap = window.Capacitor;
@@ -20,7 +23,7 @@
 
   // ------------------------------------------------------------------ ayarlar
   const loadJSON = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (_) { return {}; } };
-  const S = Object.assign({ color: '#FF3B30', size: 4, angles: true, penOnly: false, snap: true, online: true, mic: true, bottom: false, large: false, strip: false, brush: 'pen', opacity: 1, recent: [], hold: true, recognize: false, gridSnap: true }, loadJSON('pensync.settings'));
+  const S = Object.assign({ color: '#FF3B30', size: 4, angles: true, penOnly: false, snap: true, online: true, mic: true, bottom: false, large: false, strip: false, brush: 'pen', opacity: 1, recent: [], hold: true, recognize: false, gridSnap: true, lang: 'az', lastUpdateCheck: 0 }, loadJSON('pensync.settings'));
   const saveSettings = () => { try { localStorage.setItem('pensync.settings', JSON.stringify(S)); } catch (_) { } };
 
   // ------------------------------------------------------------------ model
@@ -182,7 +185,7 @@
     let im = imgCache.get(src);
     if (!im) {
       im = new Image();
-      im.onload = () => { cacheDirty = true; render(); };
+      im.onload = () => { cacheDirty = true; render(); thumbCache = new WeakMap(); scheduleThumb(); };
       im.src = src;
       imgCache.set(src, im);
     }
@@ -215,6 +218,7 @@
   let live = null;         // {type:'stroke'|'shape', ...}
   let boxRect = null;      // seçim / əl yazısı çərçivəsi (dünya koordinatları)
   let eraserAt = null;     // ekran nöqtəsi
+  let hoverAt = null;      // qələmin / siçanın yeri (göstərici halqa üçün)
 
   function drawLive(c, scale) {
     if (!live) return;
@@ -279,6 +283,18 @@
       for (const l of lasers) { ctx.globalAlpha = 1 - (now - l.t) / 1500; drawItem(ctx, l.item); }
       ctx.restore();
       if (lasers.length) render();
+    }
+    if (hoverAt && (tool === 'pen' || tool === 'marker') && !cover.mode) {
+      // Qələmin yeri: rəngli halqa (fırçanın real qalınlığında) + mərkəz nöqtəsi
+      const r = Math.max(3, (tool === 'marker' ? S.size * 2 : widthAt(S.size, 0.5) / 2 * (S.brush === 'brush' ? 2.4 : 1)) * view.s);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.beginPath(); ctx.arc(hoverAt.x, hoverAt.y, r + 2, 0, 7); ctx.stroke();
+      ctx.strokeStyle = S.color;
+      ctx.beginPath(); ctx.arc(hoverAt.x, hoverAt.y, r + 0.5, 0, 7); ctx.stroke();
+      ctx.fillStyle = S.color; ctx.globalAlpha = 0.9;
+      ctx.beginPath(); ctx.arc(hoverAt.x, hoverAt.y, 1.6, 0, 7); ctx.fill();
+      ctx.globalAlpha = 1;
     }
     if (eraserAt && tool === 'eraser') {
       ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1;
@@ -679,6 +695,10 @@
     const pt = pointers.get(e.pointerId);
     if (pt) { pt.x = e.clientX; pt.y = e.clientY; }
     if (tool === 'eraser' && e.pointerType !== 'touch') { eraserAt = { x: e.clientX, y: e.clientY }; if (!action) render(); }
+    if ((tool === 'pen' || tool === 'marker') && (e.pointerType !== 'touch' || (action && action.kind === 'draw'))) {
+      hoverAt = { x: e.clientX, y: e.clientY };
+      if (!action) render();
+    }
     if (!action) return;
 
     if (action.kind === 'pinch') {
@@ -700,6 +720,7 @@
         cacheDirty = true; updateZoomChip();
         break;
       case 'draw': {
+        hoverAt = { x: e.clientX, y: e.clientY };
         if (action.straight) {
           // Düz xətt rejimi: son nöqtə barmağı izləyir, bucaq 15°-yə yapışır
           const a0 = { x: live.pts[0], y: live.pts[1] };
@@ -898,7 +919,7 @@
       if (action.kind === 'draw') finishAction(); else if (action.kind === 'pinch' || action.kind === 'pan') { action = null; render(); } else finishAction();
     }
   });
-  board.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch' && !action) { eraserAt = null; render(); } });
+  board.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch' && !action) { eraserAt = null; hoverAt = null; render(); } });
   board.addEventListener('contextmenu', e => e.preventDefault());
   board.addEventListener('wheel', e => {
     e.preventDefault();
@@ -945,7 +966,7 @@
   function openTextDialog(note, item, at) {
     textDlg = { note, item, at };
     $('#text-size').closest('.row').hidden = false;
-    $('#text-title').textContent = item ? 'Mətni redaktə et' : note ? 'Yapışqan qeyd' : 'Mətn';
+    $('#text-title').textContent = T(item ? 'Mətni redaktə et' : note ? 'Yapışqan qeyd' : 'Mətn');
     $('#text-input').value = item ? item.text : '';
     const size = item ? item.size : note ? 16 : Math.round(18 + S.size * 2);
     $('#text-size').value = size; $('#text-size-out').value = size;
@@ -960,7 +981,7 @@
 
   function openPrompt(title, value, onOk) {
     textDlg = { custom: onOk };
-    $('#text-title').textContent = title;
+    $('#text-title').textContent = T(title);
     $('#text-input').value = value || '';
     $('#text-size').closest('.row').hidden = true;
     $('#modal-text').hidden = false;
@@ -1331,7 +1352,7 @@
   }
 
   // Səhifə zolağı: kiçik şəkillər yaddaşda saxlanılır, yalnız dəyişən səhifə yenidən çəkilir
-  const thumbCache = new WeakMap();
+  let thumbCache = new WeakMap();
   function thumbUrl(pg) {
     const c = thumbCache.get(pg);
     if (c && c.items === pg.items && c.bg === pg.bg) return c.url;
@@ -1361,7 +1382,7 @@
       const t = tiles[i], img = t.firstChild, url = thumbUrl(pg);
       if (img.getAttribute('src') !== url) img.setAttribute('src', url);
       t.classList.toggle('cur', i === pi);
-      t.setAttribute('aria-label', `Səhifə ${i + 1}` + (i === pi ? ' (cari)' : ''));
+      t.setAttribute('aria-label', T(`Səhifə ${i + 1}`) + (i === pi ? ' ' + T('(cari)') : ''));
     });
     tiles[pi] && tiles[pi].scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
@@ -1392,7 +1413,7 @@
     goPage(pi + 1);
   }
   function deletePage() {
-    if (page().items.length && !confirm(`Səhifə ${pi + 1} silinsin? Bunu geri almaq olmur.`)) return;
+    if (page().items.length && !confirm(T(`Səhifə ${pi + 1} silinsin? Bunu geri almaq olmur.`))) return;
     if (pages.length === 1) { mutate(() => setItems([])); return; }
     pages.splice(pi, 1);
     pi = Math.min(pi, pages.length - 1);
@@ -1465,7 +1486,7 @@
   let toastTimer = null;
   function toast(msg) {
     const t = $('#toast');
-    t.textContent = msg; t.hidden = false;
+    t.textContent = T(msg); t.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { t.hidden = true; }, 2800);
   }
@@ -1487,7 +1508,7 @@
   function loadShapeProps() {
     const s = selectedShape();
     if (!s) return;
-    $('#shape-title').textContent = s.kind;
+    $('#shape-title').textContent = T(s.kind);
     for (const [id, key] of Object.entries(SP)) {
       const el = $('#' + id);
       el.value = Math.round(s[key] || 0);
@@ -1525,8 +1546,8 @@
     // Fırça növləri
     for (const [id, icon, name] of BRUSHES) {
       const b = document.createElement('button');
-      b.dataset.b = id; b.title = name; b.setAttribute('aria-label', name);
-      b.innerHTML = `<span>${icon}</span>${name}`;
+      b.dataset.b = id; b.title = T(name); b.setAttribute('aria-label', T(name));
+      b.innerHTML = `<span>${icon}</span>${T(name)}`;
       b.addEventListener('click', () => { S.brush = id; saveSettings(); setTool('pen'); drawSizePreview(); if (id === 'laser') toast('Lazer: yazı 1.5 saniyəyə yox olur'); });
       $('#brushes').appendChild(b);
     }
@@ -1574,8 +1595,8 @@
     $('#size-range').addEventListener('change', () => { if (sliderSnap) { pushUndo(sliderSnap); sliderSnap = null; changed(); } });
 
     const mk = (parent, label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.addEventListener('click', fn); parent.appendChild(b); return b; };
-    for (const k of KINDS_2D) mk($('#kinds-2d'), k, () => { setTool('shape', k); closeSheets(); toast(`${k}: lövhədə dartın`); });
-    for (const k of KINDS_3D) mk($('#kinds-3d'), k, () => { setTool('shape', k); closeSheets(); toast(`${k}: lövhədə dartın`); });
+    for (const k of KINDS_2D) mk($('#kinds-2d'), T(k), () => { setTool('shape', k); closeSheets(); toast(`${T(k)}: ${T('lövhədə dartın')}`); });
+    for (const k of KINDS_3D) mk($('#kinds-3d'), T(k), () => { setTool('shape', k); closeSheets(); toast(`${T(k)}: ${T('lövhədə dartın')}`); });
 
     const tabs = $('#sym-tabs'), grid = $('#sym-grid');
     const loadSyms = (i) => {
@@ -1583,11 +1604,11 @@
       $$('#sym-tabs button').forEach((b, j) => b.classList.toggle('active', i === j));
       for (const s of SUBJECTS[i][1]) mk(grid, s, () => insertSymbol(s));
     };
-    SUBJECTS.forEach(([name], i) => mk(tabs, name, () => loadSyms(i)));
+    SUBJECTS.forEach(([name], i) => mk(tabs, T(name), () => loadSyms(i)));
     loadSyms(0);
 
     for (const [id, label] of BGS) {
-      const b = mk($('#bg-grid'), label, () => mutate(() => { page().bg = id; }));
+      const b = mk($('#bg-grid'), T(label), () => mutate(() => { page().bg = id; }));
       b.dataset.bg = id;
     }
 
@@ -1643,6 +1664,13 @@
     $('#m-save').addEventListener('click', () => { closeSheets(); saveProject(); });
     $('#m-open').addEventListener('click', () => { closeSheets(); $('#file-project').click(); });
     $('#m-help').addEventListener('click', () => { closeSheets(); $('#modal-help').hidden = false; });
+    $('#m-pdf-open').addEventListener('click', () => { closeSheets(); $('#file-pdf').click(); });
+    $('#file-pdf').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importPdf(f); });
+    $('#m-qr').addEventListener('click', insertQr);
+    $('#btn-qr').addEventListener('click', insertQr);
+    $('#m-update').addEventListener('click', () => { closeSheets(); checkUpdate(true); });
+    $('#s-lang').value = S.lang || 'az';
+    $('#s-lang').addEventListener('change', e => { S.lang = e.target.value; saveSettings(); location.reload(); });
     $$('[data-close]').forEach(b => b.addEventListener('click', () => { b.closest('.sheet').hidden = true; }));
     $$('[data-close-modal]').forEach(b => b.addEventListener('click', () => { b.closest('.modal').hidden = true; }));
 
@@ -1843,6 +1871,88 @@
     if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
   }
 
+  // ------------------------------------------------------------------ PDF idxalı (hər səhifə ayrıca lövhə səhifəsi)
+  function loadScript(src) {
+    return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error(src)); document.head.appendChild(s); });
+  }
+  async function importPdf(file) {
+    if (/\.(pptx?|odp|key)$/i.test(file.name)) { toast('PowerPoint faylını əvvəlcə PDF kimi saxlayın (Fayl → Saxla → PDF), sonra açın'); return; }
+    try {
+      if (!window.pdfjsLib) await loadScript('lib/pdf.min.js');
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
+      const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+      const n = doc.numPages;
+      if (n > 60 && !confirm(T(`Bu PDF-də ${n} səhifə var. Hamısı açılsın?`))) return;
+      const newPages = [];
+      for (let i = 1; i <= n; i++) {
+        toast(`PDF: ${i} / ${n}`);
+        const pg = await doc.getPage(i);
+        const v1 = pg.getViewport({ scale: 1 });
+        const scale = Math.min(2.5, 1600 / v1.width);
+        const vp = pg.getViewport({ scale });
+        const c = document.createElement('canvas');
+        c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        await pg.render({ canvasContext: g, viewport: vp }).promise;
+        // Ekrana sığdır (yazmaq üçün kənarlarda yer qalsın)
+        const k = Math.min((W - 40) / c.width, (H - 120) / c.height);
+        const w = c.width * k, h = c.height * k;
+        newPages.push({ ...newPage('white'), items: [{ type: 'image', id: nextId++, x: (W - w) / 2, y: Math.max(70, (H - h) / 2), w, h, src: c.toDataURL('image/jpeg', 0.85) }] });
+        pg.cleanup();
+      }
+      pages.splice(pi + 1, 0, ...newPages);
+      $('#ps-tiles').innerHTML = '';
+      goPage(pi + 1);
+      toast(`PDF açıldı: ${n} səhifə ✔`);
+    } catch (e) { toast('PDF açılmadı: ' + (e.message || e)); }
+  }
+
+  // ------------------------------------------------------------------ QR kod
+  function makeQr(text, size = 6) {
+    qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+    const q = qrcode(0, 'M');
+    q.addData(text, 'Byte');
+    q.make();
+    const n = q.getModuleCount(), m = 4, c = document.createElement('canvas');
+    c.width = c.height = (n + m * 2) * size;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#000';
+    for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) if (q.isDark(r, col)) g.fillRect((col + m) * size, (r + m) * size, size, size);
+    return c.toDataURL('image/png');
+  }
+  function insertQr() {
+    closeSheets();
+    openPrompt('QR kod: link və ya mətn yazın (şagirdlər telefonla oxuyacaq)', 'https://', v => {
+      if (!v || v === 'https://') return;
+      try {
+        const src = makeQr(v);
+        const c = viewCenter(), w = 260;
+        const it = { type: 'image', id: nextId++, x: c.x - w / 2, y: c.y - w / 2, w, h: w, src };
+        mutate(() => setItems([...page().items, it]));
+        setTool('select'); selection = new Set([it.id]); updateUI(); render();
+        toast('QR kod hazırdır ✔');
+      } catch (e) { toast('QR kod yaranmadı: mətn çox uzundur'); }
+    });
+  }
+
+  // ------------------------------------------------------------------ yeniləmə yoxlaması (GitHub Releases)
+  const verNum = v => String(v).replace(/^v/i, '').split('.').map(x => parseInt(x, 10) || 0);
+  function newer(a, b) { const x = verNum(a), y = verNum(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; }
+  async function checkUpdate(manual) {
+    if (!/^[\w.-]+\/[\w.-]+$/.test(UPDATE_REPO)) { if (manual) toast('Yeniləmə yoxlaması: GitHub reposu təyin edilməyib'); return; }
+    try {
+      const r = await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      S.lastUpdateCheck = Date.now(); saveSettings();
+      if (newer(j.tag_name, VERSION)) {
+        if (confirm(T(`Yeni versiya var: ${j.tag_name} (sizdə: v${VERSION}). Yükləmə səhifəsi açılsın?`))) window.open(j.html_url, '_blank');
+      } else if (manual) toast(`Sizdə ən son versiyadır (v${VERSION}) ✔`);
+    } catch (e) { if (manual) toast('Yeniləmə yoxlanmadı (internet?): ' + (e.message || e)); }
+  }
+
   function rotateRuler(a) {
     a = Math.round(a) % 360;
     if (a > 180) a -= 360;
@@ -1912,7 +2022,9 @@
   // ------------------------------------------------------------------ başla
   window.addEventListener('resize', resize);
   buildUI();
+  if (window.I18N) I18N.apply(document.body);
   resize();
+  if (Date.now() - (S.lastUpdateCheck || 0) > 24 * 3600 * 1000) setTimeout(() => checkUpdate(false), 4000);
   setTool('pen');
   restoreAutosave().then(() => { updateUI(); render(); if (S.strip) showStrip(); });
 

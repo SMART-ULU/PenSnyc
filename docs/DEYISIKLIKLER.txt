@@ -2,6 +2,18 @@
 ================================================================================
 Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
 
+v9.3  (2026-11)
+  + Qələmin yeri: lövhədə rəngli halqa qələmin ucunu göstərir (fırçanın real ölçüsündə),
+    qələm havada olanda da (S-Pen, qrafik planşet, siçan).
+  + Windows: lövhəni böyütmə və sonsuz lövhə — Ctrl + təkər, iki barmaq, orta düymə ilə
+    sürüşdürmə; lövhə ekrandan qat-qat böyükdür. Ctrl+0 — 100%. Hər səhifənin öz görünüşü.
+  + PDF açmaq (Windows və Android): hər səhifə ayrıca lövhə səhifəsi olur, üstündən yazın.
+    PowerPoint (Windows): Microsoft PowerPoint və ya LibreOffice quraşdırılıbsa açılır.
+  + 🔳 QR kod: link və ya mətn yazın — lövhədə QR kod yaranır (Azərbaycan hərfləri ilə).
+  + 📽 Proyektor rejimi (Windows): ikinci ekranda yalnız təmiz lövhə, alətlər paneli olmadan.
+  + 🌐 İnterfeys dilləri: Azərbaycan, English, Русский (hər iki sistemdə, ortaq tərcümə faylı).
+  + 🔄 Yeniləmə yoxlaması: GitHub Releases — yeni versiya çıxanda xəbər verir.
+
 v9.2  (2026-11) — rəssamlar, dizaynerlər, memarlar və bütün fənn müəllimləri üçün
   RƏNG VƏ FIRÇA
   + 9 fırça: qələm, karandaş, fırça (uclarda incələn), kalliqrafiya, neon, sprey,

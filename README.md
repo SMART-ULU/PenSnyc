@@ -1,4 +1,4 @@
-# PenSync v9
+# PenSync v9.3
 
 Müəllimlər üçün interaktiv ekran lövhəsi: ekranın üstündə qələmlə yazmaq, 2D/3D fiqurlar
 (bucaqlar avtomatik), xətkeş, fənn simvolları, səsli video izah, əl yazısını çap mətninə çevirmək.
@@ -31,3 +31,12 @@ Android: `android/APK_Yarat.bat` (Node.js + Android Studio lazımdır).
 - `Toolbar.cs` — alətlər paneli; `Windows.cs` — lövhə, xətkeş, simcə, taskbar, ekran kəsmə
 - `Recorder.cs` — MP4 (Media Foundation H.264 + AAC) / AVI; `Handwriting.cs` — əl yazısı tanıma
 - `ProjectFile.cs` — `.pensync` (ZIP: manifest.json + ISF + şəkillər)
+
+## Tərcümələr
+İnterfeys mətnləri `i18n/i18n.json` faylındadır (açar — Azərbaycanca mətn, dəyərlər — `en`, `ru`).
+Windows bu faylı proqrama daxil edir; Android üçün `cd android && node scripts/gen-i18n.js` işə salın.
+
+## Üçüncü tərəf kitabxanaları
+- [pdf.js](https://github.com/mozilla/pdf.js) (Apache-2.0) — Android/veb PDF idxalı
+- [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT) — Android/veb QR kod
+- [QRCoder](https://github.com/codebude/QRCoder) (MIT) — Windows QR kod

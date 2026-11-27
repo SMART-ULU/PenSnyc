@@ -62,8 +62,8 @@ namespace PenSync
             {
                 var content = new StackPanel { Width = 84 };
                 content.Children.Add(new TextBlock { Text = icon, FontFamily = Emoji, FontSize = 18, HorizontalAlignment = HorizontalAlignment.Center, Foreground = Brushes.White });
-                content.Children.Add(new TextBlock { Text = name, FontSize = 10.5, HorizontalAlignment = HorizontalAlignment.Center, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis });
-                var b = new Button { Content = content, Tag = id, Margin = new Thickness(2), Padding = new Thickness(2, 3, 2, 3), Background = Res.Hex("#2D2D30"), BorderBrush = Res.Hex("#45454A"), Cursor = Cursors.Hand, Focusable = false, ToolTip = name };
+                content.Children.Add(new TextBlock { Text = Lang.T(name), FontSize = 10.5, HorizontalAlignment = HorizontalAlignment.Center, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis });
+                var b = new Button { Content = content, Tag = id, Margin = new Thickness(2), Padding = new Thickness(2, 3, 2, 3), Background = Res.Hex("#2D2D30"), BorderBrush = Res.Hex("#45454A"), Cursor = Cursors.Hand, Focusable = false, ToolTip = Lang.T(name) };
                 System.Windows.Automation.AutomationProperties.SetName(b, name);
                 string bid = id;
                 b.Click += (s, e) => { C.SetBrush(bid); Sync(); };
@@ -116,7 +116,7 @@ namespace PenSync
             _hex.KeyDown += (s, e) => { if (e.Key == Key.Enter) ApplyHex(); };
             _hex.LostKeyboardFocus += (s, e) => ApplyHex();
             row.Children.Add(_hex);
-            var eye = new Button { Content = new TextBlock { Text = "💧 Damcı", FontFamily = Emoji, Foreground = Brushes.White }, Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 4, 10, 4), Background = Res.Hex("#2D2D30"), BorderBrush = Res.Hex("#45454A"), Cursor = Cursors.Hand, ToolTip = "Ekrandan rəng götür" };
+            var eye = new Button { Content = new TextBlock { Text = Lang.T("💧 Damcı"), FontFamily = Emoji, Foreground = Brushes.White }, Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 4, 10, 4), Background = Res.Hex("#2D2D30"), BorderBrush = Res.Hex("#45454A"), Cursor = Cursors.Hand, ToolTip = Lang.T("Ekrandan rəng götür") };
             eye.Click += (s, e) => C.StartEyedropper();
             row.Children.Add(eye);
             sp.Children.Add(row);
@@ -125,12 +125,12 @@ namespace PenSync
             Loaded += (s, e) => Sync();
         }
 
-        private static TextBlock Header(string t) => new TextBlock { Text = t, Foreground = Res.Hex("#38BDF8"), FontWeight = FontWeights.Bold, FontSize = 12, Margin = new Thickness(0, 8, 0, 4) };
+        private static TextBlock Header(string t) => new TextBlock { Text = Lang.T(t), Foreground = Res.Hex("#38BDF8"), FontWeight = FontWeights.Bold, FontSize = 12, Margin = new Thickness(0, 8, 0, 4) };
 
         private StackPanel SliderRow(string label, double min, double max, out Slider sl, out TextBlock val, Action<double> changed)
         {
             var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
-            p.Children.Add(new TextBlock { Text = label, Foreground = Brushes.White, Width = 72, VerticalAlignment = VerticalAlignment.Center });
+            p.Children.Add(new TextBlock { Text = Lang.T(label), Foreground = Brushes.White, Width = 72, VerticalAlignment = VerticalAlignment.Center });
             var s = new Slider { Minimum = min, Maximum = max, Width = 250, IsSnapToTickEnabled = true, TickFrequency = 1, VerticalAlignment = VerticalAlignment.Center, Focusable = false };
             var v = new TextBlock { Foreground = Res.Hex("#FFD700"), FontWeight = FontWeights.Bold, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, MinWidth = 40 };
             s.ValueChanged += (o, e) => { v.Text = $"{s.Value:0}"; changed(s.Value); };
@@ -279,7 +279,7 @@ namespace PenSync
             {
                 Background = Res.Hex("#1E1E1E"), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 4, 14, 4), IsHitTestVisible = false,
                 BorderBrush = Res.Hex("#FFCC00"), BorderThickness = new Thickness(2),
-                Child = new TextBlock { Text = "⇕ dartın   •   Esc — bağla", Foreground = Brushes.White, FontSize = 14 }
+                Child = new TextBlock { Text = Lang.T("⇕ dartın   •   Esc — bağla"), Foreground = Brushes.White, FontSize = 14 }
             };
             _canvas.Children.Add(_shade);
             _canvas.Children.Add(_handle);
@@ -400,7 +400,7 @@ namespace PenSync
 
         private Button Btn(string text, string tip, Action a)
         {
-            var b = new Button { Content = text, ToolTip = tip, MinWidth = 36, Height = 30, Margin = new Thickness(2), Foreground = Brushes.White, Background = Res.Hex("#2D2D30"), BorderBrush = Res.Hex("#45454A"), Cursor = Cursors.Hand, Focusable = false, FontSize = 14 };
+            var b = new Button { Content = text, ToolTip = Lang.T(tip), MinWidth = 36, Height = 30, Margin = new Thickness(2), Foreground = Brushes.White, Background = Res.Hex("#2D2D30"), BorderBrush = Res.Hex("#45454A"), Cursor = Cursors.Hand, Focusable = false, FontSize = 14 };
             System.Windows.Automation.AutomationProperties.SetName(b, tip);
             b.Click += (s, e) => a();
             return b;
@@ -453,19 +453,19 @@ namespace PenSync
         {
             var w = new Window
             {
-                Title = title, Owner = owner, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize,
+                Title = Lang.T(title), Owner = owner, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize,
                 WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
                 Topmost = true, ShowInTaskbar = false, FontFamily = new FontFamily("Segoe UI"), FontSize = 14
             };
             var tb = new TextBox { Text = value ?? "", MinWidth = 340, Margin = new Thickness(0, 8, 0, 12), Padding = new Thickness(6), FontSize = 16 };
-            var ok = new Button { Content = "✔ Hazır", IsDefault = true, MinWidth = 90, Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(8, 4, 8, 4) };
-            var cancel = new Button { Content = "Ləğv et", IsCancel = true, MinWidth = 90, Padding = new Thickness(8, 4, 8, 4) };
+            var ok = new Button { Content = Lang.T("✔ Hazır"), IsDefault = true, MinWidth = 90, Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(8, 4, 8, 4) };
+            var cancel = new Button { Content = Lang.T("Ləğv et"), IsCancel = true, MinWidth = 90, Padding = new Thickness(8, 4, 8, 4) };
             string result = null;
             ok.Click += (s, e) => { result = tb.Text.Trim(); w.DialogResult = true; };
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             buttons.Children.Add(ok); buttons.Children.Add(cancel);
             var sp = new StackPanel { Margin = new Thickness(16) };
-            sp.Children.Add(new TextBlock { Text = prompt, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 });
+            sp.Children.Add(new TextBlock { Text = Lang.T(prompt), TextWrapping = TextWrapping.Wrap, MaxWidth = 420 });
             sp.Children.Add(tb); sp.Children.Add(buttons);
             w.Content = sp;
             w.Loaded += (s, e) => { tb.Focus(); tb.SelectAll(); };
@@ -496,7 +496,7 @@ namespace PenSync
             inner.Children.Add(sw); inner.Children.Add(_label);
             _swatch = new Border { Background = Res.Hex("#E61E1E1E"), CornerRadius = new CornerRadius(20), Padding = new Thickness(4), Child = inner, IsHitTestVisible = false };
             canvas.Children.Add(_swatch);
-            var hint = new Border { Background = Res.Hex("#E61E1E1E"), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 8, 14, 8), IsHitTestVisible = false, Child = new TextBlock { Text = "💧 Rəngi götürmək istədiyiniz yerə klikləyin   •   Esc — ləğv et", Foreground = Brushes.White, FontSize = 15 } };
+            var hint = new Border { Background = Res.Hex("#E61E1E1E"), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 8, 14, 8), IsHitTestVisible = false, Child = new TextBlock { Text = Lang.T("💧 Rəngi götürmək istədiyiniz yerə klikləyin   •   Esc — ləğv et"), Foreground = Brushes.White, FontSize = 15 } };
             Canvas.SetTop(hint, 18); Canvas.SetLeft(hint, 40);
             canvas.Children.Add(hint);
             Content = canvas;
@@ -520,6 +520,34 @@ namespace PenSync
             var px = new byte[4];
             _shot.CopyPixels(new Int32Rect(x, y, 1, 1), px, 4, 0);
             return Color.FromRgb(px[2], px[1], px[0]);
+        }
+    }
+}
+
+namespace PenSync
+{
+    // ======================================================================
+    // Proyektor (ikinci ekran): yalnız təmiz lövhə — alətlər paneli görünmür
+    // ======================================================================
+    public sealed class ProjectorWindow : System.Windows.Window
+    {
+        public ProjectorWindow(System.Windows.UIElement boardVisual, Native.Monitor m)
+        {
+            Title = "PenSync — Proyektor";
+            WindowStyle = System.Windows.WindowStyle.None;
+            ResizeMode = System.Windows.ResizeMode.NoResize;
+            ShowInTaskbar = false;
+            ShowActivated = false;
+            Background = System.Windows.Media.Brushes.White;
+            WindowStartupLocation = System.Windows.WindowStartupLocation.Manual;
+            Left = m.Bounds.Left / m.Scale; Top = m.Bounds.Top / m.Scale;
+            Width = m.Bounds.Width / m.Scale; Height = m.Bounds.Height / m.Scale;
+            // Canlı güzgü: lövhədə nə çəkilirsə dərhal burada görünür
+            Content = new System.Windows.Shapes.Rectangle
+            {
+                Fill = new System.Windows.Media.VisualBrush(boardVisual) { Stretch = System.Windows.Media.Stretch.Uniform }
+            };
+            SourceInitialized += (s, e) => { Native.MakeToolWindow(this, true); Native.PlacePixels(this, m.Bounds); };
         }
     }
 }
