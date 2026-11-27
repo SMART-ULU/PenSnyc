@@ -1,5 +1,5 @@
 ﻿================================================================================
-                 PENSYNC v9 — İSTİFADƏ TƏLİMATI
+                 PENSYNC v9.1 — İSTİFADƏ TƏLİMATI
 ================================================================================
 
 1. KOMPÜTERƏ (WINDOWS 10 / 11) QURAŞDIRMAQ
@@ -16,6 +16,7 @@
    Silmək: Parametrlər → Tətbiqlər → "PenSync v9" → Sil, ya da "Sil_(Uninstall).bat".
 
 2. ƏSAS İSTİFADƏ
+   • Panelin əvvəlindəki ✕ — proqramdan çıxış, ⏬ — lövhəni bağla (simcə qalır).
    • Proqram Windows ilə birlikdə açılır, ekranın SOL kənarında kiçik yuvarlaq simcə qalır.
    • Simcəyə klik → lövhə açılır, qələm dərhal hazırdır. Yenidən klik → bağlanır.
    • Simcəni sürüşdürmək olar. Sağ klik → menyu (video, ekran kəsmə, çıxış).
@@ -32,16 +33,18 @@
    📏 Xətkeş — kənarından çəkilən xətt avtomatik düz olur. Təkərlə fırladın.
    ∑ Fənn simvolları   ✂️ Ekrandan sahə kəs   🖼️ Şəkil əlavə et (Ctrl+V da olar)
    ✍️ Əl yazısı → çap mətni
-   ◀ 1/3 ▶ Səhifələr   ▦ Fon: şəffaf, ağ, qara, yaşıl, dama, xətli, nöqtəli
+   ◀ 1/3 ▶ Səhifələr — ortadakı düymə aşağıda səhifə zolağını açır (kliklə keçid)
+   ▦ Fon: şəffaf, ağ, qara, yaşıl, dama, xətli, nöqtəli
    ⏺ Səsli video izah (F9) — MP4; bitəndə fayl buferə kopyalanır (WhatsApp-da Ctrl+V).
-   💾 PNG, bütün səhifələr, layihə (.pensync) saxla/aç, son lövhəni bərpa et.
-   ⚙️ Ayarlar: bucaqlar, xətkeşə yapışma, yalnız qələm, şaquli panel, mikrofon,
+   💾 PNG / JPG, PDF (bütün səhifələr), buferə kopyala, layihə (.pensync) saxla/aç,
+      son lövhəni bərpa et. Layihə faylı telefonda da açılır.
+   ⚙️ Ayarlar: böyük düymələr, bucaqlar, xətkeşə yapışma, yalnız qələm, şaquli panel, mikrofon,
       panel videoda görünməsin, internetlə əl yazısı tanıma, Windows ilə açılma.
 
 4. QISA YOLLAR
    Ctrl+Z / Ctrl+Y — geri / irəli al        Delete — seçiləni sil
    Ctrl+C / X / V — kopyala / kəs / yapışdır  Ctrl+D — dublikat    Ctrl+A — hamısı
-   Ctrl+S — PNG     Ctrl+Shift+S — layihəni saxla     Ctrl+O — layihəni aç
+   Ctrl+S — PNG/JPG   Ctrl+P — PDF   Ctrl+Shift+C — buferə   Ctrl+Shift+S — layihəni saxla     Ctrl+O — layihəni aç
    P qələm · M marker · E pozan · T mətn · S seç · R xətkeş · [ ] qalınlıq
    PageUp / PageDown — səhifələr   F9 — video   F10 — işləmə rejimi   F1 — kömək
 

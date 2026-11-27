@@ -30,7 +30,7 @@ jobs:
       - name: Paketi hazırla
         shell: pwsh
         run: |
-          $pkg = "PenSync_v9_Windows"
+          $pkg = "PenSync_v9.1_Windows"
           New-Item -ItemType Directory -Path "$pkg/app" -Force | Out-Null
           Copy-Item out/PenSync.exe, windows/PenSync/Assets/PenSync.ico "$pkg/app/"
           Copy-Item windows/installer/install.ps1, windows/installer/uninstall.ps1 "$pkg/app/"
@@ -40,8 +40,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PenSync_v9_Windows
-          path: PenSync_v9_Windows.zip
+          name: PenSync_v9.1_Windows
+          path: PenSync_v9.1_Windows.zip
 
   android:
     name: Android (APK) + veb versiya
@@ -77,18 +77,18 @@ jobs:
 
       - name: Faylları topla
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk ../PenSync_v9_Android.apk
-          cd www && zip -qr ../../PenSync_v9_Web.zip .
+          cp android/app/build/outputs/apk/debug/app-debug.apk ../PenSync_v9.1_Android.apk
+          cd www && zip -qr ../../PenSync_v9.1_Web.zip .
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PenSync_v9_Android
-          path: PenSync_v9_Android.apk
+          name: PenSync_v9.1_Android
+          path: PenSync_v9.1_Android.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PenSync_v9_Web
-          path: PenSync_v9_Web.zip
+          name: PenSync_v9.1_Web
+          path: PenSync_v9.1_Web.zip
 
   release:
     name: Release (teq qoyulanda)

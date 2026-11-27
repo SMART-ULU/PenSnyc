@@ -131,3 +131,33 @@ body.tb-bottom #toast { bottom: auto; top: calc(70px + var(--safe-top)); }
 @media (max-width: 900px) {
   .tb-scroll { -webkit-mask-image: linear-gradient(to right, #000 88%, transparent); mask-image: linear-gradient(to right, #000 88%, transparent); padding-right: 24px; }
 }
+
+/* ---------------- Səhifə zolağı ---------------- */
+#pagestrip {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(6px + var(--safe-bottom)); z-index: 16;
+  display: flex; gap: 8px; align-items: stretch; max-width: calc(100vw - 12px);
+  background: var(--panel); border: 1px solid #555; border-radius: 12px; padding: 6px; box-shadow: 0 -4px 18px rgba(0,0,0,.4);
+}
+#pagestrip[hidden] { display: none; }
+body.tb-bottom #pagestrip { bottom: calc(72px + var(--safe-bottom)); }
+#ps-tiles { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; touch-action: pan-x; padding-bottom: 2px; }
+.ps-tile { position: relative; flex: 0 0 auto; border: 1px solid #555; border-radius: 6px; overflow: hidden; background: #fff; padding: 0; }
+.ps-tile img { display: block; width: 120px; height: auto; }
+.ps-tile.cur { border: 3px solid #38bdf8; }
+.ps-tile span { position: absolute; left: 0; top: 0; background: rgba(30,30,30,.85); color: #fff; font-size: 12px; font-weight: 700; padding: 1px 6px; border-bottom-right-radius: 6px; }
+.ps-tile.cur span { background: #007acc; }
+.ps-side { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; align-content: center; }
+.ps-side button { width: 40px; height: 34px; border-radius: 8px; border: 1px solid var(--btn-border); background: var(--btn); font-size: 16px; }
+#ps-add { background: #1f6f33; }
+
+/* ---------------- Böyük düymələr ---------------- */
+body.large { --tb-size: 58px; }
+body.large .tb { font-size: 26px; }
+body.large .tb small { font-size: 13px; }
+body.large .grid button, body.large .tabs button, body.large .row.buttons button { min-height: 54px; font-size: 17px; }
+body.large .check, body.large .row { font-size: 17px; }
+body.large #selbar button { width: 52px; height: 52px; font-size: 22px; }
+body.large .ps-tile img { width: 150px; }
+body.large .ps-side button { width: 50px; height: 44px; font-size: 20px; }
+body.strip-open #toast { bottom: calc(150px + var(--safe-bottom)); }
+body.strip-open.tb-bottom #toast { bottom: auto; }

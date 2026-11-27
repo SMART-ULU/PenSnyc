@@ -21,6 +21,9 @@ namespace PenSync
         public List<UIElement> Elements = new List<UIElement>();
         public BgMode Bg = BgMode.Transparent;
         public readonly UndoManager Undo = new UndoManager();
+        /// <summary>Səhifə zolağı üçün kiçik şəkil (yalnız dəyişəndə yenidən çəkilir).</summary>
+        public BitmapSource Thumb;
+        public bool ThumbDirty = true;
     }
 
     /// <summary>
@@ -103,7 +106,7 @@ namespace PenSync
         {
             var p = new Page();
             p.Strokes.StrokesChanged += (s, e) => OnStrokesChanged(p, e);
-            p.Undo.Changed += () => StateChanged?.Invoke();
+            p.Undo.Changed += () => { p.ThumbDirty = true; StateChanged?.Invoke(); };
             if (Pages.Count > 0) p.Bg = Cur.Bg == BgMode.Transparent ? BgMode.Transparent : Cur.Bg;
             int at = Pages.Count == 0 ? 0 : Index + 1;
             Pages.Insert(at, p);
@@ -135,6 +138,9 @@ namespace PenSync
         private void Detach()
         {
             Ink.Select(new StrokeCollection());
+            // Səhifədən çıxmazdan əvvəl onun kiçik şəklini yadda saxla
+            try { if (Cur.ThumbDirty || Cur.Thumb == null) { Cur.Thumb = RenderThumb(ThumbWidth); Cur.ThumbDirty = false; } }
+            catch (Exception ex) { Log.Error("Thumb", ex); }
             Cur.Elements = Ink.Children.Cast<UIElement>().ToList();
             Ink.Children.Clear();
         }
@@ -144,6 +150,85 @@ namespace PenSync
             Ink.Strokes = p.Strokes;
             foreach (var el in p.Elements) Ink.Children.Add(el);
             ApplyBackground();
+        }
+
+        /// <summary>Səhifəni sola (-1) və ya sağa (+1) köçürür.</summary>
+        public void MovePage(int i, int delta)
+        {
+            int j = i + delta;
+            if (i < 0 || j < 0 || i >= Pages.Count || j >= Pages.Count) return;
+            var cur = Cur;
+            (Pages[i], Pages[j]) = (Pages[j], Pages[i]);
+            Index = Pages.IndexOf(cur);
+            StateChanged?.Invoke();
+        }
+
+        public const double ThumbWidth = 168;
+
+        /// <summary>Səhifənin kiçik şəkli. Cari səhifə canlı çəkilir, digərləri yaddaşdan götürülür.</summary>
+        public BitmapSource ThumbFor(Page p)
+        {
+            if (p == Cur)
+            {
+                if (p.ThumbDirty || p.Thumb == null) { p.Thumb = RenderThumb(ThumbWidth); p.ThumbDirty = false; }
+                return p.Thumb;
+            }
+            if (p.Thumb == null) { p.Thumb = RenderStrokesThumb(p, ThumbWidth); p.ThumbDirty = false; }
+            return p.Thumb;
+        }
+
+        private double AspectHeight(double w)
+        {
+            double rw = Root.ActualWidth > 10 ? Root.ActualWidth : 1600, rh = Root.ActualHeight > 10 ? Root.ActualHeight : 900;
+            return Math.Round(w * rh / rw);
+        }
+
+        /// <summary>Cari səhifəni kiçik şəkil kimi çəkir (seçimi pozmadan).</summary>
+        private BitmapSource RenderThumb(double w)
+        {
+            double rw = Math.Max(1, Root.ActualWidth), rh = Math.Max(1, Root.ActualHeight);
+            double h = AspectHeight(w), k = w / rw;
+            var dv = new DrawingVisual();
+            using (var dc = dv.RenderOpen())
+            {
+                dc.DrawRectangle(MakeBackground(Cur.Bg) ?? Brushes.White, null, new Rect(0, 0, w, h));
+                dc.PushTransform(new ScaleTransform(k, k));
+                dc.DrawRectangle(new VisualBrush(Ink) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(0, 0, rw, rh));
+                dc.Pop();
+            }
+            var rtb = new RenderTargetBitmap((int)w * 2, (int)h * 2, 192, 192, PixelFormats.Pbgra32);
+            rtb.Render(dv);
+            rtb.Freeze();
+            return rtb;
+        }
+
+        /// <summary>Heç açılmamış səhifə (məs. fayldan yüklənib): yalnız xətlər və fiqurlar.</summary>
+        private BitmapSource RenderStrokesThumb(Page p, double w)
+        {
+            double rw = Root.ActualWidth > 10 ? Root.ActualWidth : 1600;
+            double h = AspectHeight(w), k = w / rw;
+            var dv = new DrawingVisual();
+            using (var dc = dv.RenderOpen())
+            {
+                dc.DrawRectangle(MakeBackground(p.Bg) ?? Brushes.White, null, new Rect(0, 0, w, h));
+                dc.PushTransform(new ScaleTransform(k, k));
+                p.Strokes.Draw(dc);
+                foreach (var el in p.Elements)
+                {
+                    double x = InkCanvas.GetLeft(el), y = InkCanvas.GetTop(el);
+                    if (double.IsNaN(x)) x = 0;
+                    if (double.IsNaN(y)) y = 0;
+                    var fe = el as FrameworkElement;
+                    double ew = fe != null && !double.IsNaN(fe.Width) ? fe.Width : 60, eh = fe != null && !double.IsNaN(fe.Height) ? fe.Height : 30;
+                    if (el is Image img && img.Source != null) dc.DrawImage(img.Source, new Rect(x, y, ew, eh));
+                    else dc.DrawRectangle(null, new Pen(Brushes.Gray, 2 / k), new Rect(x, y, ew, eh));
+                }
+                dc.Pop();
+            }
+            var rtb = new RenderTargetBitmap((int)w * 2, (int)h * 2, 192, 192, PixelFormats.Pbgra32);
+            rtb.Render(dv);
+            rtb.Freeze();
+            return rtb;
         }
 
         /// <summary>Səhifənin elementləri (cari səhifə üçün birbaşa lövhədən).</summary>
@@ -162,7 +247,7 @@ namespace PenSync
                 p.Strokes.Add(strokes);
                 p.Elements = els;
                 p.Strokes.StrokesChanged += (s, e) => OnStrokesChanged(p, e);
-                p.Undo.Changed += () => StateChanged?.Invoke();
+                p.Undo.Changed += () => { p.ThumbDirty = true; StateChanged?.Invoke(); };
                 Pages.Add(p);
             }
             if (Pages.Count == 0) { AddPage(); return; }

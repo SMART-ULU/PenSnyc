@@ -79,6 +79,7 @@ namespace PenSync
             PreviewKeyDown += (s, e) => C.HandleKey(e);
             B.SelectionChanged += UpdateSelectionPanels;
             ApplyOrientation();
+            ApplyScale();
         }
 
         // ------------------------------------------------------------------
@@ -125,6 +126,8 @@ namespace PenSync
         private Button Btn(object content, string tip, Action click)
         {
             var b = new Button { Style = _btnStyle, Content = content, ToolTip = tip };
+            System.Windows.Automation.AutomationProperties.SetName(b, tip);
+            System.Windows.Automation.AutomationProperties.SetHelpText(b, tip);
             b.Click += (s, e) =>
             {
                 try { click(); }
@@ -154,6 +157,13 @@ namespace PenSync
                 e.Handled = true;
             };
             Add(handle);
+
+            // Bağlama düymələri HƏMİŞƏ əvvəldə: panel ekrana sığmasa belə görünsün
+            var exit = Btn("✕", "Proqramdan çıx", "#FFFFFF", C.Exit, 14);
+            exit.Background = Res.Hex("#C42B1C");
+            Add(exit);
+            Add(Btn("⏬", "Qələmi bağla — ekranda yalnız simcə qalsın (Esc iki dəfə)", "#FBBF24", C.HideBoard, 14));
+            Sep();
 
             _btnDesktop = Btn("🖱️", "İşləmə rejimi — ekrandakı proqramlara klikləmək üçün (F10)", "#4ADE80", () => C.SetDesktopMode(!C.DesktopMode));
             Add(_btnDesktop);
@@ -216,7 +226,7 @@ namespace PenSync
             Sep();
 
             Add(Btn("◀", "Əvvəlki səhifə (PageUp)", "#CBD5E1", () => C.GoPage(-1), 12));
-            _btnPage = Btn(new TextBlock { Text = "1/1", FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Brushes.White }, "Səhifələr", ShowPageMenu);
+            _btnPage = Btn(new TextBlock { Text = "1/1", FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Brushes.White }, "Səhifələr — aşağıda səhifə zolağını aç / bağla", C.TogglePageStrip);
             Add(_btnPage);
             Add(Btn("▶", "Növbəti səhifə (PageDown). Son səhifədə: yeni səhifə", "#CBD5E1", () => C.GoPage(+1), 12));
             Button bgBtn = null; bgBtn = Btn("▦", "Lövhə fonu", "#93C5FD", () => ShowBackgroundMenu(bgBtn), 15); Add(bgBtn);
@@ -235,10 +245,6 @@ namespace PenSync
 
             Button saveBtn = null; saveBtn = Btn("💾", "Saxla / aç", "#4ADE80", () => ShowSaveMenu(saveBtn)); Add(saveBtn);
             Button setBtn = null; setBtn = Btn("⚙️", "Ayarlar və kömək", "#CBD5E1", () => ShowSettingsMenu(setBtn)); Add(setBtn);
-            Add(Btn("⏬", "Qələmi bağla — ekranda yalnız simcə qalsın", "#FBBF24", C.HideBoard, 14));
-            var exit = Btn("✕", "Proqramdan çıx", "#FFFFFF", C.Exit, 14);
-            exit.Background = Res.Hex("#C42B1C");
-            Add(exit);
         }
 
         private void AddTool(Tool t, string glyph, string tip, string fg)
@@ -313,10 +319,12 @@ namespace PenSync
         {
             ShowMenu(anchor, new object[]
             {
-                Item("🖼  Səhifəni şəkil (PNG) kimi saxla", C.SavePng, null, "Ctrl+S"),
-                Item("📚  Bütün səhifələri PNG kimi saxla", C.SaveAllPng),
+                Item("🖼  Səhifəni şəkil kimi saxla (PNG / JPG)", C.SavePng, null, "Ctrl+S"),
+                Item("📄  Bütün səhifələri PDF kimi saxla", C.SavePdf, null, "Ctrl+P"),
+                Item("📚  Bütün səhifələri ayrı şəkillər (PNG)", C.SaveAllPng),
+                Item("📋  Səhifəni buferə kopyala (Word, WhatsApp üçün)", C.CopyPageToClipboard, null, "Ctrl+Shift+C"),
                 new Separator(),
-                Item("💼  Layihəni saxla (.pensync)", C.SaveProject, null, "Ctrl+Shift+S"),
+                Item("💼  Layihəni saxla (.pensync — telefonda da açılır)", C.SaveProject, null, "Ctrl+Shift+S"),
                 Item("📂  Layihəni aç", C.OpenProject, null, "Ctrl+O"),
                 Item("⏮  Son lövhəni bərpa et", C.RestoreLastBoard),
                 new Separator(),
@@ -332,6 +340,7 @@ namespace PenSync
                 Item("📐  Fiqurlarda bucaqları göstər", () => C.SetShowAngles(!s.ShowAngles), s.ShowAngles),
                 Item("📏  Xətti xətkeşə yapışdır", () => { s.RulerSnap = !s.RulerSnap; s.Save(); }, s.RulerSnap),
                 Item("🖊  Yalnız qələm (barmaq çəkməsin)", () => { s.PenOnly = !s.PenOnly; B.PenOnly = s.PenOnly; s.Save(); }, s.PenOnly),
+                Item("🔍  Böyük düymələr (əlçatanlıq)", () => { s.LargeButtons = !s.LargeButtons; s.Save(); ApplyScale(); }, s.LargeButtons),
                 Item("🔄  Paneli şaquli et", () => { s.ToolbarVertical = !s.ToolbarVertical; s.Save(); ApplyOrientation(); }, s.ToolbarVertical),
                 new Separator(),
                 Item("🎙  Videoda mikrofon səsi", () => { s.RecordMicrophone = !s.RecordMicrophone; s.Save(); }, s.RecordMicrophone),
@@ -560,6 +569,13 @@ namespace PenSync
         // ------------------------------------------------------------------
         // Yeniləmə
         // ------------------------------------------------------------------
+        public void ApplyScale()
+        {
+            double k = C.Settings.LargeButtons ? 1.35 : 1.0;
+            _chrome.LayoutTransform = new ScaleTransform(k, k);
+            UpdateMaxSize();
+        }
+
         public void ApplyOrientation()
         {
             bool v = C.Settings.ToolbarVertical;
@@ -581,8 +597,9 @@ namespace PenSync
             var m = C.Overlay?.Monitor;
             if (m == null) return;
             double wDip = m.Work.Width / m.Scale, hDip = m.Work.Height / m.Scale;
-            if (C.Settings.ToolbarVertical) { _main.MaxHeight = hDip - 40; _main.MaxWidth = double.PositiveInfinity; }
-            else { _main.MaxWidth = wDip - 40; _main.MaxHeight = double.PositiveInfinity; }
+            double k = C.Settings.LargeButtons ? 1.35 : 1.0;
+            if (C.Settings.ToolbarVertical) { _main.MaxHeight = hDip / k - 40; _main.MaxWidth = double.PositiveInfinity; }
+            else { _main.MaxWidth = wDip / k - 40; _main.MaxHeight = double.PositiveInfinity; }
         }
 
         public void Refresh()

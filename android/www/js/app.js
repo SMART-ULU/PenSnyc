@@ -1,7 +1,7 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.0';
+  const VERSION = '9.1';
   const $ = s => document.querySelector(s);
   const $$ = s => Array.from(document.querySelectorAll(s));
   const cap = window.Capacitor;
@@ -19,7 +19,7 @@
 
   // ------------------------------------------------------------------ ayarlar
   const loadJSON = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (_) { return {}; } };
-  const S = Object.assign({ color: '#FF3B30', size: 4, angles: true, penOnly: false, snap: true, online: true, mic: true, bottom: false }, loadJSON('pensync.settings'));
+  const S = Object.assign({ color: '#FF3B30', size: 4, angles: true, penOnly: false, snap: true, online: true, mic: true, bottom: false, large: false, strip: false }, loadJSON('pensync.settings'));
   const saveSettings = () => { try { localStorage.setItem('pensync.settings', JSON.stringify(S)); } catch (_) { } };
 
   // ------------------------------------------------------------------ model
@@ -366,11 +366,26 @@
     p.redo = [];
   }
 
+  let keepCache = false;
   function changed() {
-    cacheDirty = true;
+    if (!keepCache) cacheDirty = true;
+    keepCache = false;
     updateUI();
     scheduleAutosave();
+    scheduleThumb();
     render();
+  }
+
+  /** Yeni obyekti sona əlavə edir. Bütün səhifəni yenidən çəkmir — yalnız yeni obyekti (səhifə böyüdükcə sürət düşmür). */
+  function appendItem(it) {
+    setItems([...page().items, it]);
+    if (!cacheDirty) {
+      cctx.save();
+      cctx.setTransform(dpr * view.s, 0, 0, dpr * view.s, dpr * view.x, dpr * view.y);
+      drawItem(cctx, it);
+      cctx.restore();
+      keepCache = true;
+    }
   }
 
   function setItems(items) { page().items = items; }
@@ -721,7 +736,7 @@
         if (live) {
           const it = snapToRuler(live);
           live = null;
-          setItems([...page().items, it]);
+          appendItem(it);
         }
         break;
       case 'shape': {
@@ -748,8 +763,10 @@
         if (!a.moved && a.tapped && a.tapped.type === 'text' && a.wasSelected) editText(a.tapped);
         break;
     }
+    const nothingChanged = actionSnap && actionSnap.items === page().items && actionSnap.bg === page().bg && !keepCache;
     if (actionSnap) { pushUndo(actionSnap); actionSnap = null; }
     eraserAt = tool === 'eraser' && eraserAt ? eraserAt : null;
+    if (nothingChanged) keepCache = true;
     changed();
     if (selection.size === 1 && selectedItems()[0]?.type === 'shape' && !$('#sheet-shape-props').hidden) loadShapeProps();
   }
@@ -984,19 +1001,61 @@
     }
   }
 
-  function pageImage(pg) {
+  function pageCanvas(pg) {
     const c = document.createElement('canvas');
     c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
     renderPageTo(c.getContext('2d'), pg, W, H, view, dpr);
-    return c.toDataURL('image/png').split(',')[1];
+    return c;
   }
+  const pageImage = (pg, type = 'image/png') => pageCanvas(pg).toDataURL(type, 0.92).split(',')[1];
 
-  async function savePng() {
+  async function savePng(jpg) {
     try {
       selection.clear(); render();
-      await shareFiles([{ name: `Lovhe_${stamp()}.png`, base64: pageImage(page()), mime: 'image/png' }], 'PenSync lövhə');
+      const type = jpg ? 'image/jpeg' : 'image/png';
+      await shareFiles([{ name: `Lovhe_${stamp()}.${jpg ? 'jpg' : 'png'}`, base64: pageImage(page(), type), mime: type }], 'PenSync lövhə');
       toast('Şəkil hazırdır ✔');
     } catch (e) { toast('Saxlama xətası: ' + e); }
+  }
+
+  const b64ToBytes = b64 => { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+  function bytesToB64(u) { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+
+  /** Hər səhifə bir JPEG olan PDF (əlavə kitabxanasız). */
+  function buildPdf(imgs) { // [{bytes, w, h}] w,h piksel
+    const enc = new TextEncoder(), parts = [], offs = [];
+    let pos = 0;
+    const put = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); pos += b.length; };
+    const obj = n => { offs[n - 1] = pos; put(`${n} 0 obj\n`); };
+    put('%PDF-1.4\n'); put(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+    obj(1); put('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+    obj(2); put(`<< /Type /Pages /Kids [${imgs.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] /Count ${imgs.length} >>\nendobj\n`);
+    imgs.forEach((im, i) => {
+      const wPt = (im.w / dpr * 0.75).toFixed(2), hPt = (im.h / dpr * 0.75).toFixed(2), po = 3 + i * 3;
+      obj(po); put(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${wPt} ${hPt}] /Resources << /XObject << /Im0 ${po + 2} 0 R >> >> /Contents ${po + 1} 0 R >>\nendobj\n`);
+      const content = `q ${wPt} 0 0 ${hPt} 0 0 cm /Im0 Do Q\n`;
+      obj(po + 1); put(`<< /Length ${content.length} >>\nstream\n${content}endstream\nendobj\n`);
+      obj(po + 2); put(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.bytes.length} >>\nstream\n`);
+      put(im.bytes); put('\nendstream\nendobj\n');
+    });
+    const xref = pos;
+    put(`xref\n0 ${offs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join(''));
+    put(`trailer\n<< /Size ${offs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    const out = new Uint8Array(pos);
+    let o = 0;
+    for (const p of parts) { out.set(p, o); o += p.length; }
+    return out;
+  }
+
+  async function savePdf() {
+    try {
+      toast('PDF hazırlanır...');
+      selection.clear(); render();
+      const imgs = pages.map(pg => { const c = pageCanvas(pg); return { bytes: b64ToBytes(c.toDataURL('image/jpeg', 0.9).split(',')[1]), w: c.width, h: c.height }; });
+      const pdf = buildPdf(imgs);
+      await shareFiles([{ name: `Dars_${stamp()}.pdf`, base64: bytesToB64(pdf), mime: 'application/pdf' }], 'PenSync PDF');
+      toast(`PDF hazırdır ✔ (${pages.length} səhifə)`);
+    } catch (e) { toast('PDF xətası: ' + e); }
   }
 
   async function savePngAll() {
@@ -1007,27 +1066,34 @@
     } catch (e) { toast('Saxlama xətası: ' + e); }
   }
 
+  // Hər səhifənin JSON-u yalnız səhifə dəyişəndə yenidən hazırlanır (avtomatik saxlama sürətli qalsın)
+  const jsonCache = new WeakMap();
+  function pageJson(p) {
+    const c = jsonCache.get(p);
+    if (c && c.items === p.items && c.bg === p.bg) return c.json;
+    const json = JSON.stringify({ bg: p.bg, items: p.items.map(({ id, ...rest }) => rest) });
+    jsonCache.set(p, { items: p.items, bg: p.bg, json });
+    return json;
+  }
   function serialize() {
-    return JSON.stringify({ app: 'PenSync', format: 1, version: VERSION, pages: pages.map(p => ({ bg: p.bg, items: p.items })) });
+    return `{"app":"PenSync","format":1,"version":"${VERSION}","platform":"android","pages":[${pages.map(pageJson).join(',')}]}`;
   }
 
   function deserialize(text) {
     const j = JSON.parse(text);
     if (!j || j.app !== 'PenSync' || !Array.isArray(j.pages)) throw new Error('Bu fayl PenSync layihəsi deyil');
-    let max = 0;
+    const fixColor = c => (typeof c === 'string' && /^#[0-9a-f]{8}$/i.test(c)) ? '#' + c.slice(3) : c;
     const ps = j.pages.map(p => {
-      const items = (p.items || []).filter(it => it && it.type);
-      for (const it of items) max = Math.max(max, it.id || 0);
+      const items = (p.items || []).filter(it => it && it.type).map(it => ({ ...it, id: nextId++, color: fixColor(it.color) || '#111111', size: it.size || 4 }));
       return { ...newPage(p.bg || 'white'), items };
     });
-    nextId = max + 1;
     pages = ps.length ? ps : [newPage()];
     pi = 0; selection.clear();
     changed();
   }
 
   async function saveProject() {
-    try { await shareFiles([{ name: `Dars_${stamp()}.pensync.json`, text: serialize(), mime: 'application/json' }], 'PenSync layihəsi'); toast('Layihə hazırdır ✔'); }
+    try { await shareFiles([{ name: `Dars_${stamp()}.pensync`, text: serialize(), mime: 'application/json' }], 'PenSync layihəsi'); toast('Layihə hazırdır ✔'); }
     catch (e) { toast('Saxlama xətası: ' + e); }
   }
 
@@ -1035,7 +1101,11 @@
     const f = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!f) return;
-    try { deserialize(await readAsText(f)); toast('Layihə açıldı ✔'); }
+    try {
+      const text = await readAsText(f);
+      if (text.startsWith('PK')) throw new Error('bu köhnə (v9.0) Windows faylıdır — Windows-da açıb yenidən saxlayın');
+      deserialize(text); toast('Layihə açıldı ✔');
+    }
     catch (err) { toast('Açılmadı: ' + (err.message || err)); }
   });
 
@@ -1043,7 +1113,7 @@
   let autosaveTimer = null;
   function scheduleAutosave() {
     clearTimeout(autosaveTimer);
-    autosaveTimer = setTimeout(autosave, 1500);
+    autosaveTimer = setTimeout(() => (window.requestIdleCallback || setTimeout)(autosave), 2500);
   }
   async function autosave() {
     const data = serialize();
@@ -1130,7 +1200,65 @@
   function goPage(i) {
     if (i < 0 || i >= pages.length) return;
     pi = i; selection.clear(); changed();
-    toast(`Səhifə ${pi + 1} / ${pages.length}`);
+    showStrip();
+  }
+
+  // Səhifə zolağı: kiçik şəkillər yaddaşda saxlanılır, yalnız dəyişən səhifə yenidən çəkilir
+  const thumbCache = new WeakMap();
+  function thumbUrl(pg) {
+    const c = thumbCache.get(pg);
+    if (c && c.items === pg.items && c.bg === pg.bg) return c.url;
+    const tw = 240, th = Math.round(tw * H / W);
+    const cv = document.createElement('canvas'); cv.width = tw; cv.height = th;
+    renderPageTo(cv.getContext('2d'), pg, W, H, { s: 1, x: 0, y: 0 }, tw / W);
+    const url = cv.toDataURL('image/jpeg', 0.75);
+    thumbCache.set(pg, { items: pg.items, bg: pg.bg, url });
+    return url;
+  }
+
+  function buildStrip() {
+    const box = $('#ps-tiles');
+    if ($('#pagestrip').hidden) return;
+    const tiles = box.children;
+    if (tiles.length !== pages.length) {
+      box.innerHTML = '';
+      pages.forEach((_, i) => {
+        const b = document.createElement('button');
+        b.className = 'ps-tile';
+        b.innerHTML = `<img alt=""><span>${i + 1}</span>`;
+        b.addEventListener('click', () => goPage(i));
+        box.appendChild(b);
+      });
+    }
+    pages.forEach((pg, i) => {
+      const t = tiles[i], img = t.firstChild, url = thumbUrl(pg);
+      if (img.getAttribute('src') !== url) img.setAttribute('src', url);
+      t.classList.toggle('cur', i === pi);
+      t.setAttribute('aria-label', `Səhifə ${i + 1}` + (i === pi ? ' (cari)' : ''));
+    });
+    tiles[pi] && tiles[pi].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  let thumbTimer = null;
+  function scheduleThumb() {
+    if ($('#pagestrip').hidden) return;
+    clearTimeout(thumbTimer);
+    thumbTimer = setTimeout(() => (window.requestIdleCallback || setTimeout)(buildStrip), 600);
+  }
+  function showStrip() {
+    if (!S.strip) { S.strip = true; saveSettings(); }
+    $('#pagestrip').hidden = false;
+    document.body.classList.add('strip-open');
+    buildStrip();
+  }
+  function hideStrip() { S.strip = false; saveSettings(); $('#pagestrip').hidden = true; document.body.classList.remove('strip-open'); }
+  function movePage(d) {
+    const j = pi + d;
+    if (j < 0 || j >= pages.length) return;
+    [pages[pi], pages[j]] = [pages[j], pages[pi]];
+    pi = j;
+    $('#ps-tiles').innerHTML = '';
+    changed(); buildStrip();
   }
   function addPage() {
     pages.splice(pi + 1, 0, newPage(page().bg));
@@ -1142,6 +1270,7 @@
     pages.splice(pi, 1);
     pi = Math.min(pi, pages.length - 1);
     selection.clear(); changed();
+    $('#ps-tiles').innerHTML = ''; buildStrip();
   }
 
   // ------------------------------------------------------------------ UI
@@ -1160,6 +1289,7 @@
     drawSizePreview();
     $$('#bg-grid button').forEach(b => b.classList.toggle('active', b.dataset.bg === page().bg));
     document.body.classList.toggle('tb-bottom', !!S.bottom);
+    document.body.classList.toggle('large', !!S.large);
     if (!(selection.size === 1 && selectedItems()[0]?.type === 'shape')) $('#sheet-shape-props').hidden = true;
     positionSelbar();
   }
@@ -1255,6 +1385,8 @@
   // ------------------------------------------------------------------ düymələr
   function buildUI() {
     $('#version').textContent = 'v' + VERSION;
+    // Əlçatanlıq: ekran oxuyucuları üçün hər düymənin adı
+    $$('button[title]').forEach(b => { if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', b.title); });
     const sw = $('#swatches');
     for (const c of PALETTE) {
       const b = document.createElement('button');
@@ -1304,7 +1436,12 @@
     $('#btn-ocr').addEventListener('click', startOcr);
     $('#btn-prev').addEventListener('click', () => goPage(pi - 1));
     $('#btn-next').addEventListener('click', () => pi === pages.length - 1 ? addPage() : goPage(pi + 1));
-    $('#btn-page').addEventListener('click', () => { syncToggles(); toggleSheet('sheet-menu'); });
+    $('#btn-page').addEventListener('click', () => $('#pagestrip').hidden ? showStrip() : hideStrip());
+    $('#ps-add').addEventListener('click', addPage);
+    $('#ps-del').addEventListener('click', deletePage);
+    $('#ps-left').addEventListener('click', () => movePage(-1));
+    $('#ps-right').addEventListener('click', () => movePage(+1));
+    $('#ps-close').addEventListener('click', hideStrip);
     $('#btn-rec').addEventListener('click', () => rec ? stopRecording() : startRecording());
     $('#btn-ruler').addEventListener('click', () => {
       ruler.visible = !ruler.visible;
@@ -1329,7 +1466,9 @@
     $('#m-delpage').addEventListener('click', () => { closeSheets(); deletePage(); });
     $('#m-clear').addEventListener('click', () => { closeSheets(); mutate(() => setItems([])); });
     $('#m-zoom').addEventListener('click', () => { closeSheets(); resetView(); });
-    $('#m-png').addEventListener('click', () => { closeSheets(); savePng(); });
+    $('#m-png').addEventListener('click', () => { closeSheets(); savePng(false); });
+    $('#m-jpg').addEventListener('click', () => { closeSheets(); savePng(true); });
+    $('#m-pdf').addEventListener('click', () => { closeSheets(); savePdf(); });
     $('#m-pngall').addEventListener('click', () => { closeSheets(); savePngAll(); });
     $('#m-save').addEventListener('click', () => { closeSheets(); saveProject(); });
     $('#m-open').addEventListener('click', () => { closeSheets(); $('#file-project').click(); });
@@ -1337,7 +1476,7 @@
     $$('[data-close]').forEach(b => b.addEventListener('click', () => { b.closest('.sheet').hidden = true; }));
     $$('[data-close-modal]').forEach(b => b.addEventListener('click', () => { b.closest('.modal').hidden = true; }));
 
-    const toggles = { 's-angles': 'angles', 's-penonly': 'penOnly', 's-snap': 'snap', 's-online': 'online', 's-mic': 'mic', 's-bottom': 'bottom' };
+    const toggles = { 's-angles': 'angles', 's-penonly': 'penOnly', 's-snap': 'snap', 's-online': 'online', 's-mic': 'mic', 's-bottom': 'bottom', 's-large': 'large' };
     for (const [id, key] of Object.entries(toggles)) {
       $('#' + id).addEventListener('change', e => {
         S[key] = e.target.checked; saveSettings();
@@ -1402,7 +1541,8 @@
       if (k === 'z' && e.shiftKey || k === 'y') { redo(); e.preventDefault(); }
       else if (k === 'z') { undo(); e.preventDefault(); }
       else if (k === 'd') { duplicateSelection(); e.preventDefault(); }
-      else if (k === 's') { savePng(); e.preventDefault(); }
+      else if (k === 's') { savePng(false); e.preventDefault(); }
+      else if (k === 'p') { savePdf(); e.preventDefault(); }
       return;
     }
     if (k === 'delete' || k === 'backspace') deleteSelection();
@@ -1440,7 +1580,7 @@
   buildUI();
   resize();
   setTool('pen');
-  restoreAutosave().then(() => { updateUI(); render(); });
+  restoreAutosave().then(() => { updateUI(); render(); if (S.strip) showStrip(); });
 
   // Test və sazlama üçün
   window.PenSync = { get pages() { return pages; }, get tool() { return tool; }, setTool, undo, redo, serialize, deserialize, view };

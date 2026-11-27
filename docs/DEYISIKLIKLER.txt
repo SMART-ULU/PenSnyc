@@ -2,6 +2,20 @@
 ================================================================================
 Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
 
+v9.1  (2026-11)
+  + Səhifə zolağı ekranın ən aşağısında: kiçik şəkillər, toxun/klik — istənilən səhifəyə keç,
+    yeni / sil / sola-sağa köçür. Səhifə dəyişəndə avtomatik açılır.
+  + Windows: ✕ (çıx) və ⏬ (bağla) düymələri panelin əvvəlində — həmişə görünür;
+    panel ekrandan kənara çıxa bilmir.
+  + Yeni ixrac formatları: PDF (bütün səhifələr bir faylda), JPG, PNG, buferə kopyala (Windows).
+  + Ortaq layihə faylı (.pensync): kompüterdə hazırlanan dərs telefonda, telefondakı kompüterdə açılır.
+    Köhnə v9.0 faylları Windows-da açılmağa davam edir.
+  + Sürət: kiçik şəkillər yaddaşda saxlanılır, yalnız dəyişən səhifə yenidən çəkilir;
+    Android-də yeni xətt bütün səhifəni yenidən çəkmir; avtomatik saxlama fonda.
+    Səhifə və xətt sayı artdıqca proqram yavaşımır.
+  + Əlçatanlıq: "Böyük düymələr" ayarı (hər iki sistem), ekran oxuyucuları üçün düymə adları.
+  + Qısa yollar: Ctrl+P — PDF, Ctrl+Shift+C — səhifəni buferə kopyala.
+
 v9.0  (2026-11)
   WINDOWS — proqram C# ilə tamamilə yenidən yazıldı (əsl PenSync.exe, PowerShell yoxdur)
   + Tək fayl: .NET quraşdırmadan işləyir, daha sürətli açılır, antivirus problemi azdır.

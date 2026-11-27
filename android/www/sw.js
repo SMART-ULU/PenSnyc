@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pensync-v9-0';
+const CACHE_NAME = 'pensync-v9-1';
 const FILES = ['./', './index.html', './style.css', './js/shapes.js', './js/app.js', './manifest.json', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(FILES))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))))));

@@ -23,6 +23,7 @@ namespace PenSync
         public OverlayWindow Overlay { get; private set; }
         public ToolbarWindow Toolbar { get; private set; }
         private DockWindow _dock;
+        private PageStripWindow _strip;
         private TaskbarHost _host;
         public bool DesktopMode { get; private set; }
 
@@ -56,7 +57,9 @@ namespace PenSync
             Overlay.Opacity = 1;
 
             Toolbar = new ToolbarWindow(this) { Owner = Overlay };
-            Toolbar.LocationChanged += (s, e) => { };
+            Toolbar.SizeChanged += (s, e) => ClampToolbar();
+            _strip = new PageStripWindow(this) { Owner = Overlay };
+            Board.StateChanged += () => _strip?.ScheduleRefresh();
 
             _dock = new DockWindow();
             _dock.Clicked += Toggle;
@@ -140,6 +143,7 @@ namespace PenSync
             bool ex = Settings.HideToolbarInRecording;
             if (Toolbar != null) Native.ExcludeFromCapture(Toolbar, ex);
             if (_dock != null) Native.ExcludeFromCapture(_dock, ex);
+            if (_strip != null && _strip.IsVisible) Native.ExcludeFromCapture(_strip, ex);
         }
 
         // ==================================================================
@@ -155,6 +159,8 @@ namespace PenSync
             Toolbar.Show();
             Toolbar.UpdateMaxSize();
             if (first) PlaceToolbar(mon);
+            ClampToolbar();
+            if (Settings.ShowPageStrip) ShowPageStrip();
             SetDesktopMode(false);
             SetTool(Tool.Pen);
             Overlay.Activate();
@@ -177,11 +183,26 @@ namespace PenSync
             Native.MoveWindowPx(Toolbar, x, y);
         }
 
+        /// <summary>Alətlər paneli heç vaxt ekrandan kənara çıxmasın (bağlama düymələri görünsün).</summary>
+        private void ClampToolbar()
+        {
+            if (Toolbar == null || !Toolbar.IsVisible || Overlay?.Monitor == null) return;
+            var w = Overlay.Monitor.Work;
+            var r = Native.WindowRect(Toolbar);
+            int x = r.Left, y = r.Top;
+            if (r.Right > w.Right) x = w.Right - r.Width;
+            if (r.Bottom > w.Bottom) y = w.Bottom - r.Height;
+            if (x < w.Left) x = w.Left;
+            if (y < w.Top) y = w.Top;
+            if (x != r.Left || y != r.Top) Native.MoveWindowPx(Toolbar, x, y);
+        }
+
         public void HideBoard()
         {
             if (DesktopMode) SetDesktopMode(false);
             Board.Ink.Select(new StrokeCollection());
             SaveToolbarPosition();
+            _strip.Hide();
             Toolbar.Hide();
             Overlay.Hide();
             _dock.SetActive(false);
@@ -267,13 +288,40 @@ namespace PenSync
         {
             if (d > 0 && Board.Index == Board.Pages.Count - 1) { AddPage(); return; }
             Board.SwitchTo(Board.Index + d);
-            Toast($"Səhifə {Board.Index + 1} / {Board.Pages.Count}");
+            ShowPageStrip();
+        }
+
+        public void GoToPage(int i)
+        {
+            Board.SwitchTo(i);
+            Toolbar.Refresh();
+        }
+
+        public void MovePage(int i, int delta)
+        {
+            Board.MovePage(i, delta);
+            Toolbar.Refresh();
         }
 
         public void AddPage()
         {
             Board.AddPage();
-            Toast($"Yeni səhifə: {Board.Index + 1} / {Board.Pages.Count}");
+            ShowPageStrip();
+        }
+
+        public void TogglePageStrip()
+        {
+            if (_strip.IsVisible) { _strip.Hide(); Settings.ShowPageStrip = false; Settings.Save(); }
+            else ShowPageStrip();
+        }
+
+        private void ShowPageStrip()
+        {
+            if (!Overlay.IsVisible) return;
+            if (!Settings.ShowPageStrip) { Settings.ShowPageStrip = true; Settings.Save(); }
+            if (!_strip.IsVisible) { _strip.Show(); ApplyCaptureExclusion(); }
+            _strip.ScheduleRefresh();
+            _strip.Place();
         }
 
         public void DeletePage()
@@ -438,7 +486,7 @@ namespace PenSync
             {
                 var dlg = new SaveFileDialog
                 {
-                    Filter = "PNG şəkil (*.png)|*.png",
+                    Filter = "PNG şəkil (*.png)|*.png|JPG şəkil (*.jpg)|*.jpg",
                     FileName = $"Lovhe_{DateTime.Now:yyyyMMdd_HHmmss}.png",
                     InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)
                 };
@@ -452,7 +500,8 @@ namespace PenSync
                     img = Board.RenderPage(scale, null, under);
                 }
                 else img = Board.RenderPage(scale);
-                File.WriteAllBytes(dlg.FileName, EncodePng(img));
+                bool jpg = dlg.FileName.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) || dlg.FileName.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase);
+                File.WriteAllBytes(dlg.FileName, jpg ? Export.EncodeJpeg(img) : EncodePng(img));
                 Toast("Şəkil saxlanıldı ✔");
             }
             catch (Exception ex) { ShowError(ex, "Şəkil saxlanmadı"); }
@@ -481,6 +530,58 @@ namespace PenSync
             catch (Exception ex) { ShowError(ex, "Səhifələr saxlanmadı"); }
         }
 
+        /// <summary>Bütün səhifələri ardıcıl çəkir (şəffaf səhifələr ağ fonla).</summary>
+        private List<BitmapSource> RenderAllPages()
+        {
+            var list = new List<BitmapSource>();
+            int cur = Board.Index;
+            double scale = Math.Max(1, Overlay.Monitor?.Scale ?? 1);
+            for (int i = 0; i < Board.Pages.Count; i++)
+            {
+                Board.SwitchTo(i);
+                Overlay.UpdateLayout();
+                list.Add(Board.RenderPage(scale, Board.Cur.Bg == BgMode.Transparent ? Brushes.White : null));
+            }
+            Board.SwitchTo(cur);
+            return list;
+        }
+
+        public void SavePdf()
+        {
+            try
+            {
+                var dlg = new SaveFileDialog
+                {
+                    Filter = "PDF sənəd (*.pdf)|*.pdf",
+                    FileName = $"Dars_{DateTime.Now:yyyyMMdd_HHmm}.pdf",
+                    InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+                };
+                if (dlg.ShowDialog(Toolbar) != true) return;
+                Overlay.Cursor = Cursors.Wait;
+                var pages = RenderAllPages();
+                Export.WritePdf(dlg.FileName, pages, Overlay.Monitor?.Scale ?? 1);
+                Overlay.Cursor = null;
+                Toast($"PDF saxlanıldı ✔ ({pages.Count} səhifə)");
+            }
+            catch (Exception ex) { Overlay.Cursor = null; ShowError(ex, "PDF saxlanmadı"); }
+        }
+
+        public async void CopyPageToClipboard()
+        {
+            try
+            {
+                double scale = Overlay.Monitor?.Scale ?? 1;
+                BitmapSource img = Board.Cur.Bg == BgMode.Transparent
+                    ? Board.RenderPage(scale, null, await CaptureUnderBoardAsync())
+                    : Board.RenderPage(scale);
+                var conv = new FormatConvertedBitmap(img, PixelFormats.Bgr32, null, 0);
+                conv.Freeze();
+                Clipboard.SetImage(conv);
+                Toast("Səhifə buferə kopyalandı — Word / WhatsApp-da Ctrl+V ✔");
+            }
+            catch (Exception ex) { ShowError(ex, "Buferə kopyalanmadı"); }
+        }
+
         public void SaveProject()
         {
             var dlg = new SaveFileDialog
@@ -496,7 +597,7 @@ namespace PenSync
 
         public void OpenProject()
         {
-            var dlg = new OpenFileDialog { Filter = "PenSync layihəsi (*.pensync)|*.pensync", InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) };
+            var dlg = new OpenFileDialog { Filter = "PenSync layihəsi (*.pensync, *.json)|*.pensync;*.json", InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) };
             if (dlg.ShowDialog(Toolbar) != true) return;
             OpenProjectFile(dlg.FileName);
         }
@@ -696,6 +797,8 @@ namespace PenSync
                     case Key.Z: Board.Undo(); break;
                     case Key.Y: Board.Redo(); break;
                     case Key.S when shift: SaveProject(); break;
+                    case Key.P: SavePdf(); break;
+                    case Key.C when shift: CopyPageToClipboard(); break;
                     case Key.S: SavePng(); break;
                     case Key.O: OpenProject(); break;
                     case Key.D: DuplicateSelection(); break;
@@ -870,6 +973,7 @@ Xəta jurnalı: %LOCALAPPDATA%\PenSync\xeta.log";
             catch (Exception ex) { Log.Error("Exit", ex); }
             try { _host.AllowClose = true; _host.Close(); } catch { }
             try { _toast?.Close(); } catch { }
+            try { _strip.Close(); } catch { }
             try { Toolbar.Close(); } catch { }
             try { _dock.Close(); } catch { }
             try { Overlay.Close(); } catch { }

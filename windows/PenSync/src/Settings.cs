@@ -7,7 +7,7 @@ namespace PenSync
 {
     internal static class AppInfo
     {
-        public const string Version = "9.0";
+        public const string Version = "9.1";
         public const string Name = "PenSync";
         public static string DataDir
         {
@@ -68,6 +68,8 @@ namespace PenSync
         public bool PenOnly { get; set; } = false;
         public bool RulerSnap { get; set; } = true;
         public bool AutoSaveBoard { get; set; } = true;
+        public bool LargeButtons { get; set; } = false;
+        public bool ShowPageStrip { get; set; } = false;
         public string RecordFolder { get; set; } = "";
 
         private static string FilePath => Path.Combine(AppInfo.DataDir, "settings.json");
