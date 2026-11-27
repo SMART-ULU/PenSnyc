@@ -2,10 +2,11 @@
 'use strict';
 
 const KINDS_2D = ['Düz xətt', 'Ox (vektor)', 'İkitərəfli ox', 'Düzbucaqlı', 'Çevrə / Ellips', 'Üçbucaq',
-  'Düzbucaqlı üçbucaq', 'Paraleloqram', 'Trapesiya', 'Romb', 'Beşbucaqlı', 'Altıbucaqlı', 'Koordinat (XY)', 'Transportir'];
+  'Düzbucaqlı üçbucaq', 'Paraleloqram', 'Trapesiya', 'Romb', 'Beşbucaqlı', 'Altıbucaqlı', 'Koordinat (XY)', 'Transportir', 'Ölçü xətti', 'Saat siferblatı'];
 const KINDS_3D = ['3D Kub / Paralelepiped', '3D Silindr', '3D Piramida', '3D Konus', '3D Sfera', '3D Üçbucaqlı prizma'];
-const CURVED = new Set(['Çevrə / Ellips', '3D Silindr', '3D Konus', '3D Sfera', 'Transportir']);
-const LINE_LIKE = new Set(['Düz xətt', 'Ox (vektor)', 'İkitərəfli ox']);
+const CURVED = new Set(['Saat siferblatı', 'Çevrə / Ellips', '3D Silindr', '3D Konus', '3D Sfera', 'Transportir']);
+const LINE_LIKE = new Set(['Düz xətt', 'Ox (vektor)', 'İkitərəfli ox', 'Ölçü xətti']);
+const PX_PER_CM = 96 / 2.54;
 
 function isLineLike(kind) { return LINE_LIKE.has(kind); }
 function is3D(kind) { return kind.startsWith('3D'); }
@@ -163,6 +164,61 @@ function drawShape(ctx, s, showAngles) {
         const r = { x: b.x, y: a.y };
         thinDash(a, r); mark(r, a, b);
       }
+      break;
+    }
+    case 'Ölçü xətti': {
+      // Memar / çertyoj: hər iki ucda ox, uclarda perpendikulyar çıxıntı, ortada uzunluq (sm)
+      const a = { x: s.flipX ? W : 0, y: s.flipY ? H : 0 }, b = { x: s.flipX ? 0 : W, y: s.flipY ? 0 : H };
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < 2) break;
+      const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len, nx = -uy, ny = ux, e = 10 + lw;
+      ctx.save(); ctx.lineWidth = Math.max(1, lw * 0.7);
+      line({ x: a.x + nx * e, y: a.y + ny * e }, { x: a.x - nx * e, y: a.y - ny * e });
+      line({ x: b.x + nx * e, y: b.y + ny * e }, { x: b.x - nx * e, y: b.y - ny * e });
+      line(a, b); arrow(a, b); arrow(b, a);
+      ctx.restore();
+      const cm = len / PX_PER_CM;
+      const txt = cm >= 100 ? (cm / 100).toFixed(2) + ' m' : cm.toFixed(1) + ' sm';
+      let ang = Math.atan2(uy, ux);
+      if (ang > Math.PI / 2 || ang < -Math.PI / 2) ang += Math.PI;
+      ctx.save();
+      ctx.translate((a.x + b.x) / 2, (a.y + b.y) / 2); ctx.rotate(ang);
+      ctx.font = `bold ${Math.max(12, 10 + lw)}px system-ui, sans-serif`;
+      const tw = ctx.measureText(txt).width;
+      ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillRect(-tw / 2 - 4, -22 - lw, tw + 8, 18);
+      ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      ctx.fillText(txt, 0, -6 - lw);
+      ctx.restore();
+      break;
+    }
+    case 'Saat siferblatı': { // saat öyrənmək üçün: əqrəblər s.time ("10:10")
+      const r = Math.min(W, H) / 2, ccx = W / 2, ccy = H / 2;
+      ctx.beginPath(); ctx.arc(ccx, ccy, r, 0, Math.PI * 2);
+      ctx.fillStyle = fill || 'rgba(255,255,255,0.92)'; ctx.fill(); ctx.stroke();
+      ctx.save(); ctx.lineWidth = 1;
+      for (let m = 0; m < 60; m++) {
+        const a = m * Math.PI / 30, l = m % 5 === 0 ? 0.12 : 0.05;
+        ctx.lineWidth = m % 5 === 0 ? 2.5 : 1;
+        ctx.beginPath(); ctx.moveTo(ccx + Math.sin(a) * r * (1 - l), ccy - Math.cos(a) * r * (1 - l)); ctx.lineTo(ccx + Math.sin(a) * r * 0.97, ccy - Math.cos(a) * r * 0.97); ctx.stroke();
+      }
+      ctx.restore();
+      ctx.save(); ctx.fillStyle = color; ctx.font = `bold ${Math.max(10, r * 0.16)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (let h = 1; h <= 12; h++) { const a = h * Math.PI / 6; ctx.fillText(String(h), ccx + Math.sin(a) * r * 0.74, ccy - Math.cos(a) * r * 0.74); }
+      ctx.restore();
+      const [hh, mm] = String(s.time || '10:10').split(':').map(Number);
+      const ha = ((hh % 12) + (mm || 0) / 60) * Math.PI / 6, ma = (mm || 0) * Math.PI / 30;
+      ctx.save(); ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(3, r * 0.06); ctx.beginPath(); ctx.moveTo(ccx, ccy); ctx.lineTo(ccx + Math.sin(ha) * r * 0.5, ccy - Math.cos(ha) * r * 0.5); ctx.stroke();
+      ctx.lineWidth = Math.max(2, r * 0.035); ctx.beginPath(); ctx.moveTo(ccx, ccy); ctx.lineTo(ccx + Math.sin(ma) * r * 0.8, ccy - Math.cos(ma) * r * 0.8); ctx.stroke();
+      ctx.fillStyle = color; ctx.beginPath(); ctx.arc(ccx, ccy, Math.max(3, r * 0.05), 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      break;
+    }
+    case 'Çoxbucaqlı': { // əl ilə çəkilib tanınan fiqur: təpələr 0..1 nisbətində saxlanılır
+      const q = s.poly || [];
+      const pts = [];
+      for (let i = 0; i + 1 < q.length; i += 2) pts.push(P(q[i] * W, q[i + 1] * H));
+      if (pts.length >= 3) poly(pts, true);
       break;
     }
     case 'Düzbucaqlı': poly([P(0, 0), P(W, 0), P(W, H), P(0, H)], true); break;

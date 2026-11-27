@@ -41,6 +41,11 @@ namespace PenSync
             Board = new Board { PenOnly = Settings.PenOnly };
             try { Board.SetColor((Color)ColorConverter.ConvertFromString(Settings.PenColor)); } catch { }
             Board.SetThickness(Settings.Thickness);
+            Board.SetBrush(Settings.Brush);
+            Board.SetOpacity(Settings.Opacity);
+            Board.HoldToLine = Settings.HoldToLine;
+            Board.Recognize = Settings.Recognize;
+            Board.GridSnapEnabled = Settings.GridSnap;
             Board.StrokeCollectedHook = s => { if (Settings.RulerSnap) Overlay.SnapStrokeToRuler(s); };
             Board.StateChanged += () => Toolbar?.Refresh();
             Board.OcrRegionSelected += r => _ = RunOcrAsync(r);
@@ -235,12 +240,112 @@ namespace PenSync
             Toolbar.UpdateSelectionPanels();
         }
 
-        public void SetColor(Color c)
+        public void SetColor(Color c, bool addRecent = true)
         {
+            c = Color.FromRgb(c.R, c.G, c.B);
             if (Board.Tool == Tool.Eraser || Board.Tool == Tool.Ocr) SetTool(Tool.Pen);
             Board.SetColor(c);
             Settings.PenColor = c.ToString();
+            if (addRecent)
+            {
+                string hex = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+                Settings.RecentColors = new[] { hex }.Concat((Settings.RecentColors ?? new List<string>()).Where(x => x != hex)).Take(10).ToList();
+            }
             Settings.Save();
+            Toolbar.Refresh();
+        }
+
+        public void SetBrush(string brush)
+        {
+            Board.SetBrush(brush);
+            Settings.Brush = brush; Settings.Save();
+            if (Board.Tool != Tool.Pen) SetTool(Tool.Pen);
+            Toolbar.Refresh();
+            if (brush == "laser") Toast("Lazer: yazı 1.5 saniyəyə yox olur — izah üçün");
+        }
+
+        public void SetOpacity(double o)
+        {
+            Board.SetOpacity(o);
+            Settings.Opacity = Board.Opacity; Settings.Save();
+            Toolbar.Refresh();
+        }
+
+        public void SetThicknessTo(double v)
+        {
+            Board.SetThickness(v);
+            Settings.Thickness = Board.Thickness;
+            Toolbar.Refresh();
+        }
+
+        public async void StartEyedropper()
+        {
+            try
+            {
+                var mon = Overlay.Monitor ?? MonitorOfDock();
+                Toolbar.Hide(); _dock.Hide(); _strip.Hide();
+                await Task.Delay(200);
+                BitmapSource shot;
+                try { shot = Native.CaptureScreen(mon.Bounds); }
+                finally { _dock.Show(); Toolbar.Show(); if (Settings.ShowPageStrip && Overlay.IsVisible) _strip.Show(); }
+                var w = new EyedropWindow(shot, mon);
+                if (w.ShowDialog() == true && w.Picked.HasValue)
+                {
+                    SetColor(w.Picked.Value);
+                    Toast($"Rəng götürüldü: #{w.Picked.Value.R:X2}{w.Picked.Value.G:X2}{w.Picked.Value.B:X2}");
+                }
+                Toolbar.OpenColorPanel();
+            }
+            catch (Exception ex) { ShowError(ex, "Rəng götürülmədi"); }
+        }
+
+        // ---- Spotlight / pərdə
+        private CoverWindow _cover;
+        public void CycleCover()
+        {
+            var mon = Overlay.Monitor ?? MonitorOfDock();
+            if (_cover == null || !_cover.IsVisible)
+            {
+                _cover = new CoverWindow();
+                _cover.Closed2 += () => _cover = null;
+                _cover.ShowOn(mon, CoverWindow.Mode.Spot);
+                Toast("Spotlight: sürüşdürün, təkərlə böyüdün • 🔦 — pərdə • Esc — bağla");
+            }
+            else if (_cover.CurrentMode == CoverWindow.Mode.Spot)
+            {
+                _cover.SetMode(CoverWindow.Mode.Curtain);
+                Toast("Pərdə: aşağı-yuxarı dartın • 🔦 / Esc — bağla");
+            }
+            else { _cover.Close(); _cover = null; }
+            Native.BringTopmost(Toolbar); Native.BringTopmost(_dock);
+        }
+
+        // ---- Taymer
+        private TimerWindow _timer;
+        public void ToggleTimer()
+        {
+            if (_timer == null) _timer = new TimerWindow();
+            if (_timer.IsVisible) { _timer.Hide(); return; }
+            _timer.Show();
+            _timer.UpdateLayout();
+            var m = Overlay.Monitor ?? MonitorOfDock();
+            Native.MoveWindowPx(_timer, m.Work.Right - (int)((_timer.ActualWidth + 20) * m.Scale), m.Work.Top + (int)(90 * m.Scale));
+            Native.BringTopmost(_timer);
+        }
+
+        // ---- Funksiya qrafiki
+        public void InsertGraph()
+        {
+            string expr = InputDialog.Ask(Toolbar, "Funksiya qrafiki", "y = f(x) ifadəsini yazın. Nümunələr:  x^2 - 3   •   2x + 1   •   sin(x)   •   sqrt(x)   •   1/x   •   abs(x)", "x^2 - 3");
+            if (string.IsNullOrWhiteSpace(expr)) return;
+            try { MathExpr.Compile(expr); }
+            catch (Exception ex) { Info("İfadədə xəta: " + ex.Message, "Funksiya qrafiki"); return; }
+            if (DesktopMode) SetDesktopMode(false);
+            var sh = new ShapeElement();
+            sh.SetState(new ShapeState { Kind = "Funksiya qrafiki", Width = 440, Height = 330, Depth = 70, Color = Board.Color.ToString(), Thickness = 3, Expr = expr, XRange = 10 });
+            Board.AddElement(sh, (Overlay.ActualWidth - 440) / 2, (Overlay.ActualHeight - 330) / 2);
+            Board.SetTool(Tool.Select);
+            Board.Ink.Select(new UIElement[] { sh });
             Toolbar.Refresh();
         }
 
@@ -789,6 +894,7 @@ namespace PenSync
                 if (key == Key.Escape) { Keyboard.ClearFocus(); Overlay.Focus(); SetTool(Tool.Select); e.Handled = true; }
                 return; // mətn yazılarkən digər qısa yollar işləməsin
             }
+            if (key == Key.Escape && _cover != null) { _cover.Close(); _cover = null; e.Handled = true; return; }
             if (ctrl)
             {
                 switch (key)
@@ -886,12 +992,17 @@ SİMCƏ: ekranın kənarındakı yuvarlaq düyməyə klik — lövhə açılır/
 
 ALƏTLƏR:
    ✋ Seç — çərçivə çəkin və ya obyektə klikləyin; sürüşdürün, küncündən böyüdün.
-   ✏️ Qələm (təzyiqə həssas)   🖍️ Marker   🧹 Pozan (yenidən basın: bütöv xətt)
+   ✏️ Qələm — yenidən basın: 9 fırça (karandaş, fırça, kalliqrafiya, neon, sprey,
+      qırıq / nöqtəli xətt, lazer), rəng seçici, şəffaflıq, 💧 damcı
+   Qələmi bir an saxlayın → xətt düzəlir (15°-yə yapışır). ⚙ → "Fiqur tanıma".
+   🖍️ Marker   🧹 Pozan (yenidən basın: bütöv xətt)
    🔤 Mətn   📝 Qeyd   🔷 2D/3D fiqurlar (bucaqlar avtomatik)
    📏 Xətkeş — kənarından çəkilən xətt düz olur; təkərlə fırladın.
    ∑ Fənn simvolları   ✂️ Ekrandan kəs   🖼️ Şəkil əlavə et
    ✍️ Əl yazısı → çap mətni   ◀ 1/1 ▶ Səhifələr   ▦ Lövhə fonu
    ⏺ Səsli video izah (MP4) — bitəndə fayl buferə kopyalanır.
+   🔦 Spotlight / pərdə    ⏱️ Taymer    📈 Funksiya qrafiki (🔷 menyusunda)
+   Fonlar: millimetrik, izometrik, nota, xəttatlıq dəftəri.
 
 QISA YOLLAR:
    Ctrl+Z / Ctrl+Y — geri / irəli al     Delete — seçiləni sil
@@ -974,6 +1085,7 @@ Xəta jurnalı: %LOCALAPPDATA%\PenSync\xeta.log";
             try { _host.AllowClose = true; _host.Close(); } catch { }
             try { _toast?.Close(); } catch { }
             try { _strip.Close(); } catch { }
+            try { _cover?.Close(); _timer?.Close(); } catch { }
             try { Toolbar.Close(); } catch { }
             try { _dock.Close(); } catch { }
             try { Overlay.Close(); } catch { }

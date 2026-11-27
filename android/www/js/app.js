@@ -1,25 +1,26 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.1';
+  const VERSION = '9.2';
   const $ = s => document.querySelector(s);
   const $$ = s => Array.from(document.querySelectorAll(s));
   const cap = window.Capacitor;
   const isNative = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
   const Plug = (cap && cap.Plugins) || {};
 
-  const PALETTE = ['#FF3B30', '#007AFF', '#34C759', '#FFCC00', '#FF9500', '#AF52DE', '#FF2D55', '#5AC8FA', '#8B5A2B', '#111111', '#8E8E93', '#FFFFFF'];
+  const PALETTE = ['#FF3B30', '#FF9500', '#FFCC00', '#34C759', '#00C7BE', '#007AFF', '#5856D6', '#AF52DE', '#FF2D55', '#8B5A2B', '#111111', '#FFFFFF',
+    '#FF8A80', '#FFD180', '#FFF59D', '#B9F6CA', '#A7FFEB', '#82B1FF', '#B388FF', '#F8BBD0', '#D7CCC8', '#8E8E93', '#3A3A3C', '#1E3A5F'];
   const SUBJECTS = [
     ['Riyaziyyat', ['√', '∛', 'π', '∞', '∑', '∏', '∫', '∆', '∠', '⊥', '∥', '≈', '≠', '≡', '≤', '≥', '±', '×', '÷', '°', '∈', '∉', '⊂', '∪', '∩', '∅', 'ℕ', 'ℤ', 'ℚ', 'ℝ', 'α', 'β', 'γ', 'θ', 'φ', 'x²', 'x³', '½', '⅓', '¼', '⇒', '⇔', '∀', '∃', 'log', 'lim', 'sin', 'cos', 'tg', 'ctg']],
     ['Fizika', ['Ω', 'μ', 'λ', 'ρ', 'ω', 'Δ', 'Φ', 'Ψ', 'η', 'τ', 'ν', 'ε', 'σ', '→', '↑', '↓', '←', '⇌', '℃', 'K', 'Å', 'ħ', '∝', 'F⃗', 'v⃗', 'a⃗', 'm/s', 'm/s²', 'N', 'J', 'W', 'Pa', 'Hz', 'V', 'A']],
     ['Kimya', ['→', '⇌', '↑', '↓', 'Δ', 'H₂O', 'CO₂', 'O₂', 'H₂', 'N₂', 'H₂SO₄', 'HCl', 'HNO₃', 'NaOH', 'NaCl', 'CaCO₃', 'NH₃', 'CH₄', 'C₂H₅OH', '⁺', '⁻', '²⁺', '³⁺', '²⁻', '₂', '₃', '₄', '(aq)', '(s)', '(g)', '(l)']],
     ['İnformatika', ['∧', '∨', '¬', '⊕', '⇒', '⇔', '0', '1', '{ }', '[ ]', '( )', '&&', '||', '!=', '==', '<=', '>=', ':=', '←', '→', '✓', '✗', 'if', 'else', 'for', 'while', 'print()', 'input()']],
   ];
-  const BGS = [['white', '⬜ Ağ'], ['black', '⬛ Qara'], ['chalk', '🟩 Yaşıl'], ['grid', '▦ Dama'], ['lined', '☰ Xətli'], ['dots', '⠿ Nöqtəli']];
+  const BGS = [['white', '⬜ Ağ'], ['black', '⬛ Qara'], ['chalk', '🟩 Yaşıl'], ['grid', '▦ Dama'], ['lined', '☰ Xətli'], ['dots', '⠿ Nöqtəli'], ['mm', '📐 Millimetrik'], ['iso', '🔷 İzometrik'], ['staff', '🎼 Nota'], ['hand', '✍️ Xəttatlıq']];
 
   // ------------------------------------------------------------------ ayarlar
   const loadJSON = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (_) { return {}; } };
-  const S = Object.assign({ color: '#FF3B30', size: 4, angles: true, penOnly: false, snap: true, online: true, mic: true, bottom: false, large: false, strip: false }, loadJSON('pensync.settings'));
+  const S = Object.assign({ color: '#FF3B30', size: 4, angles: true, penOnly: false, snap: true, online: true, mic: true, bottom: false, large: false, strip: false, brush: 'pen', opacity: 1, recent: [], hold: true, recognize: false, gridSnap: true }, loadJSON('pensync.settings'));
   const saveSettings = () => { try { localStorage.setItem('pensync.settings', JSON.stringify(S)); } catch (_) { } };
 
   // ------------------------------------------------------------------ model
@@ -46,6 +47,7 @@
     W = window.innerWidth; H = window.innerHeight;
     for (const c of [board, cache]) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
     cacheDirty = true;
+    if (cover.mode) drawCover();
     render();
   }
 
@@ -58,6 +60,7 @@
     c.setTransform(1, 0, 0, 1, 0, 0);
     const k = c.canvas.width / w; // piksel/CSS
     c.scale(k, k);
+    if (drawTemplateBg(c, bg, w, h, v)) { c.restore(); return; }
     const colors = { white: '#ffffff', black: '#181818', chalk: '#1E3A2F', grid: '#ffffff', lined: '#ffffff', dots: '#ffffff' };
     c.fillStyle = colors[bg] || '#ffffff';
     c.fillRect(0, 0, w, h);
@@ -100,8 +103,10 @@
     c.save();
     c.lineCap = 'round'; c.lineJoin = 'round';
     c.strokeStyle = it.color; c.fillStyle = it.color;
+    c.globalAlpha = it.opacity ?? 1;
+    if (it.tool !== 'marker' && it.brush && it.brush !== 'pen' && drawBrushStroke(c, it)) { c.restore(); return; }
     if (it.tool === 'marker') {
-      c.globalAlpha = 0.35;
+      c.globalAlpha *= 0.35;
       c.lineWidth = it.size * 4;
       if (n === 1) { c.beginPath(); c.arc(p[0], p[1], it.size * 2, 0, 7); c.fill(); }
       else { strokePath(c, p); c.stroke(); }
@@ -187,7 +192,7 @@
   function drawItem(c, it) {
     switch (it.type) {
       case 'stroke': drawStroke(c, it); break;
-      case 'shape': drawShape(c, it, S.angles); break;
+      case 'shape': if (it.kind === 'Funksiya qrafiki') drawGraph(c, it); else drawShape(c, it, S.angles); break;
       case 'text': drawText(c, it); break;
       case 'image': {
         const im = getImage(it.src);
@@ -265,6 +270,15 @@
         ctx.fillStyle = '#FFD700'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(hs.rotate.x, hs.rotate.y, 9, 0, 7); ctx.fill(); ctx.stroke();
       }
+    }
+    if (lasers.length) {
+      const now = performance.now();
+      lasers = lasers.filter(l => now - l.t < 1500);
+      ctx.save();
+      ctx.setTransform(dpr * view.s, 0, 0, dpr * view.s, dpr * view.x, dpr * view.y);
+      for (const l of lasers) { ctx.globalAlpha = 1 - (now - l.t) / 1500; drawItem(ctx, l.item); }
+      ctx.restore();
+      if (lasers.length) render();
     }
     if (eraserAt && tool === 'eraser') {
       ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1;
@@ -593,8 +607,21 @@
     switch (tool) {
       case 'pen': case 'marker':
         live = { type: 'stroke', id: nextId++, tool, color: S.color, size: S.size, pts: [w.x, w.y, pressure] };
-        action = { kind: 'draw', id: e.pointerId, pen: e.pointerType === 'pen' };
+        if (tool === 'pen' && S.brush !== 'pen') live.brush = S.brush;
+        if (S.opacity < 1) live.opacity = S.opacity;
+        action = { kind: 'draw', id: e.pointerId, pen: e.pointerType === 'pen', laser: tool === 'pen' && S.brush === 'laser', lastMove: performance.now(), sx: e.clientX, sy: e.clientY };
+        armHold();
         break;
+      case 'eyedrop': {
+        const px = cctx.getImageData(Math.round(e.clientX * dpr), Math.round(e.clientY * dpr), 1, 1).data;
+        const hex = '#' + [px[0], px[1], px[2]].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+        setTool(eyedropReturn || 'pen');
+        setColor(hex);
+        toast('Rəng götürüldü: ' + hex);
+        actionSnap = null;
+        $('#btn-eyedrop').classList.remove('active');
+        break;
+      }
       case 'eraser':
         action = { kind: 'erase', id: e.pointerId };
         eraserAt = { x: e.clientX, y: e.clientY };
@@ -632,10 +659,14 @@
         actionSnap = null;
         break;
       }
-      case 'shape':
+      case 'shape': {
+        const g = gridSnap(w);
+        w.x = g.x; w.y = g.y;
         live = { type: 'shape', id: nextId++, kind: pendingShape, x: w.x, y: w.y, w: 1, h: 1, depth: 70, rot: 0, skew: 0, color: S.color, size: S.size, flipX: false, flipY: false, fill: false };
+        if (pendingShape === 'Saat siferblatı') live.time = '10:10';
         action = { kind: 'shape', id: e.pointerId, start: w };
         break;
+      }
       case 'ocr':
         action = { kind: 'box', id: e.pointerId, start: w };
         boxRect = { x: w.x, y: w.y, w: 0, h: 0 };
@@ -669,6 +700,14 @@
         cacheDirty = true; updateZoomChip();
         break;
       case 'draw': {
+        if (action.straight) {
+          // Düz xətt rejimi: son nöqtə barmağı izləyir, bucaq 15°-yə yapışır
+          const a0 = { x: live.pts[0], y: live.pts[1] };
+          let b0 = snapAngle(a0, gridSnap(w));
+          live.pts = [a0.x, a0.y, 0.5, b0.x, b0.y, 0.5];
+          break;
+        }
+        if (Math.hypot(e.clientX - action.sx, e.clientY - action.sy) > 4) { action.sx = e.clientX; action.sy = e.clientY; armHold(); }
         const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
         for (const ev of (evs.length ? evs : [e])) {
           const q = toWorld(ev.clientX, ev.clientY);
@@ -717,6 +756,7 @@
       }
       case 'shape': {
         const s = action.start;
+        const g = gridSnap(w); w.x = g.x; w.y = g.y;
         let ww = Math.abs(w.x - s.x), hh = Math.abs(w.y - s.y);
         if (e.shiftKey && !isLineLike(live.kind)) ww = hh = Math.max(ww, hh);
         live = { ...live, x: Math.min(s.x, w.x), y: Math.min(s.y, w.y), w: Math.max(1, ww), h: Math.max(1, hh),
@@ -727,16 +767,85 @@
     render();
   });
 
+  // ---- Qələmi saxla → düz xətt
+  let holdTimer = null;
+  function armHold() {
+    clearTimeout(holdTimer);
+    if (!S.hold) return;
+    holdTimer = setTimeout(() => {
+      if (!action || action.kind !== 'draw' || action.straight || !live || action.laser) return;
+      const p = live.pts;
+      const a = { x: p[0], y: p[1] }, b = { x: p[p.length - 3], y: p[p.length - 2] };
+      if (Math.hypot(b.x - a.x, b.y - a.y) * view.s < 30) return;
+      // Yalnız təxminən düz çəkilibsə (dairə və s. çəkərkən dayananda pozulmasın)
+      let maxDev = 0;
+      for (let i = 0; i < p.length; i += 3) maxDev = Math.max(maxDev, distToSeg(p[i], p[i + 1], a.x, a.y, b.x, b.y));
+      if (maxDev > Math.max(14 / view.s, 0.18 * Math.hypot(b.x - a.x, b.y - a.y))) return;
+      action.straight = true;
+      const ga = gridSnap(a), gb = snapAngle(ga, gridSnap(b));
+      live.pts = [ga.x, ga.y, 0.5, gb.x, gb.y, 0.5];
+      if (navigator.vibrate) navigator.vibrate(15);
+      render();
+    }, 550);
+  }
+
+  // ---- Şəbəkəyə yapışma
+  function gridStep() {
+    const bg = page().bg;
+    if (!S.gridSnap) return 0;
+    if (bg === 'grid' || bg === 'dots') return 25;
+    if (bg === 'mm') return 96 / 25.4 * 5;
+    if (bg === 'iso') return 28;
+    return 0;
+  }
+  function gridSnap(pt) {
+    const st = gridStep();
+    if (!st) return pt;
+    return { x: Math.round(pt.x / st) * st, y: Math.round(pt.y / st) * st };
+  }
+
+  // ---- Lazer izləri (yaddaşa yazılmır)
+  let lasers = [];
+
+  // ---- Fiqur tanıma → lövhə obyekti
+  function shapeFromStroke(it) {
+    const r = recognizeShape(it.pts);
+    if (!r) return null;
+    const base = { id: nextId++, color: it.color, size: Math.max(2, it.size), depth: 70, rot: 0, skew: 0, flipX: false, flipY: false, fill: false };
+    if (r.kind === 'line') {
+      const b = snapAngle(r.a, r.b);
+      return { ...it, pts: [r.a.x, r.a.y, 0.5, b.x, b.y, 0.5] };
+    }
+    if (r.kind === 'ellipse') {
+      // Demək olar ki, dairədirsə — tam dairə
+      let { x, y, w, h } = r;
+      if (Math.abs(w - h) < 0.12 * Math.max(w, h)) { const d = (w + h) / 2; x += (w - d) / 2; y += (h - d) / 2; w = h = d; }
+      return { type: 'shape', kind: 'Çevrə / Ellips', x, y, w, h, ...base };
+    }
+    if (r.kind === 'rect') return { type: 'shape', kind: 'Düzbucaqlı', x: r.x, y: r.y, w: r.w, h: r.h, ...base };
+    return { type: 'shape', kind: 'Çoxbucaqlı', x: r.x, y: r.y, w: r.w, h: r.h, poly: r.poly, ...base };
+  }
+
   function finishAction() {
     const a = action;
     action = null;
     if (!a) return;
     switch (a.kind) {
       case 'draw':
+        clearTimeout(holdTimer);
+        if (live && a.laser) {
+          // Lazer: lövhəyə yazılmır, 1.5 saniyədə solur
+          lasers.push({ item: live, t: performance.now() });
+          live = null; actionSnap = null;
+          render();
+          return;
+        }
         if (live) {
-          const it = snapToRuler(live);
+          let it = snapToRuler(live);
           live = null;
-          appendItem(it);
+          const shaped = !a.straight && S.recognize && it.tool === 'pen' ? shapeFromStroke(it) : null;
+          if (shaped) { setItems([...page().items, shaped]); toast('Fiqur tanındı ✔ (geri al: ↩️)'); }
+          else appendItem(it);
         }
         break;
       case 'shape': {
@@ -812,8 +921,11 @@
     render();
   }
 
-  function setColor(c) {
-    S.color = c; saveSettings();
+  function setColor(c, addRecent = true) {
+    c = String(c).toUpperCase();
+    S.color = c;
+    if (addRecent) { S.recent = [c, ...(S.recent || []).filter(x => x !== c)].slice(0, 10); }
+    saveSettings();
     if (tool === 'select' && selection.size) {
       mutate(() => setItems(page().items.map(it => {
         if (!selection.has(it.id) || (it.type === 'text' && it.note) || it.type === 'image') return it;
@@ -824,7 +936,7 @@
   }
 
   function setSize(v) {
-    S.size = Math.max(1, Math.min(40, Math.round(v))); saveSettings();
+    S.size = Math.max(1, Math.min(60, Math.round(v))); saveSettings();
     updateUI();
   }
 
@@ -832,6 +944,7 @@
   let textDlg = null;
   function openTextDialog(note, item, at) {
     textDlg = { note, item, at };
+    $('#text-size').closest('.row').hidden = false;
     $('#text-title').textContent = item ? 'Mətni redaktə et' : note ? 'Yapışqan qeyd' : 'Mətn';
     $('#text-input').value = item ? item.text : '';
     const size = item ? item.size : note ? 16 : Math.round(18 + S.size * 2);
@@ -839,13 +952,27 @@
     $('#modal-text').hidden = false;
     setTimeout(() => $('#text-input').focus(), 50);
   }
-  function editText(it) { openTextDialog(!!it.note, it, null); }
+  function editText(it) {
+    if (it.type === 'shape' && it.kind === 'Funksiya qrafiki') { openPrompt('Funksiya: y =', it.expr, v => { try { compileExpr(v); mutate(() => setItems(page().items.map(x => x.id === it.id ? { ...x, expr: v } : x))); } catch (e) { toast('İfadədə xəta: ' + e.message); } }); return; }
+    if (it.type === 'shape' && it.kind === 'Saat siferblatı') { openPrompt('Saat (məs. 10:10)', it.time || '10:10', v => { if (/^\d{1,2}:\d{2}$/.test(v.trim())) mutate(() => setItems(page().items.map(x => x.id === it.id ? { ...x, time: v.trim() } : x))); else toast('Format: SS:DD, məs. 3:45'); }); return; }
+    openTextDialog(!!it.note, it, null);
+  }
+
+  function openPrompt(title, value, onOk) {
+    textDlg = { custom: onOk };
+    $('#text-title').textContent = title;
+    $('#text-input').value = value || '';
+    $('#text-size').closest('.row').hidden = true;
+    $('#modal-text').hidden = false;
+    setTimeout(() => { $('#text-input').focus(); $('#text-input').select(); }, 50);
+  }
   $('#text-size').addEventListener('input', e => { $('#text-size-out').value = e.target.value; });
   $('#text-cancel').addEventListener('click', () => { $('#modal-text').hidden = true; textDlg = null; });
   $('#text-ok').addEventListener('click', () => {
     const d = textDlg; textDlg = null;
     $('#modal-text').hidden = true;
     if (!d) return;
+    if (d.custom) { d.custom($('#text-input').value.trim()); return; }
     const text = $('#text-input').value.replace(/\s+$/, '');
     const size = +$('#text-size').value;
     if (d.item) {
@@ -1283,6 +1410,13 @@
     $('#btn-redo').disabled = !page().redo.length;
     $('#page-label').textContent = `${pi + 1}/${pages.length}`;
     $('#color-dot').style.background = S.color;
+    $('#color-dot').style.opacity = Math.max(0.25, S.opacity);
+    $('#pen-glyph').textContent = brushIcon(S.brush);
+    $$('#brushes button').forEach(b => b.classList.toggle('active', b.dataset.b === S.brush));
+    $('#opacity-range').value = Math.round(S.opacity * 100); $('#opacity-out').value = Math.round(S.opacity * 100) + '%';
+    renderRecent();
+    $('.cur-swatch').style.setProperty('--sw', S.color);
+    if (document.activeElement !== $('#hex-input')) $('#hex-input').value = S.color;
     $('#size-label').textContent = S.size;
     $$('#swatches button').forEach(b => b.classList.toggle('active', b.dataset.c === S.color));
     $('#size-range').value = S.size; $('#size-out').value = S.size;
@@ -1299,7 +1433,7 @@
     const sb = action && (action.kind === 'move' || action.kind === 'resize' || action.kind === 'rotate') ? null : selectionBounds();
     if (!sb) { bar.hidden = true; return; }
     const items = selectedItems(), one = items.length === 1 ? items[0] : null;
-    $('#sel-edit').hidden = !(one && one.type === 'text');
+    $('#sel-edit').hidden = !(one && (one.type === 'text' || one.kind === 'Funksiya qrafiki' || one.kind === 'Saat siferblatı'));
     $('#sel-props').hidden = !(one && one.type === 'shape');
     bar.hidden = false;
     const a = toScreen(sb.x, sb.y), bw = bar.offsetWidth || 220, bh = bar.offsetHeight || 48;
@@ -1323,8 +1457,9 @@
     const k = window.devicePixelRatio || 1, w = c.clientWidth || 300;
     c.width = w * k; c.height = 40 * k;
     const g = c.getContext('2d'); g.scale(k, k);
-    g.strokeStyle = S.color; g.lineCap = 'round'; g.lineWidth = S.size;
-    g.beginPath(); g.moveTo(20, 26); g.bezierCurveTo(w * 0.35, 4, w * 0.65, 38, w - 20, 14); g.stroke();
+    const pts = [];
+    for (let i = 0; i <= 40; i++) { const t = i / 40; pts.push(20 + t * (w - 40), 22 + Math.sin(t * Math.PI * 2) * 10, 0.3 + 0.5 * Math.sin(t * Math.PI)); }
+    drawStroke(g, { type: 'stroke', tool: 'pen', brush: S.brush === 'laser' ? 'neon' : S.brush, color: S.color, size: Math.min(S.size, 14), opacity: S.opacity, pts });
   }
 
   let toastTimer = null;
@@ -1341,7 +1476,7 @@
     const el = $('#' + id), open = el.hidden;
     closeSheets();
     el.hidden = !open;
-    if (open && id === 'sheet-color') drawSizePreview();
+    if (open && id === 'sheet-color') { drawSizePreview(); syncPicker(); }
   }
 
   // Fiqur ayarları
@@ -1387,6 +1522,40 @@
     $('#version').textContent = 'v' + VERSION;
     // Əlçatanlıq: ekran oxuyucuları üçün hər düymənin adı
     $$('button[title]').forEach(b => { if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', b.title); });
+    // Fırça növləri
+    for (const [id, icon, name] of BRUSHES) {
+      const b = document.createElement('button');
+      b.dataset.b = id; b.title = name; b.setAttribute('aria-label', name);
+      b.innerHTML = `<span>${icon}</span>${name}`;
+      b.addEventListener('click', () => { S.brush = id; saveSettings(); setTool('pen'); drawSizePreview(); if (id === 'laser') toast('Lazer: yazı 1.5 saniyəyə yox olur'); });
+      $('#brushes').appendChild(b);
+    }
+    $('#opacity-range').addEventListener('input', e => { S.opacity = +e.target.value / 100; saveSettings(); updateUI(); });
+    $('#hex-input').addEventListener('change', e => {
+      let v = e.target.value.trim();
+      if (!v.startsWith('#')) v = '#' + v;
+      if (/^#[0-9a-f]{6}$/i.test(v)) { setColor(v); syncPicker(); } else toast('HEX formatı: #RRGGBB');
+    });
+    $('#btn-eyedrop').addEventListener('click', () => {
+      eyedropReturn = tool === 'eyedrop' ? eyedropReturn : tool;
+      closeSheets(); setTool('eyedrop');
+      $('#btn-eyedrop').classList.add('active');
+      toast('💧 Rəngini götürmək istədiyiniz yerə toxunun');
+    });
+    setupPicker();
+    $('#btn-graph').addEventListener('click', () => {
+      closeSheets();
+      openPrompt('Funksiya: y =  (məs. x^2 - 3, sin(x), 2x+1, sqrt(x))', 'x^2 - 3', v => {
+        try { compileExpr(v); } catch (e) { toast('İfadədə xəta: ' + e.message); return; }
+        const c = viewCenter(), w = 420, h = 320;
+        const it = { type: 'shape', kind: 'Funksiya qrafiki', id: nextId++, x: c.x - w / 2, y: c.y - h / 2, w, h, expr: v, xr: 10, color: S.color, size: 3, rot: 0, skew: 0, depth: 0, flipX: false, flipY: false, fill: false };
+        mutate(() => setItems([...page().items, it]));
+        setTool('select'); selection = new Set([it.id]); updateUI(); render();
+      });
+    });
+    $('#btn-spot').addEventListener('click', cycleCover);
+    $('#btn-timer').addEventListener('click', () => { $('#timer').hidden = !$('#timer').hidden; if (!$('#timer').hidden && !timer.total && timer.mode === 'down') setTimer(5); });
+    setupTimer();
     const sw = $('#swatches');
     for (const c of PALETTE) {
       const b = document.createElement('button');
@@ -1425,6 +1594,7 @@
     $$('.tb[data-tool]').forEach(b => b.addEventListener('click', () => {
       const t = b.dataset.tool;
       if (t === 'eraser' && tool === 'eraser') { eraseWhole = !eraseWhole; toast(eraseWhole ? 'Pozan: bütöv xətt' : 'Pozan: nöqtəvi'); }
+      if (t === 'pen' && tool === 'pen') { toggleSheet('sheet-color'); return; }
       setTool(t);
     }));
     $('#btn-shapes').addEventListener('click', () => toggleSheet('sheet-shapes'));
@@ -1476,7 +1646,7 @@
     $$('[data-close]').forEach(b => b.addEventListener('click', () => { b.closest('.sheet').hidden = true; }));
     $$('[data-close-modal]').forEach(b => b.addEventListener('click', () => { b.closest('.modal').hidden = true; }));
 
-    const toggles = { 's-angles': 'angles', 's-penonly': 'penOnly', 's-snap': 'snap', 's-online': 'online', 's-mic': 'mic', 's-bottom': 'bottom', 's-large': 'large' };
+    const toggles = { 's-angles': 'angles', 's-penonly': 'penOnly', 's-snap': 'snap', 's-online': 'online', 's-mic': 'mic', 's-bottom': 'bottom', 's-large': 'large', 's-hold': 'hold', 's-recognize': 'recognize', 's-gridsnap': 'gridSnap' };
     for (const [id, key] of Object.entries(toggles)) {
       $('#' + id).addEventListener('change', e => {
         S[key] = e.target.checked; saveSettings();
@@ -1508,6 +1678,169 @@
       rotateRuler(d === 0 ? 0 : ruler.angle + d);
     }));
     drawRulerTicks();
+  }
+
+  // ------------------------------------------------------------------ rəng seçici (HSV)
+  let eyedropReturn = 'pen';
+  const hsv = { h: 0, s: 1, v: 1 };
+  function hexToHsv(hex) {
+    const n = parseInt(hex.slice(1, 7), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0;
+    if (d) h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return { h: h * 60, s: mx ? d / mx : 0, v: mx };
+  }
+  function hsvToHex({ h, s: sat, v }) {
+    const f = n => { const k = (n + h / 60) % 6; return v - v * sat * Math.max(0, Math.min(k, 4 - k, 1)); };
+    return '#' + [f(5), f(3), f(1)].map(x => Math.round(x * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
+  }
+  function drawPicker() {
+    const sv = $('#sv-canvas'), hu = $('#hue-canvas');
+    const k = window.devicePixelRatio || 1;
+    const sw = sv.clientWidth || 260, sh = sv.clientHeight || 150;
+    if (sv.width !== Math.round(sw * k)) { sv.width = Math.round(sw * k); sv.height = Math.round(sh * k); }
+    const g = sv.getContext('2d');
+    g.setTransform(k, 0, 0, k, 0, 0);
+    g.fillStyle = hsvToHex({ h: hsv.h, s: 1, v: 1 }); g.fillRect(0, 0, sw, sh);
+    let gr = g.createLinearGradient(0, 0, sw, 0); gr.addColorStop(0, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, sw, sh);
+    gr = g.createLinearGradient(0, 0, 0, sh); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, '#000');
+    g.fillStyle = gr; g.fillRect(0, 0, sw, sh);
+    g.strokeStyle = hsv.v > 0.5 ? '#000' : '#fff'; g.lineWidth = 2;
+    g.beginPath(); g.arc(hsv.s * sw, (1 - hsv.v) * sh, 7, 0, 7); g.stroke();
+    const hh = hu.clientHeight || 150;
+    if (hu.height !== Math.round(hh * k)) { hu.width = Math.round(28 * k); hu.height = Math.round(hh * k); }
+    const q = hu.getContext('2d');
+    q.setTransform(k, 0, 0, k, 0, 0);
+    const hg = q.createLinearGradient(0, 0, 0, hh);
+    for (let i = 0; i <= 6; i++) hg.addColorStop(i / 6, hsvToHex({ h: i * 60, s: 1, v: 1 }));
+    q.fillStyle = hg; q.fillRect(0, 0, 28, hh);
+    q.strokeStyle = '#fff'; q.lineWidth = 3; q.strokeRect(1.5, hsv.h / 360 * hh - 3, 25, 6);
+  }
+  function syncPicker() { if (/^#[0-9A-F]{6}$/i.test(S.color)) Object.assign(hsv, hexToHsv(S.color)); drawPicker(); }
+  function setupPicker() {
+    const drag = (el, fn) => {
+      let on = false;
+      const go = e => { const r = el.getBoundingClientRect(); fn(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))); };
+      el.addEventListener('pointerdown', e => { on = true; el.setPointerCapture(e.pointerId); go(e); });
+      el.addEventListener('pointermove', e => { if (on) go(e); });
+      el.addEventListener('pointerup', () => { on = false; setColor(S.color, true); });
+    };
+    drag($('#sv-canvas'), (x, y) => { hsv.s = x; hsv.v = 1 - y; setColor(hsvToHex(hsv), false); drawPicker(); });
+    drag($('#hue-canvas'), (x, y) => { hsv.h = Math.min(359.9, y * 360); setColor(hsvToHex(hsv), false); drawPicker(); });
+  }
+  function renderRecent() {
+    const box = $('#recent');
+    const list = S.recent || [];
+    if (box.dataset.k === list.join()) return;
+    box.dataset.k = list.join();
+    box.innerHTML = '';
+    for (const c of list) {
+      const b = document.createElement('button');
+      b.style.background = c; b.title = c; b.setAttribute('aria-label', 'Rəng ' + c);
+      b.addEventListener('click', () => { setColor(c); syncPicker(); });
+      box.appendChild(b);
+    }
+  }
+
+  // ------------------------------------------------------------------ spotlight / pərdə
+  const coverEl = $('#cover');
+  const cover = { mode: null, x: 0, y: 0, r: 160, cy: 0 };
+  function setCover(mode) {
+    cover.mode = mode;
+    coverEl.hidden = !mode;
+    $('#btn-spot').classList.toggle('active', !!mode);
+    if (mode === 'spot') { cover.x = W / 2; cover.y = H / 2; toast('Spotlight: sürüşdürün; təkər / iki dəfə toxunuş — ölçü; 🔦 — pərdə'); }
+    if (mode === 'curtain') { cover.cy = H * 0.5; toast('Pərdə: aşağı-yuxarı dartın; 🔦 — bağla'); }
+    drawCover();
+  }
+  function cycleCover() { setCover(cover.mode === null ? 'spot' : cover.mode === 'spot' ? 'curtain' : null); }
+  function drawCover() {
+    if (!cover.mode) return;
+    const k = dpr;
+    coverEl.width = Math.round(W * k); coverEl.height = Math.round(H * k);
+    const g = coverEl.getContext('2d');
+    g.setTransform(k, 0, 0, k, 0, 0);
+    if (cover.mode === 'spot') {
+      g.fillStyle = 'rgba(0,0,0,0.86)'; g.fillRect(0, 0, W, H);
+      g.globalCompositeOperation = 'destination-out';
+      const gr = g.createRadialGradient(cover.x, cover.y, cover.r * 0.85, cover.x, cover.y, cover.r);
+      gr.addColorStop(0, '#000'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(cover.x, cover.y, cover.r, 0, 7); g.fill();
+      g.globalCompositeOperation = 'source-over';
+    } else {
+      g.fillStyle = '#2B2B2E'; g.fillRect(0, 0, W, cover.cy);
+      g.fillStyle = 'rgba(255,255,255,0.06)';
+      for (let x = 0; x < W; x += 24) g.fillRect(x, 0, 10, cover.cy);
+      g.fillStyle = '#FFCC00'; g.fillRect(0, cover.cy - 6, W, 6);
+      g.fillStyle = '#1E1E1E'; roundRect(g, W / 2 - 60, cover.cy - 4, 120, 30, 8); g.fill();
+      g.fillStyle = '#fff'; g.font = '600 14px system-ui'; g.textAlign = 'center'; g.fillText('⇕ dartın', W / 2, cover.cy + 16);
+    }
+  }
+  {
+    let drag = null, lastTap = 0;
+    coverEl.addEventListener('pointerdown', e => {
+      coverEl.setPointerCapture(e.pointerId);
+      drag = { sx: e.clientX, sy: e.clientY, x: cover.x, y: cover.y };
+      const now = Date.now();
+      if (cover.mode === 'spot' && now - lastTap < 300) { cover.r = cover.r >= 300 ? 110 : cover.r + 90; drawCover(); }
+      lastTap = now;
+      if (cover.mode === 'curtain') { cover.cy = Math.max(0, Math.min(H, e.clientY)); drawCover(); }
+    });
+    coverEl.addEventListener('pointermove', e => {
+      if (!drag) return;
+      if (cover.mode === 'spot') { cover.x = drag.x + e.clientX - drag.sx; cover.y = drag.y + e.clientY - drag.sy; }
+      else cover.cy = Math.max(0, Math.min(H, e.clientY));
+      drawCover();
+    });
+    coverEl.addEventListener('pointerup', () => { drag = null; });
+    coverEl.addEventListener('wheel', e => { e.preventDefault(); if (cover.mode === 'spot') { cover.r = Math.max(50, Math.min(600, cover.r * Math.exp(-e.deltaY * 0.002))); drawCover(); } }, { passive: false });
+  }
+
+  // ------------------------------------------------------------------ taymer
+  const timer = { mode: 'down', total: 0, left: 0, running: false, startAt: 0, base: 0, iv: null };
+  const fmtT = ms => { const t = Math.max(0, Math.round(ms / 1000)); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+  function timerNow() { return timer.running ? timer.base + (Date.now() - timer.startAt) : timer.base; }
+  function showTimer() {
+    const el = $('#timer-display'), elapsed = timerNow();
+    if (timer.mode === 'up') el.textContent = fmtT(elapsed);
+    else {
+      const left = timer.total - elapsed;
+      el.textContent = fmtT(left);
+      if (left <= 0 && timer.running) { timer.running = false; timer.base = timer.total; clearInterval(timer.iv); $('#timer').classList.add('done'); $('#timer-go').textContent = '▶'; beep(); }
+    }
+  }
+  function setTimer(min) {
+    clearInterval(timer.iv);
+    Object.assign(timer, { mode: min ? 'down' : 'up', total: min * 60000, running: false, base: 0 });
+    $('#timer').classList.remove('done'); $('#timer-go').textContent = '▶';
+    showTimer();
+  }
+  function setupTimer() {
+    $$('#timer [data-min]').forEach(b => b.addEventListener('click', () => setTimer(+b.dataset.min)));
+    $('#timer-go').addEventListener('click', () => {
+      if (timer.running) { timer.base = timerNow(); timer.running = false; clearInterval(timer.iv); $('#timer-go').textContent = '▶'; }
+      else {
+        if (timer.mode === 'down' && timer.base >= timer.total) timer.base = 0;
+        $('#timer').classList.remove('done');
+        timer.running = true; timer.startAt = Date.now(); timer.iv = setInterval(showTimer, 250); $('#timer-go').textContent = '⏸';
+      }
+      showTimer();
+    });
+    $('#timer-reset').addEventListener('click', () => setTimer(timer.mode === 'up' ? 0 : timer.total / 60000));
+    $('#timer-close').addEventListener('click', () => { $('#timer').hidden = true; });
+  }
+  function beep() {
+    try {
+      const ac = new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.35, 0.7].forEach(t => {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.frequency.value = 880; o.connect(g); g.connect(ac.destination);
+        g.gain.setValueAtTime(0.25, ac.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + t + 0.3);
+        o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.3);
+      });
+    } catch (_) { }
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
   }
 
   function rotateRuler(a) {
@@ -1546,6 +1879,7 @@
       return;
     }
     if (k === 'delete' || k === 'backspace') deleteSelection();
+    else if (k === 'escape' && cover.mode) { setCover(null); }
     else if (k === 'escape') { if (tool === 'shape' || tool === 'ocr') setTool('pen'); else { selection.clear(); closeSheets(); updateUI(); render(); } }
     else if (k === 'p') setTool('pen');
     else if (k === 'm') setTool('marker');
@@ -1583,5 +1917,5 @@
   restoreAutosave().then(() => { updateUI(); render(); if (S.strip) showStrip(); });
 
   // Test və sazlama üçün
-  window.PenSync = { get pages() { return pages; }, get tool() { return tool; }, setTool, undo, redo, serialize, deserialize, view };
+  window.PenSync = { get pages() { return pages; }, get lasers() { return lasers.length; }, get tool() { return tool; }, setTool, undo, redo, serialize, deserialize, view };
 })();

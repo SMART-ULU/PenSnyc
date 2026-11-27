@@ -83,7 +83,7 @@ New-Item -Path $reg -Force | Out-Null
 $size = [int]((Get-Item $exe).Length / 1024)
 Set-ItemProperty -Path $reg -Name "DisplayName" -Value "PenSync v9"
 Set-ItemProperty -Path $reg -Name "DisplayIcon" -Value $iconLoc
-Set-ItemProperty -Path $reg -Name "DisplayVersion" -Value "9.1.0"
+Set-ItemProperty -Path $reg -Name "DisplayVersion" -Value "9.2.0"
 Set-ItemProperty -Path $reg -Name "Publisher" -Value "PenSync"
 Set-ItemProperty -Path $reg -Name "InstallLocation" -Value $installDir
 Set-ItemProperty -Path $reg -Name "EstimatedSize" -Value $size -Type DWord

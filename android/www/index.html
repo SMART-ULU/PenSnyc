@@ -30,7 +30,7 @@
   <nav id="toolbar" aria-label="Alətlər">
     <div class="tb-scroll">
       <button class="tb" data-tool="select" title="Seç və sürüşdür">✋</button>
-      <button class="tb" data-tool="pen" title="Qələm">✏️</button>
+      <button class="tb" data-tool="pen" title="Qələm / fırça (yenidən basın: fırça növləri)"><span id="pen-glyph">✒️</span></button>
       <button class="tb" data-tool="marker" title="Marker">🖍️</button>
       <button class="tb" data-tool="eraser" title="Pozan (yenidən basın: bütöv xətt)"><span id="eraser-glyph">🧹</span></button>
       <button class="tb" data-tool="text" title="Mətn">🔤</button>
@@ -51,6 +51,8 @@
       <button class="tb" id="btn-page" title="Səhifələr"><b id="page-label">1/1</b></button>
       <button class="tb" id="btn-next" title="Növbəti / yeni səhifə">▶</button>
       <span class="sep"></span>
+      <button class="tb" id="btn-spot" title="Spotlight / pərdə (təqdimat)">🔦</button>
+      <button class="tb" id="btn-timer" title="Taymer / saniyəölçən">⏱️</button>
       <button class="tb" id="btn-rec" title="Video izah qeydi"><span id="rec-glyph">⏺</span><small id="rec-time" hidden></small></button>
       <button class="tb" id="btn-menu" title="Menyu">☰</button>
     </div>
@@ -79,16 +81,33 @@
 
   <!-- Paneller -->
   <section id="sheet-color" class="sheet" hidden>
-    <div class="sheet-head"><b>Rəng və qalınlıq</b><button class="x" data-close>✕</button></div>
-    <div id="swatches" class="swatches"></div>
-    <label class="row">Qalınlıq <input type="range" id="size-range" min="1" max="40" step="1" /><output id="size-out">4</output></label>
+    <div class="sheet-head"><b>Rəng və fırça</b><button class="x" data-close>✕</button></div>
+    <h4>Fırça növü</h4>
+    <div id="brushes" class="grid brushes"></div>
+    <label class="row">Qalınlıq <input type="range" id="size-range" min="1" max="60" step="1" /><output id="size-out">4</output></label>
+    <label class="row">Şəffaflıq <input type="range" id="opacity-range" min="5" max="100" step="5" /><output id="opacity-out">100%</output></label>
     <canvas id="size-preview" height="40"></canvas>
+    <h4>Palitra</h4>
+    <div id="swatches" class="swatches"></div>
+    <h4>Son rənglər</h4>
+    <div id="recent" class="swatches small"></div>
+    <h4>Öz rənginiz</h4>
+    <div class="picker">
+      <canvas id="sv-canvas" width="260" height="150" aria-label="Doyma və parlaqlıq"></canvas>
+      <canvas id="hue-canvas" width="28" height="150" aria-label="Rəng çaları"></canvas>
+    </div>
+    <div class="row">
+      <span id="cur-swatch" class="cur-swatch"></span>
+      <input id="hex-input" maxlength="7" spellcheck="false" aria-label="HEX rəng kodu" />
+      <button id="btn-eyedrop" title="Lövhədən rəng götür">💧 Damcı</button>
+    </div>
   </section>
 
   <section id="sheet-shapes" class="sheet" hidden>
     <div class="sheet-head"><b>Fiqurlar</b><span class="hint">Seçin, sonra lövhədə barmaqla dartın</span><button class="x" data-close>✕</button></div>
     <h4>2D</h4><div id="kinds-2d" class="grid"></div>
     <h4>3D</h4><div id="kinds-3d" class="grid"></div>
+    <h4>Riyaziyyat</h4><div class="grid"><button id="btn-graph">📈 Funksiya qrafiki y = f(x)</button></div>
   </section>
 
   <section id="sheet-shape-props" class="sheet" hidden>
@@ -141,6 +160,9 @@
       <label class="check"><input type="checkbox" id="s-mic" /> Videoda mikrofon səsi</label>
       <label class="check"><input type="checkbox" id="s-bottom" /> Alətlər paneli aşağıda</label>
       <label class="check"><input type="checkbox" id="s-large" /> Böyük düymələr (əlçatanlıq)</label>
+      <label class="check"><input type="checkbox" id="s-hold" /> Qələmi saxla → düz xətt (15° yapışma)</label>
+      <label class="check"><input type="checkbox" id="s-recognize" /> Fiqur tanıma (əl ilə çəkiləni düzəlt)</label>
+      <label class="check"><input type="checkbox" id="s-gridsnap" /> Şəbəkəyə yapışdır (dama / millimetrik fonda)</label>
     </div>
     <div class="grid list"><button id="m-help">❓ Kömək</button></div>
   </section>
@@ -167,6 +189,10 @@
         <li><b>🧹 Pozan</b> — yenidən basın: nöqtəvi ↔ bütöv xətt.</li>
         <li><b>✋ Seç</b> — obyektə toxunun və ya çərçivə çəkin; dartın; küncdəki dairə ilə böyüdün, sarı dairə ilə fırladın.</li>
         <li><b>🔷 Fiqurlar</b> — bucaqlar avtomatik hesablanır. Ayarlar: ⚙️ düyməsi.</li>
+        <li><b>Fırçalar</b> — ✏️ düyməsinə ikinci dəfə basın: qələm, karandaş, fırça, kalliqrafiya, neon, sprey, qırıq / nöqtəli xətt, lazer. Rəng panelində şəffaflıq, öz rənginiz və 💧 damcı.</li>
+        <li><b>Düz xətt</b> — xətti çəkib barmağı / qələmi bir an saxlayın: düzəlir (15°-yə yapışır).</li>
+        <li><b>🔦</b> — spotlight (yalnız bir hissəni işıqlandır) və pərdə (cavabı örtüb tədricən aç).</li>
+        <li><b>⏱️</b> — taymer və saniyəölçən. <b>📈</b> — funksiya qrafiki (Fiqurlar panelində).</li>
         <li><b>📏 Xətkeş</b> — kənarından çəkilən xətt düz olur.</li>
         <li><b>✍️ Əl yazısı</b> — yazının üstündən çərçivə çəkin (və ya toxunun — hamısı).</li>
         <li><b>⏺ Video</b> — lövhəni səslə birlikdə video kimi yazır və paylaşır.</li>
@@ -178,11 +204,26 @@
     </div>
   </div>
 
+  <!-- Spotlight / pərdə -->
+  <canvas id="cover" hidden></canvas>
+
+  <!-- Taymer -->
+  <div id="timer" hidden role="timer">
+    <div id="timer-display" aria-live="polite">05:00</div>
+    <div class="timer-row">
+      <button data-min="1">1</button><button data-min="3">3</button><button data-min="5">5</button><button data-min="10">10</button><button data-min="0" title="Saniyəölçən">⏱</button>
+    </div>
+    <div class="timer-row">
+      <button id="timer-go" title="Başlat / dayandır">▶</button><button id="timer-reset" title="Sıfırla">↺</button><button id="timer-close" title="Bağla">✕</button>
+    </div>
+  </div>
+
   <div id="toast" hidden></div>
   <input type="file" id="file-image" accept="image/*" hidden />
   <input type="file" id="file-project" accept=".pensync,.json,application/json,application/octet-stream" hidden />
 
   <script src="js/shapes.js"></script>
+  <script src="js/brushes.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

@@ -170,7 +170,7 @@ namespace PenSync
             Sep();
 
             AddTool(Tool.Select, "✋", "Seç, sürüşdür, ölçüsünü dəyiş (çərçivə çəkin və ya obyektə klikləyin)", "#FACC15");
-            AddTool(Tool.Pen, "✏️", "Qələm (P)", "#FF6B6B");
+            AddTool(Tool.Pen, BrushKinds.Icon(B.Brush), "Qələm / fırça (P). Yenidən basın: fırça növləri, rəng, şəffaflıq", "#FF6B6B");
             AddTool(Tool.Marker, "🖍️", "Marker — şəffaf işarələyici (M)", "#FDE047");
 
             _eraserGlyph = new TextBlock { Text = "🧹", FontFamily = IconFont, FontSize = 15, Foreground = Res.Hex("#FB7185") };
@@ -195,7 +195,7 @@ namespace PenSync
             colorContent.Children.Add(new TextBlock { Text = "🎨", FontFamily = IconFont, FontSize = 14, VerticalAlignment = VerticalAlignment.Center });
             colorContent.Children.Add(new Border { Width = 3 });
             colorContent.Children.Add(_colorDot);
-            _btnColor = Btn(colorContent, "Rəng (seçilmiş obyektlərə də tətbiq olunur)", () => _colorPopup.IsOpen = !_colorPopup.IsOpen);
+            _btnColor = Btn(colorContent, "Rəng, fırça, şəffaflıq (seçilmiş obyektlərə də tətbiq olunur)", () => { if (_colorPopup.IsOpen) _colorPopup.IsOpen = false; else OpenColorPanel(); });
             Add(_btnColor);
 
             var minus = Btn("−", "Qalınlığı azalt ([)", "#38BDF8", () => C.ChangeThickness(-1), 14);
@@ -237,6 +237,8 @@ namespace PenSync
             var recContent = new StackPanel { Orientation = Orientation.Horizontal };
             recContent.Children.Add(_recIcon); recContent.Children.Add(_recTimer);
             _btnRec = Btn(recContent, "Səsli video izah qeydi: başlat / dayandır (F9)", C.ToggleRecording);
+            Add(Btn("🔦", "Spotlight / pərdə: ekranın bir hissəsini göstər və ya gizlət (yenidən basın: növbəti rejim)", "#FDE68A", C.CycleCover));
+            Add(Btn("⏱️", "Taymer / saniyəölçən", "#93C5FD", C.ToggleTimer));
             Add(_btnRec);
             _pauseGlyph = new TextBlock { Text = "⏸", FontFamily = IconFont, FontSize = 14, Foreground = Res.Hex("#FACC15") };
             _btnPause = Btn(_pauseGlyph, "Qeydi müvəqqəti saxla / davam et", C.TogglePause);
@@ -249,7 +251,12 @@ namespace PenSync
 
         private void AddTool(Tool t, string glyph, string tip, string fg)
         {
-            var b = Btn(glyph, tip, fg, () => C.SetTool(t));
+            var b = Btn(glyph, tip, fg, () =>
+            {
+                // Qələm artıq seçilibsə: fırça / rəng panelini aç
+                if (t == Tool.Pen && B.Tool == Tool.Pen && !C.DesktopMode) { OpenColorPanel(); return; }
+                C.SetTool(t);
+            });
             _toolBtns[t] = b;
             Add(b);
         }
@@ -285,6 +292,9 @@ namespace PenSync
             items.Add(new MenuItem { Header = "3D fiqurlar", IsEnabled = false, FontWeight = FontWeights.Bold });
             items.AddRange(ShapeElement.Kinds3D.Select(k => (object)Item("   " + k, () => C.SetTool(Tool.Shape, k), B.PendingShape == k)));
             items.Add(new Separator());
+            items.Add(new Separator());
+            items.Add(Item("📈  Funksiya qrafiki  y = f(x) ...", C.InsertGraph));
+            items.Add(new Separator());
             items.Add(new MenuItem { Header = "İpucu: Shift ilə dartın — bərabər tərəfli", IsEnabled = false });
             ShowMenu(_btnShapes, items);
         }
@@ -301,6 +311,11 @@ namespace PenSync
                 Item("▦  Dama (riyaziyyat)", () => C.SetBackground(BgMode.Grid), bg == BgMode.Grid),
                 Item("☰  Xətli dəftər", () => C.SetBackground(BgMode.Lined), bg == BgMode.Lined),
                 Item("⠿  Nöqtəli", () => C.SetBackground(BgMode.Dots), bg == BgMode.Dots),
+                new Separator(),
+                Item("📐  Millimetrik kağız (mühəndis, memar)", () => C.SetBackground(BgMode.Mm), bg == BgMode.Mm),
+                Item("🔷  İzometrik şəbəkə (3D eskiz)", () => C.SetBackground(BgMode.Iso), bg == BgMode.Iso),
+                Item("🎼  Nota xətləri (musiqi)", () => C.SetBackground(BgMode.Staff), bg == BgMode.Staff),
+                Item("✍️  Xəttatlıq dəftəri (ibtidai sinif)", () => C.SetBackground(BgMode.Hand), bg == BgMode.Hand),
             });
         }
 
@@ -338,6 +353,9 @@ namespace PenSync
             ShowMenu(anchor, new object[]
             {
                 Item("📐  Fiqurlarda bucaqları göstər", () => C.SetShowAngles(!s.ShowAngles), s.ShowAngles),
+                Item("📏  Qələmi saxla → düz xətt (15°-yə yapışır)", () => { s.HoldToLine = !s.HoldToLine; s.Save(); B.HoldToLine = s.HoldToLine; }, s.HoldToLine),
+                Item("🔷  Fiqur tanıma (əl ilə çəkiləni düzəlt)", () => { s.Recognize = !s.Recognize; s.Save(); B.Recognize = s.Recognize; }, s.Recognize),
+                Item("▦  Şəbəkəyə yapışdır (dama / millimetrik fonda)", () => { s.GridSnap = !s.GridSnap; s.Save(); B.GridSnapEnabled = s.GridSnap; }, s.GridSnap),
                 Item("📏  Xətti xətkeşə yapışdır", () => { s.RulerSnap = !s.RulerSnap; s.Save(); }, s.RulerSnap),
                 Item("🖊  Yalnız qələm (barmaq çəkməsin)", () => { s.PenOnly = !s.PenOnly; B.PenOnly = s.PenOnly; s.Save(); }, s.PenOnly),
                 Item("🔍  Böyük düymələr (əlçatanlıq)", () => { s.LargeButtons = !s.LargeButtons; s.Save(); ApplyScale(); }, s.LargeButtons),
@@ -359,31 +377,28 @@ namespace PenSync
         // ------------------------------------------------------------------
         // Rəng palitrası
         // ------------------------------------------------------------------
+        private ColorPanel _colorPanel;
+
         private void BuildColorPopup()
         {
-            var wrap = new WrapPanel { MaxWidth = 6 * 32, Orientation = Orientation.Horizontal };
-            foreach (var hex in Palette)
-            {
-                var c = (Color)ColorConverter.ConvertFromString(hex);
-                var sw = new Button
-                {
-                    Width = 26, Height = 26, Margin = new Thickness(3), Cursor = Cursors.Hand, Focusable = false, ToolTip = hex,
-                    Template = (ControlTemplate)XamlReader.Parse(
-                        "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'>" +
-                        "<Border Background='{TemplateBinding Background}' BorderBrush='White' BorderThickness='1.5' CornerRadius='13'/></ControlTemplate>"),
-                    Background = new SolidColorBrush(c)
-                };
-                sw.Click += (s, e) => { C.SetColor(c); _colorPopup.IsOpen = false; };
-                wrap.Children.Add(sw);
-            }
+            _colorPanel = new ColorPanel(C);
             _colorPopup = new Popup
             {
                 AllowsTransparency = true,
                 StaysOpen = false,
                 PlacementTarget = _btnColor,
-                Child = new Border { Background = Res.Hex("#252526"), BorderBrush = Res.Hex("#666666"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(6), Child = wrap }
+                Child = _colorPanel
             };
         }
+
+        public void OpenColorPanel()
+        {
+            _colorPopup.Placement = MenuPlacement;
+            _colorPopup.IsOpen = true;
+            _colorPanel.Sync();
+        }
+
+        public void SyncColorPanel() { if (_colorPopup.IsOpen) _colorPanel.Sync(); }
 
         // ------------------------------------------------------------------
         // Fiqur ayarları paneli
@@ -394,6 +409,28 @@ namespace PenSync
         private StackPanel _depthGroup;
         private CheckBox _fill;
         private bool _loading;
+        private StackPanel _extraGroup;
+        private TextBlock _extraLabel;
+        private TextBox _extraBox;
+
+        private void ApplyExtra()
+        {
+            var sh = SelectedShape;
+            if (sh == null || _loading) return;
+            string v = _extraBox.Text.Trim();
+            if (sh.Kind == "Funksiya qrafiki")
+            {
+                if (v == sh.Expr) return;
+                try { MathExpr.Compile(v); } catch (Exception ex) { C.Toast("İfadədə xəta: " + ex.Message); return; }
+                Shape(x => x.Expr = v, "expr");
+            }
+            else if (sh.Kind == "Saat siferblatı")
+            {
+                if (v == sh.Time) return;
+                if (!System.Text.RegularExpressions.Regex.IsMatch(v, @"^\d{1,2}:\d{2}$")) { C.Toast("Format: SS:DD, məs. 3:45"); return; }
+                Shape(x => x.Time = v, "time");
+            }
+        }
 
         private ShapeElement SelectedShape =>
             B.Tool == Tool.Select && B.Ink.GetSelectedStrokes().Count == 0 && B.Ink.GetSelectedElements().Count == 1
@@ -444,6 +481,14 @@ namespace PenSync
             wrap.Children.Add(SliderGroup("Dönmə ↻:", -180, 180, out _sR, out _vR, v => Shape(s => s.Rotate = v, "r")));
             wrap.Children.Add(SliderGroup("Əyilim ∠:", -60, 60, out _sK, out _vK, v => Shape(s => s.Skew = v, "k"), 70));
             wrap.Children.Add(SliderGroup("Qalınlıq:", 1, 30, out _sT, out _vT, v => Shape(s => s.Thickness = v, "t"), 65));
+            _extraGroup = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 8, 2) };
+            _extraLabel = new TextBlock { Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
+            _extraBox = new TextBox { MinWidth = 120, FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center };
+            _extraBox.KeyDown += (o, e) => { if (e.Key == Key.Enter) ApplyExtra(); };
+            _extraBox.LostKeyboardFocus += (o, e) => ApplyExtra();
+            _extraGroup.Children.Add(_extraLabel);
+            _extraGroup.Children.Add(_extraBox);
+            wrap.Children.Add(_extraGroup);
             _fill = new CheckBox { Content = "Dolğu", Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), Focusable = false };
             _fill.Click += (s, e) => Shape(sh => sh.Filled = _fill.IsChecked == true, "f");
             wrap.Children.Add(_fill);
@@ -481,6 +526,10 @@ namespace PenSync
             _sR.Value = sh.Rotate; _sK.Value = sh.Skew; _sT.Value = sh.Thickness;
             _fill.IsChecked = sh.Filled;
             _depthGroup.Visibility = sh.Is3D ? Visibility.Visible : Visibility.Collapsed;
+            bool graph = sh.Kind == "Funksiya qrafiki", clock = sh.Kind == "Saat siferblatı";
+            _extraGroup.Visibility = graph || clock ? Visibility.Visible : Visibility.Collapsed;
+            _extraLabel.Text = graph ? "y =" : "Vaxt:";
+            if (!_extraBox.IsKeyboardFocused) _extraBox.Text = graph ? sh.Expr : sh.Time;
             _loading = false;
         }
 
@@ -615,6 +664,9 @@ namespace PenSync
             _btnRedo.IsEnabled = B.Cur.Undo.CanRedo;
             ((TextBlock)_btnPage.Content).Text = $"{B.Index + 1}/{B.Pages.Count}";
             _thickTxt.Text = $"{B.Thickness:0}px";
+            if (_toolBtns.TryGetValue(Tool.Pen, out var penBtn) && penBtn.Content is TextBlock pg) pg.Text = BrushKinds.Icon(B.Brush);
+            _colorDot.Opacity = Math.Max(0.3, B.Opacity);
+            SyncColorPanel();
             _colorDot.Background = new SolidColorBrush(B.Color);
         }
 

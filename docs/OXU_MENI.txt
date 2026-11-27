@@ -1,5 +1,5 @@
 ﻿================================================================================
-                 PENSYNC v9.1 — İSTİFADƏ TƏLİMATI
+                 PENSYNC v9.2 — İSTİFADƏ TƏLİMATI
 ================================================================================
 
 1. KOMPÜTERƏ (WINDOWS 10 / 11) QURAŞDIRMAQ
@@ -27,6 +27,10 @@
    🖱️ İşləmə rejimi (F10) — yazılar ekranda qalır, siçan arxadakı proqramlara klikləyir.
    ✋ Seç — obyektə klikləyin və ya çərçivə çəkin; sürüşdürün, küncündən böyüdün.
    ✏️ Qələm — qrafik planşet / smartbord qələmində təzyiqə həssasdır.
+      Yenidən basın → RƏNG VƏ FIRÇA paneli: 9 fırça (karandaş, fırça, kalliqrafiya,
+      neon, sprey, qırıq / nöqtəli xətt, lazer), rəng seçici, HEX, şəffaflıq,
+      son rənglər, 💧 damcı (ekrandan rəng götür).
+      Düz xətt: xətti çəkib qələmi bir an saxlayın — düzəlir, bucaq 15°-yə yapışır.
    🖍️ Marker   🧹 Pozan (yenidən basın: nöqtəvi ↔ bütöv xətt)   🔤 Mətn   📝 Qeyd
    🔷 Fiqurlar — 14 növ 2D və 6 növ 3D fiqur; daxili bucaqlar avtomatik.
       Seçiləndə panel açılır: ölçü, dərinlik, dönmə, əyilim, qalınlıq, dolğu.
@@ -35,6 +39,8 @@
    ✍️ Əl yazısı → çap mətni
    ◀ 1/3 ▶ Səhifələr — ortadakı düymə aşağıda səhifə zolağını açır (kliklə keçid)
    ▦ Fon: şəffaf, ağ, qara, yaşıl, dama, xətli, nöqtəli
+   🔦 Spotlight / pərdə — ekranın bir hissəsini göstər və ya örtüb tədricən aç.
+   ⏱️ Taymer / saniyəölçən.   📈 Funksiya qrafiki və 🕙 saat — 🔷 Fiqurlar menyusunda.
    ⏺ Səsli video izah (F9) — MP4; bitəndə fayl buferə kopyalanır (WhatsApp-da Ctrl+V).
    💾 PNG / JPG, PDF (bütün səhifələr), buferə kopyala, layihə (.pensync) saxla/aç,
       son lövhəni bərpa et. Layihə faylı telefonda da açılır.

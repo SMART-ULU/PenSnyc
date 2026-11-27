@@ -13,7 +13,7 @@ namespace PenSync
 {
     public enum Tool { Select, Pen, Marker, Eraser, Text, Note, Shape, Ocr }
 
-    public enum BgMode { Transparent, White, Black, Chalk, Grid, Lined, Dots }
+    public enum BgMode { Transparent, White, Black, Chalk, Grid, Lined, Dots, Mm, Iso, Staff, Hand }
 
     public sealed class Page
     {
@@ -46,6 +46,11 @@ namespace PenSync
         public Color Color { get; private set; } = Colors.Red;
         public double Thickness { get; private set; } = 4;
         public bool PenOnly { get; set; }
+        public string Brush { get; private set; } = "pen";
+        public double Opacity { get; private set; } = 1.0;
+        public bool HoldToLine { get; set; } = true;
+        public bool Recognize { get; set; }
+        public bool GridSnapEnabled { get; set; } = true;
         private bool _seeThrough;
 
         /// <summary>Yeni xətt yığılanda çağırılır (xətkeşə yapışdırma üçün).</summary>
@@ -74,8 +79,10 @@ namespace PenSync
 
             Ink.StrokeCollected += (s, e) =>
             {
-                try { StrokeCollectedHook?.Invoke(e.Stroke); } catch (Exception ex) { Log.Error("StrokeHook", ex); }
+                try { OnStrokeCollected(e.Stroke); } catch (Exception ex) { Log.Error("StrokeCollected", ex); }
             };
+            _holdTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(550) };
+            _holdTimer.Tick += (s, e) => { _holdTimer.Stop(); OnHold(); };
 
             Ink.AddHandler(UIElement.PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler(OnDown), true);
             Ink.AddHandler(UIElement.PreviewMouseMoveEvent, new MouseEventHandler(OnMove), true);
@@ -262,6 +269,7 @@ namespace PenSync
         private void OnStrokesChanged(Page p, StrokeCollectionChangedEventArgs e)
         {
             if (p.Undo.IsApplying) return;
+            if (e.Added.All(BrushKinds.IsLaser) && e.Removed.All(BrushKinds.IsLaser)) return;
             var added = new StrokeCollection(e.Added);
             var removed = new StrokeCollection(e.Removed);
             if (added.Count == 0 && removed.Count == 0) return;
@@ -444,9 +452,21 @@ namespace PenSync
             ApplyToSelection(color: c);
         }
 
+        public void SetBrush(string brush)
+        {
+            Brush = brush ?? "pen";
+            ApplyDrawingAttributes();
+        }
+
+        public void SetOpacity(double o)
+        {
+            Opacity = Math.Clamp(o, 0.05, 1);
+            ApplyDrawingAttributes();
+        }
+
         public void SetThickness(double t)
         {
-            Thickness = Math.Max(1, Math.Min(40, t));
+            Thickness = Math.Max(1, Math.Min(60, t));
             ApplyDrawingAttributes();
             ApplyToSelection(thickness: Thickness);
         }
@@ -455,13 +475,14 @@ namespace PenSync
         {
             var da = new DrawingAttributes
             {
-                Color = Color,
+                Color = Color.FromArgb((byte)Math.Round(255 * Math.Clamp(Opacity, 0.05, 1)), Color.R, Color.G, Color.B),
                 FitToCurve = true,
                 IgnorePressure = false,
                 StylusTip = StylusTip.Ellipse,
                 Width = Thickness,
                 Height = Thickness,
             };
+            if (Tool == Tool.Pen) BrushKinds.Configure(da, Brush, Thickness);
             if (Tool == Tool.Marker)
             {
                 da.IsHighlighter = true;
@@ -580,6 +601,53 @@ namespace PenSync
                 {
                     dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, w, h));
                     dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(0x9A, 0xA5, 0xB1)), null, new Point(1.5, 1.5), 1.3, 1.3);
+                });
+                case BgMode.Mm:
+                {
+                    // Millimetrik kağız: 1 sm kafes, 5 mm və 1 mm xətləri
+                    double cm = 96 / 2.54, mm = cm / 10;
+                    return Tile(cm, cm, (dc, w, h) =>
+                    {
+                        dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0xFF, 0xFD, 0xF7)), null, new Rect(0, 0, w, h));
+                        var p1 = new Pen(new SolidColorBrush(Color.FromArgb(64, 240, 140, 90)), 0.5);
+                        var p5 = new Pen(new SolidColorBrush(Color.FromArgb(115, 240, 140, 90)), 0.8);
+                        var p10 = new Pen(new SolidColorBrush(Color.FromArgb(190, 230, 110, 60)), 1.1);
+                        for (int i = 0; i < 10; i++)
+                        {
+                            var pen = i == 0 ? p10 : i == 5 ? p5 : p1;
+                            dc.DrawLine(pen, new Point(i * mm, 0), new Point(i * mm, h));
+                            dc.DrawLine(pen, new Point(0, i * mm), new Point(w, i * mm));
+                        }
+                    });
+                }
+                case BgMode.Iso:
+                {
+                    double a = 28, hh = 2 * a * Math.Tan(Math.PI / 6);
+                    return Tile(a, hh, (dc, w, h) =>
+                    {
+                        dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, w, h));
+                        var pen = new Pen(new SolidColorBrush(Color.FromArgb(90, 90, 140, 200)), 0.8);
+                        dc.DrawLine(pen, new Point(0, 0), new Point(0, h));
+                        dc.DrawLine(pen, new Point(0, 0), new Point(w, h / 2));
+                        dc.DrawLine(pen, new Point(0, h / 2), new Point(w, h));
+                        dc.DrawLine(pen, new Point(0, h / 2), new Point(w, 0));
+                        dc.DrawLine(pen, new Point(0, h), new Point(w, h / 2));
+                    });
+                }
+                case BgMode.Staff: return Tile(200, 110, (dc, w, h) =>
+                {
+                    dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, w, h));
+                    var pen = new Pen(new SolidColorBrush(Color.FromArgb(140, 40, 40, 40)), 1);
+                    for (int k = 0; k < 5; k++) dc.DrawLine(pen, new Point(0, 30.5 + k * 10), new Point(w, 30.5 + k * 10));
+                });
+                case BgMode.Hand: return Tile(200, 72, (dc, w, h) =>
+                {
+                    dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, w, h));
+                    var solid = new Pen(new SolidColorBrush(Color.FromArgb(140, 80, 130, 200)), 1);
+                    var dash = new Pen(new SolidColorBrush(Color.FromArgb(115, 80, 130, 200)), 1) { DashStyle = new DashStyle(new double[] { 6, 5 }, 0) };
+                    dc.DrawLine(solid, new Point(0, 14.5), new Point(w, 14.5));
+                    dc.DrawLine(dash, new Point(0, 34.5), new Point(w, 34.5));
+                    dc.DrawLine(solid, new Point(0, 54.5), new Point(w, 54.5));
                 });
                 default: return null;
             }
@@ -714,6 +782,7 @@ namespace PenSync
                 case Tool.Marker:
                 case Tool.Select:
                     BeginGesture();
+                    if (Tool == Tool.Pen || Tool == Tool.Marker) StartDrawTracking(pt);
                     if (Tool == Tool.Eraser) EraseElementsAt(pt);
                     break;
 
@@ -731,6 +800,7 @@ namespace PenSync
 
                 case Tool.Shape when PendingShape != null:
                 {
+                    pt = GridSnap(pt);
                     _start = pt;
                     _drawingShape = new ShapeElement
                     {
@@ -770,6 +840,8 @@ namespace PenSync
         private void OnMove(object sender, MouseEventArgs e)
         {
             var pt = e.GetPosition(Ink);
+            if (_drawingShape != null) pt = GridSnap(pt);
+            if (_drawPts != null && e.LeftButton == MouseButtonState.Pressed) TrackDraw(pt);
             if (_drawingShape != null)
             {
                 double w = Math.Abs(pt.X - _start.X), h = Math.Abs(pt.Y - _start.Y);
@@ -835,8 +907,168 @@ namespace PenSync
                 OcrRegionSelected?.Invoke(r.Width < 12 && r.Height < 12 ? (Rect?)null : r);
                 return;
             }
-            EndGesture();
+            _holdTimer.Stop();
+            // Qrup InkCanvas xətti əlavə etdikdən SONRA bağlanmalıdır (fırça əvəzlənməsi eyni addımda qalsın)
+            EndGestureLater();
         }
+
+        // ==================================================================
+        // Xəttin emalı: lazer, düz xətt, fiqur tanıma, xüsusi fırçalar
+        // ==================================================================
+        private readonly System.Windows.Threading.DispatcherTimer _holdTimer;
+        private List<Point> _drawPts;
+        private Point _lastHoldPt;
+        private bool _straight;
+        private Line _straightPreview;
+
+        private void StartDrawTracking(Point pt)
+        {
+            _drawPts = new List<Point> { pt };
+            _lastHoldPt = pt;
+            _straight = false;
+            RemoveStraightPreview();
+            if (HoldToLine && !(Tool == Tool.Pen && Brush == "laser")) { _holdTimer.Stop(); _holdTimer.Start(); }
+        }
+
+        private void TrackDraw(Point pt)
+        {
+            _drawPts.Add(pt);
+            if (_straight && _straightPreview != null)
+            {
+                var end = ShapeRecognizer.SnapAngle(_drawPts[0], GridSnap(pt));
+                _straightPreview.X2 = end.X; _straightPreview.Y2 = end.Y;
+                return;
+            }
+            if ((pt - _lastHoldPt).Length > 4) { _lastHoldPt = pt; if (HoldToLine) { _holdTimer.Stop(); _holdTimer.Start(); } }
+        }
+
+        private void OnHold()
+        {
+            if (_drawPts == null || _straight || _drawPts.Count < 2) return;
+            Point a = _drawPts[0], b = _drawPts[^1];
+            double len = (b - a).Length;
+            if (len < 30) return;
+            double dev = 0;
+            Vector d = b - a;
+            foreach (var q in _drawPts)
+            {
+                double t = Math.Clamp(Vector.Multiply(q - a, d) / d.LengthSquared, 0, 1);
+                dev = Math.Max(dev, (q - (a + d * t)).Length);
+            }
+            if (dev > Math.Max(14, 0.18 * len)) return; // dairə çəkərkən dayananda pozulmasın
+            _straight = true;
+            var ga = GridSnap(a);
+            var gb = ShapeRecognizer.SnapAngle(ga, GridSnap(b));
+            _drawPts[0] = ga;
+            _straightPreview = new Line
+            {
+                X1 = ga.X, Y1 = ga.Y, X2 = gb.X, Y2 = gb.Y,
+                Stroke = new SolidColorBrush(Color), StrokeThickness = Math.Max(2, Thickness),
+                StrokeDashArray = new DoubleCollection { 2, 1.5 }, Opacity = 0.8
+            };
+            _overlayLayer.Children.Add(_straightPreview);
+        }
+
+        private void RemoveStraightPreview()
+        {
+            if (_straightPreview != null) { _overlayLayer.Children.Remove(_straightPreview); _straightPreview = null; }
+        }
+
+        public double GridStep()
+        {
+            if (!GridSnapEnabled) return 0;
+            return Cur.Bg switch
+            {
+                BgMode.Grid or BgMode.Dots => 25,
+                BgMode.Mm => 96 / 2.54 / 2, // 5 mm
+                BgMode.Iso => 28,
+                _ => 0
+            };
+        }
+
+        public Point GridSnap(Point p)
+        {
+            double st = GridStep();
+            return st <= 0 ? p : new Point(Math.Round(p.X / st) * st, Math.Round(p.Y / st) * st);
+        }
+
+        private void OnStrokeCollected(Stroke s)
+        {
+            _holdTimer.Stop();
+            bool straight = _straight;
+            var pts = _drawPts;
+            _straight = false; _drawPts = null;
+            RemoveStraightPreview();
+
+            // Lazer: lövhəyə yazılmır, 1.5 saniyədə solur
+            if (BrushKinds.IsLaser(s))
+            {
+                Ink.Strokes.Remove(s);
+                var ls = new BrushStroke(s.StylusPoints.Clone(), s.DrawingAttributes.Clone());
+                var pres = new InkPresenter { IsHitTestVisible = false };
+                pres.Strokes.Add(ls);
+                _overlayLayer.Children.Add(pres);
+                var anim = new System.Windows.Media.Animation.DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(1500)) { BeginTime = TimeSpan.FromMilliseconds(300) };
+                anim.Completed += (o, e) => _overlayLayer.Children.Remove(pres);
+                pres.BeginAnimation(UIElement.OpacityProperty, anim);
+                return;
+            }
+
+            StrokeCollectedHook?.Invoke(s); // xətkeşə yapışdırma
+
+            if (straight && pts != null && pts.Count > 1)
+            {
+                var a = pts[0];
+                var b = ShapeRecognizer.SnapAngle(a, GridSnap(pts[^1]));
+                var da = s.DrawingAttributes.Clone(); da.FitToCurve = false;
+                s.DrawingAttributes = da;
+                s.StylusPoints = new StylusPointCollection { new StylusPoint(a.X, a.Y, 0.5f), new StylusPoint(b.X, b.Y, 0.5f) };
+            }
+            else if (Recognize && Tool == Tool.Pen && !s.DrawingAttributes.IsHighlighter)
+            {
+                var r = ShapeRecognizer.Recognize(s.StylusPoints.Select(p => p.ToPoint()).ToList());
+                if (r != null)
+                {
+                    if (r.Kind == "line")
+                    {
+                        var b = ShapeRecognizer.SnapAngle(r.A, r.B);
+                        var da = s.DrawingAttributes.Clone(); da.FitToCurve = false;
+                        s.DrawingAttributes = da;
+                        s.StylusPoints = new StylusPointCollection { new StylusPoint(r.A.X, r.A.Y, 0.5f), new StylusPoint(b.X, b.Y, 0.5f) };
+                    }
+                    else
+                    {
+                        var box = r.Box;
+                        if (r.Kind == "ellipse" && Math.Abs(box.Width - box.Height) < 0.12 * Math.Max(box.Width, box.Height))
+                        {
+                            double dd = (box.Width + box.Height) / 2;
+                            box = new Rect(box.X + (box.Width - dd) / 2, box.Y + (box.Height - dd) / 2, dd, dd);
+                        }
+                        var sh = new ShapeElement();
+                        sh.SetState(new ShapeState
+                        {
+                            Kind = r.Kind == "ellipse" ? "Çevrə / Ellips" : r.Kind == "rect" ? "Düzbucaqlı" : "Çoxbucaqlı",
+                            Width = Math.Max(10, box.Width), Height = Math.Max(10, box.Height), Depth = 70,
+                            Color = Color.ToString(), Thickness = Math.Max(2, Thickness), Poly = r.Poly
+                        });
+                        Ink.Strokes.Remove(s);
+                        AddElement(sh, box.X, box.Y);
+                        return;
+                    }
+                }
+            }
+
+            // Xüsusi fırça: adi xətti xüsusi çəkilən xətlə əvəz et (eyni geri al addımında)
+            string brush = BrushKinds.Of(s.DrawingAttributes);
+            if (brush != "pen" && brush != "calli" && !(s is BrushStroke) && Ink.Strokes.Contains(s))
+            {
+                var bs = new BrushStroke(s.StylusPoints, s.DrawingAttributes);
+                int idx = Ink.Strokes.IndexOf(s);
+                Ink.Strokes.Remove(s);
+                Ink.Strokes.Insert(Math.Min(idx, Ink.Strokes.Count), bs);
+            }
+        }
+
 
         private void BeginGesture()
         {

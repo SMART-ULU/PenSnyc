@@ -234,7 +234,7 @@ namespace PenSync
         // {app:"PenSync", format:1, pages:[{bg, items:[stroke|shape|text|image]}]}
         // Koordinatlar DIP / CSS piksel ilə — hər iki platformada eyni ölçü.
         // ==================================================================
-        private static readonly string[] BgNames = { "transparent", "white", "black", "chalk", "grid", "lined", "dots" };
+        private static readonly string[] BgNames = { "transparent", "white", "black", "chalk", "grid", "lined", "dots", "mm", "iso", "staff", "hand" };
 
         private static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
 
@@ -270,7 +270,10 @@ namespace PenSync
                         w.WriteString("type", "stroke");
                         w.WriteString("tool", da.IsHighlighter ? "marker" : "pen");
                         w.WriteString("color", Hex(da.Color));
-                        w.WriteNumber("size", R1(da.IsHighlighter ? da.Width / 2.2 : da.Width));
+                        string brush = BrushKinds.Of(da);
+                        if (!da.IsHighlighter && brush != "pen") w.WriteString("brush", brush);
+                        if (da.Color.A < 250) w.WriteNumber("opacity", Math.Round(da.Color.A / 255.0, 2));
+                        w.WriteNumber("size", R1(da.IsHighlighter ? da.Width / 2.2 : BrushKinds.SizeOf(da)));
                         w.WriteStartArray("pts");
                         foreach (var sp in s.StylusPoints) { w.WriteNumberValue(R1(sp.X)); w.WriteNumberValue(R1(sp.Y)); w.WriteNumberValue(Math.Round(sp.PressureFactor, 2)); }
                         w.WriteEndArray();
@@ -289,6 +292,9 @@ namespace PenSync
                                 w.WriteNumber("depth", R1(st.Depth)); w.WriteNumber("rot", st.Rotate); w.WriteNumber("skew", st.Skew);
                                 w.WriteString("color", Hex(sh.StrokeColor)); w.WriteNumber("size", st.Thickness);
                                 w.WriteBoolean("flipX", st.FlipX); w.WriteBoolean("flipY", st.FlipY); w.WriteBoolean("fill", st.Filled);
+                                if (st.Poly != null) { w.WriteStartArray("poly"); foreach (var v in st.Poly) w.WriteNumberValue(v); w.WriteEndArray(); }
+                                if (st.Kind == "Funksiya qrafiki") { w.WriteString("expr", st.Expr); w.WriteNumber("xr", st.XRange); }
+                                if (st.Kind == "Saat siferblatı") w.WriteString("time", st.Time);
                                 w.WriteEndObject();
                                 break;
                             case TextBox tb:
@@ -375,9 +381,18 @@ namespace PenSync
             if (pts.Count == 1) pts.Add(new StylusPoint(pts[0].X + 0.5, pts[0].Y + 0.5, pts[0].PressureFactor));
             double size = Math.Max(1, D(it["size"], 4));
             bool marker = (string)it["tool"] == "marker";
+            string brush = (string)it["brush"] ?? "pen";
+            var baseColor = ParseColor((string)it["color"], Colors.Red);
+            byte alpha = (byte)Math.Round(255 * Math.Clamp(D(it["opacity"], 1), 0.05, 1));
+            if (!marker)
+            {
+                var bda = new DrawingAttributes { Color = Color.FromArgb(alpha, baseColor.R, baseColor.G, baseColor.B) };
+                BrushKinds.Configure(bda, brush, size);
+                return brush == "pen" || brush == "calli" ? new Stroke(pts, bda) : new BrushStroke(pts, bda);
+            }
             var da = new DrawingAttributes
             {
-                Color = ParseColor((string)it["color"], Colors.Red),
+                Color = baseColor,
                 FitToCurve = true,
                 Width = marker ? size * 2.2 : size,
                 Height = marker ? size * 5 : size,
@@ -398,7 +413,9 @@ namespace PenSync
                 Depth = D(it["depth"], 70), Rotate = D(it["rot"]), Skew = D(it["skew"]),
                 Color = (string)it["color"] ?? "#FF3B30", Thickness = Math.Max(1, D(it["size"], 4)),
                 FlipX = it["flipX"]?.GetValue<bool>() ?? false, FlipY = it["flipY"]?.GetValue<bool>() ?? false,
-                Filled = it["fill"]?.GetValue<bool>() ?? false
+                Filled = it["fill"]?.GetValue<bool>() ?? false,
+                Poly = (it["poly"] as JsonArray)?.Select(n => D(n)).ToArray(),
+                Expr = (string)it["expr"], Time = (string)it["time"], XRange = D(it["xr"], 10)
             });
             InkCanvas.SetLeft(sh, D(it["x"])); InkCanvas.SetTop(sh, D(it["y"]));
             return sh;

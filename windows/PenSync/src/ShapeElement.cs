@@ -21,6 +21,10 @@ namespace PenSync
         public bool FlipX { get; set; }
         public bool FlipY { get; set; }
         public bool Filled { get; set; }
+        public double[] Poly { get; set; }
+        public string Expr { get; set; }
+        public string Time { get; set; }
+        public double XRange { get; set; }
     }
 
     /// <summary>
@@ -33,7 +37,7 @@ namespace PenSync
         {
             "Düz xətt", "Ox (vektor)", "İkitərəfli ox", "Düzbucaqlı", "Çevrə / Ellips", "Üçbucaq",
             "Düzbucaqlı üçbucaq", "Paraleloqram", "Trapesiya", "Romb", "Beşbucaqlı", "Altıbucaqlı",
-            "Koordinat (XY)", "Transportir"
+            "Koordinat (XY)", "Transportir", "Ölçü xətti", "Saat siferblatı"
         };
         public static readonly string[] Kinds3D =
         {
@@ -46,6 +50,13 @@ namespace PenSync
         private string _kind = "Düzbucaqlı";
         private double _depth = 70, _rotate, _skew, _thickness = 4;
         private bool _flipX, _flipY, _filled;
+        private double[] _poly;
+        private string _expr = "x^2 - 3", _time = "10:10";
+        private double _xRange = 10;
+        public double[] Poly { get => _poly; set { _poly = value; InvalidateVisual(); } }
+        public string Expr { get => _expr; set { _expr = value; InvalidateVisual(); } }
+        public string Time { get => _time; set { _time = value; InvalidateVisual(); } }
+        public double XRange { get => _xRange; set { _xRange = Math.Max(1, value); InvalidateVisual(); } }
         private Color _color = Colors.Red;
 
         public string Kind { get => _kind; set { _kind = value; InvalidateVisual(); } }
@@ -59,7 +70,7 @@ namespace PenSync
         public Color StrokeColor { get => _color; set { _color = value; InvalidateVisual(); } }
 
         public bool Is3D => _kind.StartsWith("3D", StringComparison.Ordinal);
-        public bool IsLineLike => _kind == "Düz xətt" || _kind == "Ox (vektor)" || _kind == "İkitərəfli ox";
+        public bool IsLineLike => _kind == "Düz xətt" || _kind == "Ox (vektor)" || _kind == "İkitərəfli ox" || _kind == "Ölçü xətti";
 
         public ShapeElement()
         {
@@ -70,7 +81,8 @@ namespace PenSync
         public ShapeState GetState() => new ShapeState
         {
             Kind = _kind, Width = Width, Height = Height, Depth = _depth, Rotate = _rotate, Skew = _skew,
-            Color = _color.ToString(CultureInfo.InvariantCulture), Thickness = _thickness, FlipX = _flipX, FlipY = _flipY, Filled = _filled
+            Color = _color.ToString(CultureInfo.InvariantCulture), Thickness = _thickness, FlipX = _flipX, FlipY = _flipY, Filled = _filled,
+            Poly = _poly, Expr = _expr, Time = _time, XRange = _xRange
         };
 
         public void SetState(ShapeState s)
@@ -78,6 +90,7 @@ namespace PenSync
             _kind = s.Kind; Width = s.Width; Height = s.Height; _depth = s.Depth; _rotate = s.Rotate; _skew = s.Skew;
             try { _color = (Color)ColorConverter.ConvertFromString(s.Color); } catch { _color = Colors.Red; }
             _thickness = s.Thickness; _flipX = s.FlipX; _flipY = s.FlipY; _filled = s.Filled;
+            _poly = s.Poly; if (s.Expr != null) _expr = s.Expr; if (s.Time != null) _time = s.Time; if (s.XRange > 0) _xRange = s.XRange;
             InvalidateVisual();
         }
 
@@ -137,7 +150,7 @@ namespace PenSync
             _dc = null;
         }
 
-        private bool IsCurved => _kind is "Çevrə / Ellips" or "3D Silindr" or "3D Konus" or "3D Sfera" or "Transportir";
+        private bool IsCurved => _kind is "Çevrə / Ellips" or "3D Silindr" or "3D Konus" or "3D Sfera" or "Transportir" or "Saat siferblatı" or "Funksiya qrafiki";
 
         private void Draw(double W, double H, bool suppressAngles)
         {
@@ -166,6 +179,70 @@ namespace PenSync
                 }
                 case "Düzbucaqlı":
                     Polygon(angles, P(0, 0), P(W, 0), P(W, H), P(0, H));
+                    break;
+                case "Çoxbucaqlı":
+                {
+                    if (_poly == null || _poly.Length < 6) break;
+                    var pts = new Point[_poly.Length / 2];
+                    for (int i = 0; i < pts.Length; i++) pts[i] = P(_poly[i * 2] * W, _poly[i * 2 + 1] * H);
+                    Polygon(angles, pts);
+                    break;
+                }
+                case "Ölçü xətti":
+                {
+                    var a = P(_flipX ? W : 0, _flipY ? H : 0);
+                    var b = P(_flipX ? 0 : W, _flipY ? 0 : H);
+                    Vector u = b - a;
+                    double len = u.Length;
+                    if (len < 2) break;
+                    u /= len;
+                    var nrm = new Vector(-u.Y, u.X);
+                    double e = 10 + _thickness;
+                    var thin = new Pen(_pen.Brush, Math.Max(1, _thickness * 0.7)); thin.Freeze();
+                    _dc.DrawLine(thin, a + nrm * e, a - nrm * e);
+                    _dc.DrawLine(thin, b + nrm * e, b - nrm * e);
+                    Line(a, b); ArrowHead(a, b); ArrowHead(b, a);
+                    double cm = len / (96 / 2.54);
+                    string txt = cm >= 100 ? (cm / 100).ToString("0.00", CultureInfo.InvariantCulture) + " m" : cm.ToString("0.0", CultureInfo.InvariantCulture) + " sm";
+                    double ang = Math.Atan2(u.Y, u.X) * 180 / Math.PI;
+                    if (ang > 90 || ang < -90) ang += 180;
+                    var mid = new Point((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+                    var ft = new FormattedText(txt, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, BadgeFace, Math.Max(12, 10 + _thickness), _pen.Brush, _ppd);
+                    _dc.PushTransform(new RotateTransform(ang, mid.X, mid.Y));
+                    _dc.DrawRectangle(LabelBg, null, new Rect(mid.X - ft.Width / 2 - 4, mid.Y - ft.Height - 6 - _thickness, ft.Width + 8, ft.Height + 2));
+                    _dc.DrawText(ft, new Point(mid.X - ft.Width / 2, mid.Y - ft.Height - 5 - _thickness));
+                    _dc.Pop();
+                    break;
+                }
+                case "Saat siferblatı":
+                {
+                    double r = Math.Min(W, H) / 2;
+                    var c = new Point(W / 2, H / 2);
+                    _dc.DrawEllipse(_fill ?? LabelBg, _pen, c, r, r);
+                    for (int m = 0; m < 60; m++)
+                    {
+                        double a = m * Math.PI / 30, l = m % 5 == 0 ? 0.12 : 0.05;
+                        var tp = new Pen(_pen.Brush, m % 5 == 0 ? 2.5 : 1); tp.Freeze();
+                        _dc.DrawLine(tp, new Point(c.X + Math.Sin(a) * r * (1 - l), c.Y - Math.Cos(a) * r * (1 - l)), new Point(c.X + Math.Sin(a) * r * 0.97, c.Y - Math.Cos(a) * r * 0.97));
+                    }
+                    for (int hh = 1; hh <= 12; hh++)
+                    {
+                        double a = hh * Math.PI / 6;
+                        var ft = new FormattedText(hh.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, BadgeFace, Math.Max(10, r * 0.16), _pen.Brush, _ppd);
+                        _dc.DrawText(ft, new Point(c.X + Math.Sin(a) * r * 0.74 - ft.Width / 2, c.Y - Math.Cos(a) * r * 0.74 - ft.Height / 2));
+                    }
+                    var parts = (_time ?? "10:10").Split(':');
+                    int.TryParse(parts[0], out int hr); int mn = 0; if (parts.Length > 1) int.TryParse(parts[1], out mn);
+                    double ha = ((hr % 12) + mn / 60.0) * Math.PI / 6, ma = mn * Math.PI / 30;
+                    var hp = new Pen(_pen.Brush, Math.Max(3, r * 0.06)) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }; hp.Freeze();
+                    var mp = new Pen(_pen.Brush, Math.Max(2, r * 0.035)) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }; mp.Freeze();
+                    _dc.DrawLine(hp, c, new Point(c.X + Math.Sin(ha) * r * 0.5, c.Y - Math.Cos(ha) * r * 0.5));
+                    _dc.DrawLine(mp, c, new Point(c.X + Math.Sin(ma) * r * 0.8, c.Y - Math.Cos(ma) * r * 0.8));
+                    _dc.DrawEllipse(_pen.Brush, null, c, Math.Max(3, r * 0.05), Math.Max(3, r * 0.05));
+                    break;
+                }
+                case "Funksiya qrafiki":
+                    DrawGraph(W, H);
                     break;
                 case "Üçbucaq":
                     Polygon(angles, P(W / 2, 0), P(0, H), P(W, H));
@@ -491,6 +568,51 @@ namespace PenSync
             double dist = Math.Min(38, Math.Max(22, Math.Min(m1, m2) * 0.42));
             var lp = v + bis * dist;
             Badge(new Point(lp.X - 14, lp.Y - 9), Deg(deg));
+        }
+
+        private static readonly Brush LabelBg = Frozen(new SolidColorBrush(Color.FromArgb(0xE6, 0xFF, 0xFF, 0xFF)));
+
+        private void DrawGraph(double W, double H)
+        {
+            double xr = _xRange, unit = W / (2 * xr), yr = H / 2 / unit;
+            _dc.PushClip(new RectangleGeometry(new Rect(0, 0, W, H)));
+            var grid = new Pen(Frozen(new SolidColorBrush(Color.FromArgb(64, 120, 160, 200))), 1); grid.Freeze();
+            for (int k = -(int)Math.Floor(xr); k <= xr; k++) { double X = W / 2 + k * unit; _dc.DrawLine(grid, new Point(X, 0), new Point(X, H)); }
+            for (int k = -(int)Math.Floor(yr); k <= yr; k++) { double Y = H / 2 - k * unit; _dc.DrawLine(grid, new Point(0, Y), new Point(W, Y)); }
+            var axis = new Pen(Brushes.Black, 1.5); axis.Freeze();
+            _dc.DrawLine(axis, new Point(0, H / 2), new Point(W, H / 2));
+            _dc.DrawLine(axis, new Point(W / 2, H), new Point(W / 2, 0));
+            int step = unit < 18 ? 5 : unit < 32 ? 2 : 1;
+            var face = new Typeface("Segoe UI");
+            for (int k = -(int)Math.Floor(xr); k <= xr; k++)
+                if (k != 0 && k % step == 0) _dc.DrawText(new FormattedText(k.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 11, Brushes.Black, _ppd), new Point(W / 2 + k * unit - 4, H / 2 + 2));
+            for (int k = -(int)Math.Floor(yr); k <= yr; k++)
+                if (k != 0 && k % step == 0) _dc.DrawText(new FormattedText(k.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 11, Brushes.Black, _ppd), new Point(W / 2 + 4, H / 2 - k * unit - 7));
+            Func<double, double> f = null;
+            try { f = MathExpr.Compile(_expr); } catch { }
+            if (f != null)
+            {
+                var g = new StreamGeometry();
+                using (var c = g.Open())
+                {
+                    bool pen = false; double prevY = 0;
+                    for (double px = 0; px <= W; px += 1)
+                    {
+                        double y = f((px - W / 2) / unit), Y = H / 2 - y * unit;
+                        if (double.IsNaN(y) || double.IsInfinity(y)) { pen = false; continue; }
+                        if (pen && Math.Abs(Y - prevY) > H * 2) pen = false;
+                        if (!pen) { c.BeginFigure(new Point(px, Y), false, false); pen = true; } else c.LineTo(new Point(px, Y), true, true);
+                        prevY = Y;
+                    }
+                }
+                g.Freeze();
+                _dc.DrawGeometry(null, new Pen(_pen.Brush, _thickness) { LineJoin = PenLineJoin.Round }, g);
+            }
+            _dc.Pop();
+            var label = new FormattedText("y = " + _expr, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, BadgeFace, 15, _pen.Brush, _ppd);
+            _dc.DrawRectangle(LabelBg, null, new Rect(6, 6, label.Width + 10, label.Height + 4));
+            _dc.DrawText(label, new Point(11, 8));
+            _dc.DrawRectangle(null, new Pen(new SolidColorBrush(Color.FromArgb(64, 0, 0, 0)), 1), new Rect(0, 0, W, H));
         }
 
         private static readonly Brush BadgeBg = Frozen(new SolidColorBrush(Color.FromArgb(0xCC, 0x1E, 0x1E, 0x1E)));

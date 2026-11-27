@@ -2,6 +2,25 @@
 ================================================================================
 Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
 
+v9.2  (2026-11) — rəssamlar, dizaynerlər, memarlar və bütün fənn müəllimləri üçün
+  RƏNG VƏ FIRÇA
+  + 9 fırça: qələm, karandaş, fırça (uclarda incələn), kalliqrafiya, neon, sprey,
+    qırıq xətt, nöqtəli xətt, lazer (1.5 saniyəyə yox olur — izah üçün).
+  + Tam rəng seçici (çalar + doyma/parlaqlıq), HEX kodu, şəffaflıq, 24 rənglik palitra,
+    son 10 rəng, 💧 damcı — ekrandan / lövhədən rəng götürmək. Qalınlıq 60-a qədər.
+  PEŞƏKAR ÇƏKMƏ
+  + Qələmi bir an saxla → xətt düzəlir, bucaq 15°-yə yapışır (0°, 15°, 30°, 45°, 90°...).
+  + Fiqur tanıma: əl ilə çəkilmiş dairə, düzbucaqlı, üçbucaq, çoxbucaqlı → dəqiq fiqur
+    (bucaqları ilə). ⚙ / ☰ menyusundan açılır.
+  + Ölçü xətti (uzunluq sm / m ilə), şəbəkəyə yapışma (dama, millimetrik, izometrik).
+  + Yeni fonlar: millimetrik kağız, izometrik şəbəkə, nota xətləri, xəttatlıq dəftəri.
+  MÜƏLLİM ALƏTLƏRİ
+  + 🔦 Spotlight (yalnız bir dairəni işıqlandır) və pərdə (cavabı örtüb tədricən aç).
+  + ⏱️ Taymer (1/3/5/10 dəq, siqnal) və saniyəölçən.
+  + 📈 Funksiya qrafiki: y = x^2 - 3, sin(x), 2x+1, sqrt(x)... ox və bölgülərlə.
+  + 🕙 Saat siferblatı (vaxtı dəyişmək olur) — saatı öyrətmək üçün.
+  + Bütün yeniliklər ortaq layihə faylında saxlanılır (Windows ↔ Android).
+
 v9.1  (2026-11)
   + Səhifə zolağı ekranın ən aşağısında: kiçik şəkillər, toxun/klik — istənilən səhifəyə keç,
     yeni / sil / sola-sağa köçür. Səhifə dəyişəndə avtomatik açılır.
