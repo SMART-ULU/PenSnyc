@@ -32,7 +32,7 @@ jobs:
         run: |
           $pkg = "PenSync_v9_Windows"
           New-Item -ItemType Directory -Path "$pkg/app" -Force | Out-Null
-          Copy-Item out/PenSync.exe "$pkg/app/"
+          Copy-Item out/PenSync.exe, windows/PenSync/Assets/PenSync.ico "$pkg/app/"
           Copy-Item windows/installer/install.ps1, windows/installer/uninstall.ps1 "$pkg/app/"
           Copy-Item "windows/installer/Qurasdir_(Install).bat", "windows/installer/Sil_(Uninstall).bat", "windows/installer/Birbasa_Islet_(Portable).bat" $pkg
           Copy-Item docs/OXU_MENI.txt, docs/DEYISIKLIKLER.txt $pkg

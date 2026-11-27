@@ -27,7 +27,7 @@
 
   <!-- Linux-da yalnız kompilyasiya yoxlaması üçün: WPF istinad kitabxanaları NuGet-dən -->
   <ItemGroup Condition="'$(OS)' != 'Windows_NT'">
-    <Reference Include="$(NuGetPackageRoot)microsoft.windowsdesktop.app.ref/8.0.34/ref/net8.0/*.dll" />
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
   </ItemGroup>
 
   <ItemGroup>

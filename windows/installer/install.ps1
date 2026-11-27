@@ -35,6 +35,8 @@ Remove-Item "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EkranLovh
 New-Item -ItemType Directory -Path $installDir -Force | Out-Null
 Copy-Item $exeSrc (Join-Path $installDir "PenSync.exe") -Force
 Copy-Item (Join-Path $src "uninstall.ps1") (Join-Path $installDir "uninstall.ps1") -Force
+$icoSrc = Join-Path $src "PenSync.ico"
+if (Test-Path $icoSrc) { Copy-Item $icoSrc (Join-Path $installDir "PenSync.ico") -Force }
 $sil = Join-Path $root "Sil_(Uninstall).bat"
 if (Test-Path $sil) { Copy-Item $sil (Join-Path $installDir "Sil.bat") -Force }
 foreach ($doc in @("OXU_MENI.txt", "DEYISIKLIKLER.txt")) {
@@ -44,6 +46,8 @@ foreach ($doc in @("OXU_MENI.txt", "DEYISIKLIKLER.txt")) {
 $exe = Join-Path $installDir "PenSync.exe"
 if (-not (Test-Path $exe)) { Write-Host "[XETA] Fayllar kopyalanmadi."; exit 1 }
 Unblock-File $exe -ErrorAction SilentlyContinue
+$ico = Join-Path $installDir "PenSync.ico"
+$iconLoc = if (Test-Path $ico) { "$ico,0" } else { "$exe,0" }
 
 # 4) Simcələr
 $ws = New-Object -ComObject WScript.Shell
@@ -53,7 +57,7 @@ foreach ($lnkPath in @((Join-Path $desktop "PenSync.lnk"), (Join-Path $menu "Pen
     $sc = $ws.CreateShortcut($lnkPath)
     $sc.TargetPath = $exe
     $sc.WorkingDirectory = $installDir
-    $sc.IconLocation = "$exe,0"
+    $sc.IconLocation = $iconLoc
     $sc.Description = "PenSync v9 — klik: qələm dərhal aktiv olur"
     $sc.Save()
 }
@@ -69,7 +73,7 @@ New-Item -Path "$cls\.pensync" -Force | Out-Null
 Set-ItemProperty -Path "$cls\.pensync" -Name "(default)" -Value "PenSync.Project"
 New-Item -Path "$cls\PenSync.Project\DefaultIcon" -Force | Out-Null
 Set-ItemProperty -Path "$cls\PenSync.Project" -Name "(default)" -Value "PenSync layihəsi"
-Set-ItemProperty -Path "$cls\PenSync.Project\DefaultIcon" -Name "(default)" -Value "$exe,0"
+Set-ItemProperty -Path "$cls\PenSync.Project\DefaultIcon" -Name "(default)" -Value $iconLoc
 New-Item -Path "$cls\PenSync.Project\shell\open\command" -Force | Out-Null
 Set-ItemProperty -Path "$cls\PenSync.Project\shell\open\command" -Name "(default)" -Value "`"$exe`" `"%1`""
 
@@ -78,7 +82,7 @@ $reg = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PenSync"
 New-Item -Path $reg -Force | Out-Null
 $size = [int]((Get-Item $exe).Length / 1024)
 Set-ItemProperty -Path $reg -Name "DisplayName" -Value "PenSync v9"
-Set-ItemProperty -Path $reg -Name "DisplayIcon" -Value "$exe,0"
+Set-ItemProperty -Path $reg -Name "DisplayIcon" -Value $iconLoc
 Set-ItemProperty -Path $reg -Name "DisplayVersion" -Value "9.0.0"
 Set-ItemProperty -Path $reg -Name "Publisher" -Value "PenSync"
 Set-ItemProperty -Path $reg -Name "InstallLocation" -Value $installDir
