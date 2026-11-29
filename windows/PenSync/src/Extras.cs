@@ -502,6 +502,7 @@ namespace PenSync
             Content = canvas;
             Loaded += (s, e) => { Native.PlacePixels(this, m.Bounds); Activate(); };
             KeyDown += (s, e) => { if (e.Key == Key.Escape) DialogResult = false; };
+            MouseRightButtonUp += (s, e) => DialogResult = false; // sağ klik — ləğv
             MouseMove += (s, e) =>
             {
                 var p = e.GetPosition(canvas);

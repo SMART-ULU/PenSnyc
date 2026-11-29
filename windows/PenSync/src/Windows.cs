@@ -383,17 +383,21 @@ namespace PenSync
     // ======================================================================
     public sealed class SnipWindow : Window
     {
+        public enum SnipAction { Board, Clipboard, Save }
         private readonly BitmapSource _shot;
         private readonly Native.Monitor _mon;
         private readonly Canvas _canvas;
         private readonly Rectangle _sel;
         private readonly System.Windows.Shapes.Path _shade;
+        private readonly Border _size, _bar;
         private Point _start;
+        private Rect _rect = Rect.Empty;
         private bool _drag;
 
-        /// <summary>Nəticə: kəsilmiş şəkil və onun ekran sahəsi (piksel).</summary>
+        /// <summary>Nəticə: kəsilmiş şəkil, onun ekran sahəsi (piksel) və seçilmiş əməliyyat.</summary>
         public BitmapSource Result { get; private set; }
         public Native.RECT ResultRect { get; private set; }
+        public SnipAction Action { get; private set; } = SnipAction.Board;
 
         public SnipWindow(BitmapSource shot, Native.Monitor mon)
         {
@@ -408,18 +412,31 @@ namespace PenSync
             Width = mon.Bounds.Width / mon.Scale; Height = mon.Bounds.Height / mon.Scale;
 
             _canvas = new Canvas { Background = new ImageBrush(shot) { Stretch = Stretch.Fill } };
-            _shade = new System.Windows.Shapes.Path { Fill = new SolidColorBrush(Color.FromArgb(0x77, 0, 0, 0)), IsHitTestVisible = false };
+            _shade = new System.Windows.Shapes.Path { Fill = new SolidColorBrush(Color.FromArgb(0x88, 0, 0, 0)), IsHitTestVisible = false };
             _sel = new Rectangle { Stroke = Res.Hex("#00A8FF"), StrokeThickness = 2, StrokeDashArray = new DoubleCollection { 4, 2 }, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
-            var hint = new Border
-            {
-                Background = Res.Hex("#E61E1E1E"), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 8, 14, 8),
-                Child = new TextBlock { Text = "✂️  Kəsmək istədiyiniz sahəni seçin   •   Esc — ləğv et", Foreground = Brushes.White, FontSize = 15 },
-                IsHitTestVisible = false
-            };
+            _size = new Border { Background = Res.Hex("#E61E1E1E"), CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 2, 6, 2), IsHitTestVisible = false, Visibility = Visibility.Collapsed, Child = new TextBlock { Foreground = Brushes.White, FontSize = 12, FontFamily = new FontFamily("Consolas") } };
+
+            var hintRow = new StackPanel { Orientation = Orientation.Horizontal };
+            hintRow.Children.Add(new TextBlock { Text = Lang.T("✂️  Kəsmək istədiyiniz sahəni seçin   •   Esc — ləğv et"), Foreground = Brushes.White, FontSize = 15, VerticalAlignment = VerticalAlignment.Center });
+            hintRow.Children.Add(ActBtn("🖥 " + Lang.T("Tam ekran"), () => { _rect = new Rect(0, 0, ActualWidth, ActualHeight); Finish(SnipAction.Board); }));
+            hintRow.Children.Add(ActBtn("✕", () => DialogResult = false));
+            var hint = new Border { Background = Res.Hex("#E61E1E1E"), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 6, 8, 6), Child = hintRow };
             Canvas.SetTop(hint, 18);
+
+            // Seçimdən sonra çıxan əməliyyat paneli
+            var bar = new StackPanel { Orientation = Orientation.Horizontal };
+            bar.Children.Add(ActBtn("📋 " + Lang.T("Lövhəyə") + " (Enter)", () => Finish(SnipAction.Board), "#007ACC"));
+            bar.Children.Add(ActBtn("📄 " + Lang.T("Buferə"), () => Finish(SnipAction.Clipboard)));
+            bar.Children.Add(ActBtn("💾 " + Lang.T("Saxla"), () => Finish(SnipAction.Save)));
+            bar.Children.Add(ActBtn("🔁 " + Lang.T("Yenidən"), ResetSel));
+            bar.Children.Add(ActBtn("✕", () => DialogResult = false));
+            _bar = new Border { Background = Res.Hex("#F21E1E1E"), CornerRadius = new CornerRadius(8), Padding = new Thickness(4), Child = bar, Visibility = Visibility.Collapsed };
+
             _canvas.Children.Add(_shade);
             _canvas.Children.Add(_sel);
+            _canvas.Children.Add(_size);
             _canvas.Children.Add(hint);
+            _canvas.Children.Add(_bar);
             Content = _canvas;
 
             Loaded += (s, e) =>
@@ -429,15 +446,25 @@ namespace PenSync
                 UpdateShade(new Rect());
                 Activate();
             };
-            KeyDown += (s, e) => { if (e.Key == Key.Escape) { DialogResult = false; } };
-            MouseLeftButtonDown += (s, e) => { _start = e.GetPosition(_canvas); _drag = true; _sel.Visibility = Visibility.Visible; CaptureMouse(); };
+            KeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Escape) DialogResult = false;
+                else if (e.Key == Key.Enter && !_rect.IsEmpty) Finish(SnipAction.Board);
+            };
+            MouseRightButtonUp += (s, e) => DialogResult = false; // sağ klik — ləğv
+            MouseLeftButtonDown += (s, e) =>
+            {
+                if (IsInside(_bar, e) || IsInside(hint, e)) return;
+                _start = e.GetPosition(_canvas); _drag = true;
+                _bar.Visibility = Visibility.Collapsed;
+                _sel.Visibility = Visibility.Visible; _size.Visibility = Visibility.Visible;
+                CaptureMouse();
+            };
             MouseMove += (s, e) =>
             {
                 if (!_drag) return;
                 var r = new Rect(_start, e.GetPosition(_canvas));
-                Canvas.SetLeft(_sel, r.X); Canvas.SetTop(_sel, r.Y);
-                _sel.Width = r.Width; _sel.Height = r.Height;
-                UpdateShade(r);
+                ShowRect(r);
             };
             MouseLeftButtonUp += (s, e) =>
             {
@@ -445,26 +472,123 @@ namespace PenSync
                 _drag = false;
                 ReleaseMouseCapture();
                 var r = new Rect(_start, e.GetPosition(_canvas));
-                if (r.Width < 6 || r.Height < 6) { _sel.Visibility = Visibility.Collapsed; UpdateShade(new Rect()); return; }
-                // DIP → şəklin pikselləri
-                double sx = _shot.PixelWidth / Math.Max(1, _canvas.ActualWidth);
-                double sy = _shot.PixelHeight / Math.Max(1, _canvas.ActualHeight);
-                int x = (int)Math.Round(r.X * sx), y = (int)Math.Round(r.Y * sy);
-                int w = (int)Math.Round(r.Width * sx), h = (int)Math.Round(r.Height * sy);
-                x = Math.Max(0, Math.Min(x, _shot.PixelWidth - 1)); y = Math.Max(0, Math.Min(y, _shot.PixelHeight - 1));
-                w = Math.Max(1, Math.Min(w, _shot.PixelWidth - x)); h = Math.Max(1, Math.Min(h, _shot.PixelHeight - y));
-                var crop = new CroppedBitmap(_shot, new Int32Rect(x, y, w, h));
-                crop.Freeze();
-                Result = crop;
-                ResultRect = new Native.RECT(_mon.Bounds.Left + x, _mon.Bounds.Top + y, _mon.Bounds.Left + x + w, _mon.Bounds.Top + y + h);
-                DialogResult = true;
+                if (r.Width < 6 || r.Height < 6) { ResetSel(); return; }
+                _rect = r;
+                // Paneli seçimin altına (yer yoxdursa üstünə) qoy
+                _bar.Visibility = Visibility.Visible;
+                _bar.UpdateLayout();
+                double bx = Math.Clamp(r.Right - _bar.ActualWidth, 8, ActualWidth - _bar.ActualWidth - 8);
+                double by = r.Bottom + 8 + _bar.ActualHeight < ActualHeight ? r.Bottom + 8 : Math.Max(8, r.Top - _bar.ActualHeight - 8);
+                Canvas.SetLeft(_bar, bx); Canvas.SetTop(_bar, by);
             };
+        }
+
+        private static bool IsInside(FrameworkElement el, MouseEventArgs e)
+        {
+            if (el.Visibility != Visibility.Visible) return false;
+            var p = e.GetPosition(el);
+            return p.X >= 0 && p.Y >= 0 && p.X <= el.ActualWidth && p.Y <= el.ActualHeight;
+        }
+
+        private Button ActBtn(string text, Action a, string bg = "#2D2D30")
+        {
+            var b = new Button { Content = text, Margin = new Thickness(3, 0, 3, 0), Padding = new Thickness(10, 4, 10, 4), Foreground = Brushes.White, Background = Res.Hex(bg), BorderBrush = Res.Hex("#45454A"), Cursor = Cursors.Hand, FontSize = 13, FontFamily = new FontFamily("Segoe UI Emoji, Segoe UI") };
+            b.Click += (s, e) => { e.Handled = true; a(); };
+            b.PreviewMouseLeftButtonDown += (s, e) => e.Handled = false;
+            return b;
+        }
+
+        private void ShowRect(Rect r)
+        {
+            Canvas.SetLeft(_sel, r.X); Canvas.SetTop(_sel, r.Y);
+            _sel.Width = r.Width; _sel.Height = r.Height;
+            UpdateShade(r);
+            double sx = _shot.PixelWidth / Math.Max(1, _canvas.ActualWidth);
+            ((TextBlock)_size.Child).Text = $"{Math.Round(r.Width * sx)} × {Math.Round(r.Height * sx)}";
+            Canvas.SetLeft(_size, r.X); Canvas.SetTop(_size, Math.Max(0, r.Y - 24));
+        }
+
+        private void ResetSel()
+        {
+            _rect = Rect.Empty;
+            _sel.Visibility = Visibility.Collapsed; _size.Visibility = Visibility.Collapsed; _bar.Visibility = Visibility.Collapsed;
+            UpdateShade(new Rect());
+        }
+
+        private void Finish(SnipAction action)
+        {
+            var r = _rect;
+            if (r.IsEmpty) return;
+            double sx = _shot.PixelWidth / Math.Max(1, _canvas.ActualWidth);
+            double sy = _shot.PixelHeight / Math.Max(1, _canvas.ActualHeight);
+            int x = (int)Math.Round(r.X * sx), y = (int)Math.Round(r.Y * sy);
+            int w = (int)Math.Round(r.Width * sx), h = (int)Math.Round(r.Height * sy);
+            x = Math.Max(0, Math.Min(x, _shot.PixelWidth - 1)); y = Math.Max(0, Math.Min(y, _shot.PixelHeight - 1));
+            w = Math.Max(1, Math.Min(w, _shot.PixelWidth - x)); h = Math.Max(1, Math.Min(h, _shot.PixelHeight - y));
+            var crop = new CroppedBitmap(_shot, new Int32Rect(x, y, w, h));
+            crop.Freeze();
+            Result = crop;
+            ResultRect = new Native.RECT(_mon.Bounds.Left + x, _mon.Bounds.Top + y, _mon.Bounds.Left + x + w, _mon.Bounds.Top + y + h);
+            Action = action;
+            DialogResult = true;
         }
 
         private void UpdateShade(Rect hole)
         {
             var full = new RectangleGeometry(new Rect(0, 0, Math.Max(1, ActualWidth), Math.Max(1, ActualHeight)));
             _shade.Data = hole.IsEmpty || hole.Width < 1 ? full : new CombinedGeometry(GeometryCombineMode.Exclude, full, new RectangleGeometry(hole));
+        }
+    }
+
+    // ======================================================================
+    // Lupa: kursorun ətrafını böyüdərək göstərir (klikləri buraxır — yazmağa mane olmur)
+    // ======================================================================
+    public sealed class MagnifierWindow : Window
+    {
+        private readonly Image _img = new Image { Stretch = Stretch.Fill };
+        private readonly System.Windows.Threading.DispatcherTimer _timer;
+        public double Zoom { get; set; } = 2.5;
+        private const double SizeDip = 260;
+
+        public MagnifierWindow()
+        {
+            WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent;
+            ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true;
+            Width = SizeDip; Height = SizeDip; WindowStartupLocation = WindowStartupLocation.Manual;
+            RenderOptions.SetBitmapScalingMode(_img, BitmapScalingMode.NearestNeighbor);
+            var grid = new Grid();
+            grid.Children.Add(new Border { CornerRadius = new CornerRadius(SizeDip / 2), ClipToBounds = true, Child = _img, Background = Brushes.White });
+            grid.Children.Add(new Ellipse { Stroke = Res.Hex("#007ACC"), StrokeThickness = 4 });
+            grid.Children.Add(new Ellipse { Width = 6, Height = 6, Fill = Res.Hex("#FF3B30") });
+            Content = grid;
+            Clip = new EllipseGeometry(new Point(SizeDip / 2, SizeDip / 2), SizeDip / 2, SizeDip / 2);
+            SourceInitialized += (s, e) =>
+            {
+                Native.MakeToolWindow(this, true);
+                Native.SetClickThrough(this, true);
+                Native.ExcludeFromCapture(this, true); // öz şəklini böyütməsin
+            };
+            _timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+            _timer.Tick += (s, e) => Tick();
+            IsVisibleChanged += (s, e) => { if (IsVisible) _timer.Start(); else _timer.Stop(); };
+        }
+
+        private void Tick()
+        {
+            try
+            {
+                Native.GetCursorPos(out var p);
+                var m = Native.MonitorAt(p.X, p.Y);
+                int px = (int)(SizeDip * m.Scale), src = Math.Max(20, (int)(px / Zoom));
+                var shot = Native.CaptureScreen(new Native.RECT(p.X - src / 2, p.Y - src / 2, p.X + src / 2, p.Y + src / 2));
+                _img.Source = shot;
+                // Lupa kursorun yuxarı-sağında; ekranın kənarında tərs tərəfə keçir
+                int x = p.X + (int)(30 * m.Scale), y = p.Y - px - (int)(30 * m.Scale);
+                if (x + px > m.Bounds.Right) x = p.X - px - (int)(30 * m.Scale);
+                if (y < m.Bounds.Top) y = p.Y + (int)(30 * m.Scale);
+                Native.SetWindowPos(Native.Hwnd(this), Native.HWND_TOPMOST, x, y, px, px, Native.SWP_NOACTIVATE);
+            }
+            catch (Exception ex) { Log.Error("Magnifier", ex); _timer.Stop(); }
         }
     }
 }

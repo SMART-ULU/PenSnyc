@@ -95,6 +95,10 @@ namespace PenSync
             Root.PreviewTouchDown += OnTouchDown;
             Root.PreviewTouchMove += OnTouchMove;
             Root.PreviewTouchUp += OnTouchUp;
+            Root.LostTouchCapture += OnTouchLost;
+            Root.TouchLeave += OnTouchLost;
+            // Siçanla basanda da əvvəlcə vəziyyəti yoxla (InkCanvas-dan ƏVVƏL işləyir)
+            Root.AddHandler(UIElement.PreviewMouseDownEvent, new MouseButtonEventHandler((s, e) => { if (e.ChangedButton == MouseButton.Left && e.StylusDevice == null) EnsureInkReady(); }), true);
 
             Ink.StrokeCollected += (s, e) =>
             {
@@ -111,6 +115,7 @@ namespace PenSync
             Ink.AddHandler(UIElement.PreviewTouchUpEvent, new EventHandler<TouchEventArgs>((s, e) => EndGestureLater()), true);
             Ink.PreviewStylusDown += (s, e) =>
             {
+                EnsureInkReady();
                 if (PenOnly && e.StylusDevice?.TabletDevice?.Type == TabletDeviceType.Touch) { e.Handled = true; return; }
                 BeginGesture();
             };
@@ -806,6 +811,24 @@ namespace PenSync
         private ShapeElement _drawingShape;
         private Rectangle _ocrRect;
 
+        /// <summary>
+        /// "Özünü bərpa": qələm seçili olduğu halda InkCanvas hansısa səbəbdən (iki barmaq jesti,
+        /// yarımçıq əməliyyat) yazmayan vəziyyətdə qalıbsa, toxunuşda dərhal düzəlt.
+        /// </summary>
+        public void EnsureInkReady()
+        {
+            if (_pinching && _touches.Count < 2) { _pinching = false; _touches.Clear(); }
+            if (_drawingShape == null && _ocrRect == null && Ink.IsMouseCaptured && Tool != Tool.Shape && Tool != Tool.Ocr) Ink.ReleaseMouseCapture();
+            var want = Tool switch
+            {
+                Tool.Pen or Tool.Marker => InkCanvasEditingMode.Ink,
+                Tool.Eraser => EraseWholeStroke ? InkCanvasEditingMode.EraseByStroke : InkCanvasEditingMode.EraseByPoint,
+                Tool.Select => InkCanvasEditingMode.Select,
+                _ => InkCanvasEditingMode.None
+            };
+            if (!_pinching && Ink.EditingMode != want) { Ink.EditingMode = want; ApplyDrawingAttributes(); }
+        }
+
         private void OnDown(object sender, MouseButtonEventArgs e)
         {
             if (PenOnly && e.StylusDevice?.TabletDevice?.Type == TabletDeviceType.Touch) { e.Handled = true; return; }
@@ -1291,6 +1314,8 @@ namespace PenSync
             _pinchDist = d; _pinchMid = mid;
             e.Handled = true;
         }
+
+        private void OnTouchLost(object sender, TouchEventArgs e) => OnTouchUp(sender, e);
 
         private void OnTouchUp(object sender, TouchEventArgs e)
         {

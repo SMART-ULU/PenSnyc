@@ -53,7 +53,10 @@ namespace PenSync
 
             Overlay = new OverlayWindow(Board);
             Overlay.PreviewKeyDown += (s, e) => HandleKey(e);
-            Overlay.Activated += (s, e) => { if (_dock != null) Native.BringTopmost(_dock); };
+            Overlay.Activated += (s, e) => { if (_dock != null) Native.BringTopmost(_dock); if (!DesktopMode) Native.SetClickThrough(Overlay, false); };
+            // Lövhəyə toxunanda açıq rəng paneli bağlanır, amma toxunuş "udulmur" — xətt dərhal çəkilir
+            Overlay.PreviewMouseDown += (s, e) => Toolbar?.CloseColorPanel();
+            Overlay.PreviewStylusDown += (s, e) => Toolbar?.CloseColorPanel();
 
             // Lövhə bir dəfə görünməz açılır ki, alətlər paneli ona "bağlana" bilsin
             Overlay.PlaceOn(DefaultMonitor());
@@ -171,8 +174,10 @@ namespace PenSync
             ClampToolbar();
             if (Settings.ShowPageStrip) ShowPageStrip();
             SetDesktopMode(false);
+            Native.SetClickThrough(Overlay, false);
             SetTool(Tool.Pen);
             Overlay.Activate();
+            Board.Ink.Focus();
             ApplyCaptureExclusion();
             _dock.SetActive(true);
             Native.BringTopmost(_dock);
@@ -305,6 +310,45 @@ namespace PenSync
 
         // ---- Spotlight / pərdə
         private CoverWindow _cover;
+        public void ToggleSpotlight() => ToggleCoverMode(CoverWindow.Mode.Spot);
+        public void ToggleCurtain() => ToggleCoverMode(CoverWindow.Mode.Curtain);
+
+        private void ToggleCoverMode(CoverWindow.Mode mode)
+        {
+            var mon = Overlay.Monitor ?? MonitorOfDock();
+            if (_cover != null && _cover.IsVisible && _cover.CurrentMode == mode) { _cover.Close(); _cover = null; }
+            else if (_cover != null && _cover.IsVisible) _cover.SetMode(mode);
+            else
+            {
+                _cover = new CoverWindow();
+                _cover.Closed2 += () => { _cover = null; UpdateToggles(); };
+                _cover.ShowOn(mon, mode);
+                Toast(mode == CoverWindow.Mode.Spot ? "Spotlight: sürüşdürün, təkərlə böyüdün • 🔦 / Esc — bağla" : "Pərdə: aşağı-yuxarı dartın • ▤ / Esc — bağla");
+            }
+            Native.BringTopmost(Toolbar); Native.BringTopmost(_dock);
+            UpdateToggles();
+        }
+
+        private MagnifierWindow _magnifier;
+        public void ToggleMagnifier()
+        {
+            if (_magnifier != null) { _magnifier.Close(); _magnifier = null; }
+            else
+            {
+                _magnifier = new MagnifierWindow();
+                _magnifier.Show();
+                Toast("Lupa: + / − — böyütmə dərəcəsi • 🔍 — bağla");
+            }
+            UpdateToggles();
+        }
+
+        private void UpdateToggles()
+        {
+            Toolbar?.SetToggle("spot", _cover != null && _cover.CurrentMode == CoverWindow.Mode.Spot);
+            Toolbar?.SetToggle("curtain", _cover != null && _cover.CurrentMode == CoverWindow.Mode.Curtain);
+            Toolbar?.SetToggle("magnifier", _magnifier != null);
+        }
+
         public void CycleCover()
         {
             var mon = Overlay.Monitor ?? MonitorOfDock();
@@ -680,6 +724,23 @@ namespace PenSync
                 }
                 var w = new SnipWindow(shot, mon) { Owner = Toolbar.IsVisible ? Toolbar : null };
                 if (w.ShowDialog() != true || w.Result == null) return;
+                if (w.Action == SnipWindow.SnipAction.Clipboard)
+                {
+                    Clipboard.SetImage(w.Result);
+                    Toast("Kəsilmiş sahə buferə kopyalandı ✔");
+                    return;
+                }
+                if (w.Action == SnipWindow.SnipAction.Save)
+                {
+                    var dlg = new SaveFileDialog { Filter = "PNG (*.png)|*.png|JPG (*.jpg)|*.jpg", FileName = $"Kesim_{DateTime.Now:yyyyMMdd_HHmmss}.png", InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) };
+                    if (dlg.ShowDialog(Toolbar) == true)
+                    {
+                        bool jpg = dlg.FileName.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase);
+                        File.WriteAllBytes(dlg.FileName, jpg ? Export.EncodeJpeg(w.Result) : EncodePng(w.Result));
+                        Toast("Şəkil saxlanıldı ✔");
+                    }
+                    return;
+                }
                 if (!Overlay.IsVisible) ShowBoard();
                 var r = w.ResultRect;
                 var p = Board.ScreenToWorld(Overlay.PointFromScreen(new Point(r.Left, r.Top)));
@@ -1057,7 +1118,10 @@ namespace PenSync
                 if (key == Key.Escape) { Keyboard.ClearFocus(); Overlay.Focus(); SetTool(Tool.Select); e.Handled = true; }
                 return; // mətn yazılarkən digər qısa yollar işləməsin
             }
-            if (key == Key.Escape && _cover != null) { _cover.Close(); _cover = null; e.Handled = true; return; }
+            if (key == Key.Escape && _cover != null) { _cover.Close(); _cover = null; UpdateToggles(); e.Handled = true; return; }
+            if (key == Key.Escape && _magnifier != null) { ToggleMagnifier(); e.Handled = true; return; }
+            if (_magnifier != null && !ctrl && (key == Key.OemPlus || key == Key.Add)) { _magnifier.Zoom = Math.Min(8, _magnifier.Zoom + 0.5); e.Handled = true; return; }
+            if (_magnifier != null && !ctrl && (key == Key.OemMinus || key == Key.Subtract)) { _magnifier.Zoom = Math.Max(1.5, _magnifier.Zoom - 0.5); e.Handled = true; return; }
             if (ctrl)
             {
                 switch (key)
@@ -1254,7 +1318,7 @@ Xəta jurnalı: %LOCALAPPDATA%\PenSync\xeta.log";
             try { _host.AllowClose = true; _host.Close(); } catch { }
             try { _toast?.Close(); } catch { }
             try { _strip.Close(); } catch { }
-            try { _cover?.Close(); _timer?.Close(); _projector?.Close(); } catch { }
+            try { _cover?.Close(); _timer?.Close(); _projector?.Close(); _magnifier?.Close(); } catch { }
             try { Toolbar.Close(); } catch { }
             try { _dock.Close(); } catch { }
             try { Overlay.Close(); } catch { }

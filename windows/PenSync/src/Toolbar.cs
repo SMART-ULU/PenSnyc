@@ -258,7 +258,12 @@ namespace PenSync
             var recContent = new StackPanel { Orientation = Orientation.Horizontal };
             recContent.Children.Add(_recIcon); recContent.Children.Add(_recTimer);
             _btnRec = Btn(recContent, "Səsli video izah qeydi: başlat / dayandır (F9)", C.ToggleRecording);
-            Add(Btn("🔦", "Spotlight / pərdə: ekranın bir hissəsini göstər və ya gizlət (yenidən basın: növbəti rejim)", "#FDE68A", C.CycleCover));
+            _toggles["spot"] = Btn("🔦", "Spotlight: yalnız bir hissəni işıqlandır (yenidən basın: bağla)", "#FDE68A", C.ToggleSpotlight);
+            Add(_toggles["spot"]);
+            _toggles["curtain"] = Btn("▤", "Pərdə: cavabı örtüb tədricən aç (yenidən basın: bağla)", "#CBD5E1", C.ToggleCurtain, 16);
+            Add(_toggles["curtain"]);
+            _toggles["magnifier"] = Btn("🔍", "Lupa: kursorun ətrafını böyüt (yenidən basın: bağla). + / − — böyütmə dərəcəsi", "#93C5FD", C.ToggleMagnifier);
+            Add(_toggles["magnifier"]);
             Add(Btn("⏱️", "Taymer / saniyəölçən", "#93C5FD", C.ToggleTimer));
             Add(_btnRec);
             _pauseGlyph = new TextBlock { Text = "⏸", FontFamily = IconFont, FontSize = 14, Foreground = Res.Hex("#FACC15") };
@@ -412,7 +417,8 @@ namespace PenSync
             _colorPopup = new Popup
             {
                 AllowsTransparency = true,
-                StaysOpen = false,
+                // Açıq qalır; lövhəyə ilk toxunuş həm paneli bağlayır, həm də yazır (klik "udulmur")
+                StaysOpen = true,
                 PlacementTarget = _btnColor,
                 Child = _colorPanel
             };
@@ -424,6 +430,14 @@ namespace PenSync
             _colorPopup.IsOpen = true;
             _colorPanel.Sync();
         }
+
+        public void CloseColorPanel() { if (_colorPopup != null && _colorPopup.IsOpen) _colorPopup.IsOpen = false; }
+
+        public void SetToggle(string key, bool on)
+        {
+            if (_toggles.TryGetValue(key, out var b)) b.Background = on ? Res.Hex("#007ACC") : Res.Hex("#2D2D30");
+        }
+        private readonly Dictionary<string, Button> _toggles = new Dictionary<string, Button>();
 
         public void SyncColorPanel() { if (_colorPopup.IsOpen) _colorPanel.Sync(); }
 

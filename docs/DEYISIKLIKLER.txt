@@ -2,6 +2,14 @@
 ================================================================================
 Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
 
+v9.3.1  (2026-11)
+  + Düzəldildi: qələm seçili olsa da bəzən yazmırdı (açıq rəng paneli ilk toxunuşu "udurdu",
+    iki barmaq jestindən sonra yazma rejimi ilişə bilirdi). İndi hər toxunuşda vəziyyət özü bərpa olunur.
+  + Kəsmə: seçimdən sonra panel — Lövhəyə (Enter), Buferə, Saxla, Yenidən, ✕; ölçü göstəricisi;
+    "Tam ekran" düyməsi; sağ klik — ləğv.
+  + 🔍 Lupa: kursorun ətrafını böyüdür (+ / − dərəcə), yazmağa mane olmur.
+  + Spotlight (🔦), pərdə (▤) və lupa (🔍) — ayrı düymələr; ikinci basış bağlayır (Esc lazım deyil).
+
 v9.3  (2026-11)
   + Qələmin yeri: lövhədə rəngli halqa qələmin ucunu göstərir (fırçanın real ölçüsündə),
     qələm havada olanda da (S-Pen, qrafik planşet, siçan).
