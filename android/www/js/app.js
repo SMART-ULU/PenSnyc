@@ -9,7 +9,7 @@
   const IS_PLAY = STORE === 'play';
   const APP_ID = 'az.pensync.app';
   // Rəylər bu ünvana gəlir (boşdursa düymə xəbərdarlıq göstərir)
-  const FEEDBACK_EMAIL = '';
+  const FEEDBACK_EMAIL = 'lbagirov83@gmail.com';
   // İstəyə görə: Google Form linki (boşdursa "Təklif forması" düyməsi gizlənir)
   const FEEDBACK_FORM = '';
   const T = window.T || (s => s);
