@@ -11,9 +11,25 @@ permissions:
   contents: write
 
 jobs:
+  version:
+    name: Versiya (VERSION faylı)
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ steps.v.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versiya hər yerdə eynidirmi?
+        id: v
+        run: |
+          node scripts/bump-version.js --check
+          echo "v=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
+
   windows:
     name: Windows (PenSync.exe)
+    needs: version
     runs-on: windows-latest
+    env:
+      PKG: PenSync_v${{ needs.version.outputs.v }}_Windows
     steps:
       - uses: actions/checkout@v4
 
@@ -34,7 +50,7 @@ jobs:
       - name: Paketi hazırla
         shell: pwsh
         run: |
-          $pkg = "PenSync_v9.3_Windows"
+          $pkg = $env:PKG
           New-Item -ItemType Directory -Path "$pkg/app" -Force | Out-Null
           Copy-Item out/PenSync.exe, windows/PenSync/Assets/PenSync.ico "$pkg/app/"
           Copy-Item windows/installer/install.ps1, windows/installer/uninstall.ps1 "$pkg/app/"
@@ -44,16 +60,18 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PenSync_v9.3_Windows
-          path: PenSync_v9.3_Windows.zip
+          name: ${{ env.PKG }}
+          path: ${{ env.PKG }}.zip
 
   android:
     name: Android (APK) + veb versiya
+    needs: version
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: android
     env:
+      V: ${{ needs.version.outputs.v }}
       # Play Store imzası: GitHub → Settings → Secrets and variables → Actions.
       # Bunlar yoxdursa yalnız test APK yığılır, AAB addımları ötürülür.
       PENSYNC_KEYSTORE_B64: ${{ secrets.PENSYNC_KEYSTORE_B64 }}
@@ -91,8 +109,8 @@ jobs:
 
       - name: Faylları topla
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk ../PenSync_v9.3_Android.apk
-          cd www && zip -qr ../../PenSync_v9.3_Web.zip .
+          cp android/app/build/outputs/apk/debug/app-debug.apk "../PenSync_v${V}_Android.apk"
+          cd www && zip -qr "../../PenSync_v${V}_Web.zip" .
 
       # ---- Play Store versiyası: GitHub yeniləmə yoxlaması sönülü, imzalı AAB
       - name: Play versiyasını hazırla
@@ -109,35 +127,72 @@ jobs:
           PENSYNC_KEYSTORE: ${{ runner.temp }}/pensync.jks
         run: |
           ./gradlew bundleRelease --no-daemon
-          cp app/build/outputs/bundle/release/app-release.aab ../../PenSync_v9.3_Play.aab
+          cp app/build/outputs/bundle/release/app-release.aab "../../PenSync_v${V}_Play.aab"
 
       - uses: actions/upload-artifact@v4
         if: env.PENSYNC_KEYSTORE_B64 != ''
         with:
-          name: PenSync_v9.3_Play
-          path: PenSync_v9.3_Play.aab
+          name: PenSync_v${{ env.V }}_Play
+          path: PenSync_v${{ env.V }}_Play.aab
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PenSync_v9.3_Android
-          path: PenSync_v9.3_Android.apk
+          name: PenSync_v${{ env.V }}_Android
+          path: PenSync_v${{ env.V }}_Android.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PenSync_v9.3_Web
-          path: PenSync_v9.3_Web.zip
+          name: PenSync_v${{ env.V }}_Web
+          path: PenSync_v${{ env.V }}_Web.zip
 
+  # main-ə yeni versiya düşəndə (VERSION dəyişəndə) teq v<versiya> və Release avtomatik yaranır.
+  # Həmin versiyanın Release-i artıq varsa, heç nə etmir. AAB Release-ə qoyulmur (yalnız Play Console üçün).
   release:
-    name: Release (teq qoyulanda)
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, android]
+    name: Release (yeni versiya)
+    needs: [version, windows, android]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
+    env:
+      TAG: v${{ needs.version.outputs.v }}
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Bu versiyanın Release-i artıq varmı?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "Release $TAG artıq var — ötürülür. Yeni Release üçün versiyanı artırın: node scripts/bump-version.js patch"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Dəyişikliklər (docs/DEYISIKLIKLER.txt-dən)
+        if: steps.check.outputs.skip == 'false'
+        run: |
+          # Bu versiyanın bölməsi: "vX.Y.Z" ilə başlayan sətirdən növbəti "v" sətrinə qədər
+          awk -v t="$TAG" 'index($0, t" ")==1 || $0==t {p=1; next} p && /^v[0-9]/ {exit} p' docs/DEYISIKLIKLER.txt > notes.md
+          [ -s notes.md ] || echo "PenSync $TAG" > notes.md
+          cat notes.md
+
       - uses: actions/download-artifact@v4
+        if: steps.check.outputs.skip == 'false'
         with:
           path: dist
           merge-multiple: true
+
+      - name: AAB-ni çıxar
+        if: steps.check.outputs.skip == 'false'
+        run: rm -f dist/*.aab && ls -la dist
+
       - uses: softprops/action-gh-release@v2
+        if: steps.check.outputs.skip == 'false'
         with:
+          tag_name: ${{ env.TAG }}
+          name: PenSync ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          body_path: notes.md
           files: dist/*
-          generate_release_notes: true
+          make_latest: true
