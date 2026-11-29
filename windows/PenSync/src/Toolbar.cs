@@ -203,7 +203,7 @@ namespace PenSync
             AddTool(Tool.Text, "🔤", "Mətn yaz (T) — lövhəyə klikləyin", "#60A5FA");
             AddTool(Tool.Note, "📝", "Yapışqan qeyd", "#FCD34D");
 
-            _btnShapes = Btn("🔷", "2D və 3D həndəsi fiqurlar", "#38BDF8", ShowShapesMenu);
+            _btnShapes = Btn("🔷", "2D və 3D həndəsi fiqurlar", "#38BDF8", Gate("Fiqurlar", ShowShapesMenu));
             Add(_btnShapes);
             Sep();
 
@@ -227,14 +227,14 @@ namespace PenSync
             Add(plus);
             Sep();
 
-            _btnRuler = Btn("📏", "Xətkeş (kənarından çəkilən xətt düz olur)", "#34D399", C.ToggleRuler);
+            _btnRuler = Btn("📏", "Xətkeş (kənarından çəkilən xətt düz olur)", "#34D399", Gate("Xətkeş", C.ToggleRuler));
             Add(_btnRuler);
-            _btnSymbols = Btn("∑", "Fənn simvolları: riyaziyyat, fizika, kimya, informatika", "#C084FC", ToggleSymbols, 16);
+            _btnSymbols = Btn("∑", "Fənn simvolları: riyaziyyat, fizika, kimya, informatika", "#C084FC", Gate("Fənn simvolları", ToggleSymbols), 16);
             Add(_btnSymbols);
-            _toolBtns[Tool.Ocr] = Btn("✍️", "Əl yazısını çap mətninə çevir (yazının üstündən çərçivə çəkin, ya da klikləyin)", "#34D399", C.StartOcr);
+            _toolBtns[Tool.Ocr] = Btn("✍️", "Əl yazısını çap mətninə çevir (yazının üstündən çərçivə çəkin, ya da klikləyin)", "#34D399", Gate("Əl yazısı → mətn", C.StartOcr));
             Add(_toolBtns[Tool.Ocr]);
-            Add(Btn("✂️", "Ekrandan sahə kəs (test, şəkil)", "#FBBF24", C.Snip));
-            Add(Btn("🖼️", "Şəkil əlavə et", "#F472B6", C.ImportImage));
+            Add(Btn("✂️", "Ekrandan sahə kəs (test, şəkil)", "#FBBF24", Gate("Ekran kəsmə", C.Snip)));
+            Add(Btn("🖼️", "Şəkil əlavə et", "#F472B6", Gate("Şəkil", C.ImportImage)));
             Sep();
 
             _btnUndo = Btn("↩️", "Geri al (Ctrl+Z)", "#38BDF8", () => { B.Undo(); Refresh(); });
@@ -257,14 +257,14 @@ namespace PenSync
             _recTimer = new TextBlock { FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Res.Hex("#FCA5A5"), Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
             var recContent = new StackPanel { Orientation = Orientation.Horizontal };
             recContent.Children.Add(_recIcon); recContent.Children.Add(_recTimer);
-            _btnRec = Btn(recContent, "Səsli video izah qeydi: başlat / dayandır (F9)", C.ToggleRecording);
-            _toggles["spot"] = Btn("🔦", "Spotlight: yalnız bir hissəni işıqlandır (yenidən basın: bağla)", "#FDE68A", C.ToggleSpotlight);
+            _btnRec = Btn(recContent, "Səsli video izah qeydi: başlat / dayandır (F9)", Gate("Video izah", C.ToggleRecording));
+            _toggles["spot"] = Btn("🔦", "Spotlight: yalnız bir hissəni işıqlandır (yenidən basın: bağla)", "#FDE68A", Gate("Spotlight", C.ToggleSpotlight));
             Add(_toggles["spot"]);
-            _toggles["curtain"] = Btn("▤", "Pərdə: cavabı örtüb tədricən aç (yenidən basın: bağla)", "#CBD5E1", C.ToggleCurtain, 16);
+            _toggles["curtain"] = Btn("▤", "Pərdə: cavabı örtüb tədricən aç (yenidən basın: bağla)", "#CBD5E1", Gate("Pərdə", C.ToggleCurtain), 16);
             Add(_toggles["curtain"]);
-            _toggles["magnifier"] = Btn("🔍", "Lupa: kursorun ətrafını böyüt (yenidən basın: bağla). + / − — böyütmə dərəcəsi", "#93C5FD", C.ToggleMagnifier);
+            _toggles["magnifier"] = Btn("🔍", "Lupa: kursorun ətrafını böyüt (yenidən basın: bağla). + / − — böyütmə dərəcəsi", "#93C5FD", Gate("Lupa", C.ToggleMagnifier));
             Add(_toggles["magnifier"]);
-            Add(Btn("⏱️", "Taymer / saniyəölçən", "#93C5FD", C.ToggleTimer));
+            Add(Btn("⏱️", "Taymer / saniyəölçən", "#93C5FD", Gate("Taymer", C.ToggleTimer)));
             Add(_btnRec);
             _pauseGlyph = new TextBlock { Text = "⏸", FontFamily = IconFont, FontSize = 14, Foreground = Res.Hex("#FACC15") };
             _btnPause = Btn(_pauseGlyph, "Qeydi müvəqqəti saxla / davam et", C.TogglePause);
@@ -281,11 +281,16 @@ namespace PenSync
             {
                 // Qələm artıq seçilibsə: fırça / rəng panelini aç
                 if (t == Tool.Pen && B.Tool == Tool.Pen && !C.DesktopMode) { OpenColorPanel(); return; }
+                // Mətn və qeyd sınaqdan sonra lisenziya istəyir
+                if ((t == Tool.Text || t == Tool.Note) && !License.Allowed) { License.ShowPanel(Lang.T("Mətn və qeydlər")); return; }
                 C.SetTool(t);
             });
             _toolBtns[t] = b;
             Add(b);
         }
+
+        // Lisenziya: sınaq/lisenziya varsa a() işləyir, yoxsa lisenziya paneli açılır
+        private static Action Gate(string label, Action a) => () => { if (License.Allowed) a(); else License.ShowPanel(label); };
 
         // ------------------------------------------------------------------
         // Menyular
@@ -400,6 +405,7 @@ namespace PenSync
                 Item("📽  Proyektor rejimi (ikinci ekranda yalnız lövhə)", C.ToggleProjector, C.ProjectorOn),
                 new Separator(),
                 LangMenu(),
+                Item("🔑  Lisenziya", () => License.ShowPanel(null)),
                 Item("🔄  Yeniləməni yoxla", () => _ = C.CheckUpdateAsync(true)),
                 Item("💬  Rəy bildir", C.SendFeedback),
                 Item("❓  Kömək və qısa yollar", C.ShowHelp, null, "F1"),

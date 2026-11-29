@@ -176,7 +176,24 @@
     <label class="row">🌐 Dil / Language / Язык
       <select id="s-lang" aria-label="Dil"><option value="az">Azərbaycan</option><option value="en">English</option><option value="ru">Русский</option></select>
     </label>
-    <div class="grid list"><button id="m-help">❓ Kömək</button><button id="m-update">🔄 Yeniləməni yoxla</button><button id="m-feedback">💬 Rəy bildir</button><button id="m-form" hidden>📝 Təklif forması</button><button id="m-rate" hidden>⭐ Proqramı qiymətləndir</button></div>
+    <div class="grid list"><button id="m-license">🔑 Lisenziya</button><button id="m-help">❓ Kömək</button><button id="m-update">🔄 Yeniləməni yoxla</button><button id="m-feedback">💬 Rəy bildir</button><button id="m-form" hidden>📝 Təklif forması</button><button id="m-rate" hidden>⭐ Proqramı qiymətləndir</button></div>
+  </section>
+
+  <!-- Lisenziya paneli -->
+  <section id="sheet-license" class="sheet" hidden>
+    <div class="sheet-head"><b>🔑 Lisenziya</b><button class="x" data-close>✕</button></div>
+    <p id="lic-status" class="hint"></p>
+    <h4>Pulsuz funksiyalar</h4>
+    <p class="hint">✍️ Yazı (qələm, fırçalar, marker, pozan) · 📄 PDF və PowerPoint · 📑 Səhifələr və saxlama — həmişə pulsuzdur.</p>
+    <div id="lic-locked-note" hidden>
+      <h4>Cihaz kodu</h4>
+      <p class="hint">Bütün funksiyaları açmaq üçün bu kodu müəllifə göndərin, aldığınız açarı aşağı yapışdırın.</p>
+      <label class="row">Kod <input id="lic-device" readonly spellcheck="false" aria-label="Cihaz kodu" /></label>
+      <div class="grid list"><button id="lic-copy">📋 Kodu kopyala</button></div>
+      <h4>Açar</h4>
+      <textarea id="lic-key" rows="3" placeholder="Açarı bura yapışdırın..." spellcheck="false"></textarea>
+      <div class="row buttons"><button id="lic-apply" class="primary">✔ Təsdiq et</button></div>
+    </div>
   </section>
 
   <!-- Mətn dialoqu -->
@@ -243,6 +260,7 @@
   <script src="lib/qrcode.js"></script>
   <script src="js/shapes.js"></script>
   <script src="js/brushes.js"></script>
+  <script src="js/license.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

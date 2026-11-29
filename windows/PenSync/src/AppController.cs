@@ -600,6 +600,7 @@ namespace PenSync
 
         public void ToggleRuler()
         {
+            if (!License.Allowed) { License.ShowPanel(Lang.T("Xətkeş")); return; }
             var r = Overlay.Ruler;
             if (r.Visibility == Visibility.Visible) r.Visibility = Visibility.Collapsed;
             else
@@ -736,6 +737,7 @@ namespace PenSync
         // ==================================================================
         public async void Snip()
         {
+            if (!License.Allowed) { License.ShowPanel(Lang.T("Ekran kəsmə")); return; }
             try
             {
                 if (DesktopMode) SetDesktopMode(false);
@@ -993,6 +995,7 @@ namespace PenSync
         // ==================================================================
         public void ToggleRecording()
         {
+            if (_rec == null && !License.Allowed) { License.ShowPanel(Lang.T("Video izah")); return; }
             if (_rec == null) StartRecording();
             else _ = StopRecordingAsync(true);
         }
@@ -1190,7 +1193,7 @@ namespace PenSync
                 case Key.P: SetTool(Tool.Pen); break;
                 case Key.M: SetTool(Tool.Marker); break;
                 case Key.E: SetTool(Tool.Eraser); break;
-                case Key.T: SetTool(Tool.Text); break;
+                case Key.T: if (License.Allowed) SetTool(Tool.Text); else License.ShowPanel(Lang.T("Mətn və qeydlər")); break;
                 case Key.S: SetTool(Tool.Select); break;
                 case Key.R: ToggleRuler(); break;
                 case Key.OemOpenBrackets: ChangeThickness(-1); break;

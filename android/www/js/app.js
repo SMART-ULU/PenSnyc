@@ -1,7 +1,7 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.4.0';
+  const VERSION = '9.5.0';
   // GitHub Actions yığım zamanı bu yeri reponun adı ilə əvəz edir (owner/repo)
   const UPDATE_REPO = '__PENSYNC_REPO__';
   // Play Store yığımında CI bu yeri 'play' ilə əvəz edir: GitHub yeniləmə yoxlaması sönür, "Qiymətləndir" görünür
@@ -18,6 +18,11 @@
   const cap = window.Capacitor;
   const isNative = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
   const Plug = (cap && cap.Plugins) || {};
+
+  // Lisenziya: 90 günlük sınaq bitəndə premium funksiyalar açar istəyir (license.js).
+  // gate(fn) — sınaq/lisenziya varsa fn işləyir, yoxsa lisenziya paneli açılır.
+  const LIC = window.LICENSE || { allowed: () => true, lock() { } };
+  const gate = (fn, label) => (...a) => LIC.allowed() ? fn(...a) : LIC.lock(label);
 
   const PALETTE = ['#FF3B30', '#FF9500', '#FFCC00', '#34C759', '#00C7BE', '#007AFF', '#5856D6', '#AF52DE', '#FF2D55', '#8B5A2B', '#111111', '#FFFFFF',
     '#FF8A80', '#FFD180', '#FFF59D', '#B9F6CA', '#A7FFEB', '#82B1FF', '#B388FF', '#F8BBD0', '#D7CCC8', '#8E8E93', '#3A3A3C', '#1E3A5F'];
@@ -1057,7 +1062,7 @@
   }
 
   // ------------------------------------------------------------------ şəkil
-  $('#btn-image').addEventListener('click', () => $('#file-image').click());
+  $('#btn-image').addEventListener('click', gate(() => $('#file-image').click(), T('Şəkil')));
   $('#file-image').addEventListener('change', async e => {
     const f = e.target.files && e.target.files[0];
     e.target.value = '';
@@ -1529,8 +1534,11 @@
     toastTimer = setTimeout(() => { t.hidden = true; }, 2800);
   }
 
-  const SHEETS = ['sheet-color', 'sheet-shapes', 'sheet-shape-props', 'sheet-symbols', 'sheet-menu'];
+  const SHEETS = ['sheet-color', 'sheet-shapes', 'sheet-shape-props', 'sheet-symbols', 'sheet-menu', 'sheet-license'];
   function closeSheets(ids = SHEETS) { ids.forEach(id => { $('#' + id).hidden = true; }); }
+
+  // Lisenziya: license.js-dəki funksiyaları runtime-da çağırmaq üçün açırıq
+  window.toast = toast; window.closeSheets = closeSheets; window.updateUI = updateUI;
   function toggleSheet(id) {
     const el = $('#' + id), open = el.hidden;
     closeSheets();
@@ -1602,7 +1610,7 @@
       toast('💧 Rəngini götürmək istədiyiniz yerə toxunun');
     });
     setupPicker();
-    $('#btn-graph').addEventListener('click', () => {
+    $('#btn-graph').addEventListener('click', gate(() => {
       closeSheets();
       openPrompt('Funksiya: y =  (məs. x^2 - 3, sin(x), 2x+1, sqrt(x))', 'x^2 - 3', v => {
         try { compileExpr(v); } catch (e) { toast('İfadədə xəta: ' + e.message); return; }
@@ -1611,9 +1619,9 @@
         mutate(() => setItems([...page().items, it]));
         setTool('select'); selection = new Set([it.id]); updateUI(); render();
       });
-    });
-    $('#btn-spot').addEventListener('click', cycleCover);
-    $('#btn-timer').addEventListener('click', () => { $('#timer').hidden = !$('#timer').hidden; if (!$('#timer').hidden && !timer.total && timer.mode === 'down') setTimer(5); });
+    }, T('Funksiya qrafiki')));
+    $('#btn-spot').addEventListener('click', gate(cycleCover, T('Spotlight və pərdə')));
+    $('#btn-timer').addEventListener('click', gate(() => { $('#timer').hidden = !$('#timer').hidden; if (!$('#timer').hidden && !timer.total && timer.mode === 'down') setTimer(5); }, T('Taymer')));
     setupTimer();
     const sw = $('#swatches');
     for (const c of PALETTE) {
@@ -1658,9 +1666,10 @@
         else { eraseArea = false; toast('Pozan: nöqtəvi'); }
       }
       if (t === 'pen' && tool === 'pen') { toggleSheet('sheet-color'); return; }
+      if ((t === 'text' || t === 'note') && !LIC.allowed()) { LIC.lock(T('Mətn və qeydlər')); return; }
       setTool(t);
     }));
-    $('#btn-shapes').addEventListener('click', () => toggleSheet('sheet-shapes'));
+    $('#btn-shapes').addEventListener('click', gate(() => toggleSheet('sheet-shapes'), T('Fiqurlar')));
     $('#btn-clear').addEventListener('click', () => {
       if (!page().items.length) { toast('Səhifə artıq boşdur'); return; }
       mutate(() => setItems([])); selection.clear();
@@ -1673,11 +1682,11 @@
     $('#btn-side').addEventListener('click', () => { S.bottom = !S.bottom; saveSettings(); updateUI(); });
     $('#strip-handle').addEventListener('click', () => $('#pagestrip').hidden ? showStrip() : hideStrip());
     $('#btn-color').addEventListener('click', () => toggleSheet('sheet-color'));
-    $('#btn-symbols').addEventListener('click', () => toggleSheet('sheet-symbols'));
+    $('#btn-symbols').addEventListener('click', gate(() => toggleSheet('sheet-symbols'), T('Fənn simvolları')));
     $('#btn-menu').addEventListener('click', () => { syncToggles(); toggleSheet('sheet-menu'); });
     $('#btn-undo').addEventListener('click', undo);
     $('#btn-redo').addEventListener('click', redo);
-    $('#btn-ocr').addEventListener('click', startOcr);
+    $('#btn-ocr').addEventListener('click', gate(startOcr, T('Əl yazısı → mətn')));
     $('#btn-prev').addEventListener('click', () => goPage(pi - 1));
     $('#btn-next').addEventListener('click', () => pi === pages.length - 1 ? addPage() : goPage(pi + 1));
     $('#btn-page').addEventListener('click', () => $('#pagestrip').hidden ? showStrip() : hideStrip());
@@ -1686,15 +1695,15 @@
     $('#ps-left').addEventListener('click', () => movePage(-1));
     $('#ps-right').addEventListener('click', () => movePage(+1));
     $('#ps-close').addEventListener('click', hideStrip);
-    $('#btn-rec').addEventListener('click', () => rec ? stopRecording() : startRecording());
-    $('#btn-ruler').addEventListener('click', () => {
+    $('#btn-rec').addEventListener('click', gate(() => rec ? stopRecording() : startRecording(), T('Video izah')));
+    $('#btn-ruler').addEventListener('click', gate(() => {
       ruler.visible = !ruler.visible;
       if (ruler.visible && (!ruler.placed || ruler.x < -ruler.w + 40 || ruler.x > W - 40 || ruler.y < 0 || ruler.y > H - 40)) {
         ruler.placed = true;
         ruler.x = (W - ruler.w) / 2; ruler.y = H / 2 - ruler.h / 2;
       }
       layoutRuler();
-    });
+    }, T('Xətkeş')));
     $('#zoom-reset').addEventListener('click', resetView);
 
     $('#sel-del').addEventListener('click', deleteSelection);
@@ -1719,8 +1728,8 @@
     $('#m-help').addEventListener('click', () => { closeSheets(); $('#modal-help').hidden = false; });
     $('#m-pdf-open').addEventListener('click', () => { closeSheets(); $('#file-pdf').click(); });
     $('#file-pdf').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importPdf(f); });
-    $('#m-qr').addEventListener('click', insertQr);
-    $('#btn-qr').addEventListener('click', insertQr);
+    $('#m-qr').addEventListener('click', gate(insertQr, T('QR kod')));
+    $('#btn-qr').addEventListener('click', gate(insertQr, T('QR kod')));
     $('#m-update').addEventListener('click', () => { closeSheets(); checkUpdate(true); });
     $('#m-update').hidden = IS_PLAY;
     $('#m-feedback').addEventListener('click', () => { closeSheets(); sendFeedback(); });
