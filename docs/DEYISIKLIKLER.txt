@@ -2,6 +2,14 @@
 ================================================================================
 Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
 
+v9.3.2  (2026-11) — Android
+  • Panel yığılır: ⌄ düyməsi paneli gizlədir, ekranda kiçik ✏️ düyməsi qalır.
+  • Paneldə 4 sürətli rəng; ⇅ ilə panel yuxarı/aşağı köçürülür.
+  • Aşağıdakı "▲ 1/5" düyməsi səhifə zolağını göstərir / gizlədir.
+  • Pəncərələr və səhifə miniatürləri daha kiçik, ekranda az yer tutur.
+  • Pozan 3 rejim: nöqtəvi → bütöv xətt → sahə (dairəyə alınan hər şey birdən silinir).
+  • 🗑 düyməsi səhifəni bir toxunuşla təmizləyir (↩️ ilə geri alınır).
+
 v9.3.1  (2026-11)
   + Düzəldildi: qələm seçili olsa da bəzən yazmırdı (açıq rəng paneli ilk toxunuşu "udurdu",
     iki barmaq jestindən sonra yazma rejimi ilişə bilirdi). İndi hər toxunuşda vəziyyət özü bərpa olunur.

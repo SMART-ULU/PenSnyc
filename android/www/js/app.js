@@ -1,7 +1,7 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.3';
+  const VERSION = '9.3.2';
   // GitHub Actions yığım zamanı bu yeri reponun adı ilə əvəz edir (owner/repo)
   const UPDATE_REPO = '__PENSYNC_REPO__';
   const T = window.T || (s => s);
@@ -23,7 +23,7 @@
 
   // ------------------------------------------------------------------ ayarlar
   const loadJSON = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (_) { return {}; } };
-  const S = Object.assign({ color: '#FF3B30', size: 4, angles: true, penOnly: false, snap: true, online: true, mic: true, bottom: false, large: false, strip: false, brush: 'pen', opacity: 1, recent: [], hold: true, recognize: false, gridSnap: true, lang: 'az', lastUpdateCheck: 0 }, loadJSON('pensync.settings'));
+  const S = Object.assign({ collapsed: false, color: '#FF3B30', size: 4, angles: true, penOnly: false, snap: true, online: true, mic: true, bottom: false, large: false, strip: false, brush: 'pen', opacity: 1, recent: [], hold: true, recognize: false, gridSnap: true, lang: 'az', lastUpdateCheck: 0 }, loadJSON('pensync.settings'));
   const saveSettings = () => { try { localStorage.setItem('pensync.settings', JSON.stringify(S)); } catch (_) { } };
 
   // ------------------------------------------------------------------ model
@@ -34,7 +34,8 @@
   let pi = 0;
   const page = () => pages[pi];
 
-  let tool = 'pen', pendingShape = null, eraseWhole = false;
+  let tool = 'pen', pendingShape = null, eraseWhole = false, eraseArea = false;
+  let lasso = null; // sahə pozanı: dünya koordinatlarında nöqtələr
   let selection = new Set();
   const view = { s: 1, x: 0, y: 0 };
 
@@ -283,6 +284,16 @@
       for (const l of lasers) { ctx.globalAlpha = 1 - (now - l.t) / 1500; drawItem(ctx, l.item); }
       ctx.restore();
       if (lasers.length) render();
+    }
+    if (lasso && lasso.length >= 4) {
+      ctx.save();
+      ctx.setTransform(dpr * view.s, 0, 0, dpr * view.s, dpr * view.x, dpr * view.y);
+      ctx.beginPath(); ctx.moveTo(lasso[0], lasso[1]);
+      for (let i = 2; i < lasso.length; i += 2) ctx.lineTo(lasso[i], lasso[i + 1]);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255,59,48,0.12)'; ctx.fill();
+      ctx.setLineDash([6 / view.s, 4 / view.s]); ctx.lineWidth = 2 / view.s; ctx.strokeStyle = '#FF3B30'; ctx.stroke();
+      ctx.restore();
     }
     if (hoverAt && (tool === 'pen' || tool === 'marker') && !cover.mode) {
       // Qələmin yeri: rəngli halqa (fırçanın real qalınlığında) + mərkəz nöqtəsi
@@ -639,6 +650,7 @@
         break;
       }
       case 'eraser':
+        if (eraseArea) { lasso = [w.x, w.y]; action = { kind: 'lasso', id: e.pointerId }; break; }
         action = { kind: 'erase', id: e.pointerId };
         eraserAt = { x: e.clientX, y: e.clientY };
         eraseAt(e.clientX, e.clientY);
@@ -738,6 +750,9 @@
         }
         break;
       }
+      case 'lasso':
+        lasso.push(w.x, w.y);
+        break;
       case 'erase':
         eraserAt = { x: e.clientX, y: e.clientY };
         eraseAt(e.clientX, e.clientY);
@@ -879,6 +894,19 @@
         setTool('select');
         selection = new Set([s.id]);
         openShapeProps();
+        break;
+      }
+      case 'lasso': {
+        const poly = lasso; lasso = null;
+        if (poly && poly.length >= 6) {
+          const inside = (x, y) => { let c = false; for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) { const xi = poly[i], yi = poly[i + 1], xj = poly[j], yj = poly[j + 1]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+          const hit = it => {
+            if (it.type === 'stroke') { for (let i = 0; i < it.pts.length; i += 3) if (inside(it.pts[i], it.pts[i + 1])) return true; return false; }
+            const b = itemBounds(it); return inside(b.x + b.w / 2, b.y + b.h / 2);
+          };
+          const keep = page().items.filter(it => !hit(it));
+          if (keep.length !== page().items.length) { setItems(keep); toast(`${actionSnap.items.length - keep.length} obyekt silindi (geri al: ↩️)`); }
+        }
         break;
       }
       case 'box': {
@@ -1426,7 +1454,9 @@
     $$('.tb[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === tool));
     $('#btn-shapes').classList.toggle('active', tool === 'shape');
     $('#btn-ocr').classList.toggle('active', tool === 'ocr');
-    $('#eraser-glyph').textContent = eraseWhole ? '🧽' : '🧹';
+    $('#eraser-glyph').textContent = eraseArea ? '⭕' : eraseWhole ? '🧽' : '🧹';
+    $('#strip-handle-label').textContent = `${pi + 1}/${pages.length}`;
+    renderQuickColors();
     $('#btn-undo').disabled = !page().undo.length;
     $('#btn-redo').disabled = !page().redo.length;
     $('#page-label').textContent = `${pi + 1}/${pages.length}`;
@@ -1614,11 +1644,26 @@
 
     $$('.tb[data-tool]').forEach(b => b.addEventListener('click', () => {
       const t = b.dataset.tool;
-      if (t === 'eraser' && tool === 'eraser') { eraseWhole = !eraseWhole; toast(eraseWhole ? 'Pozan: bütöv xətt' : 'Pozan: nöqtəvi'); }
+      if (t === 'eraser' && tool === 'eraser') {
+        if (!eraseWhole && !eraseArea) { eraseWhole = true; toast('Pozan: bütöv xətt'); }
+        else if (eraseWhole) { eraseWhole = false; eraseArea = true; toast('Pozan: sahə — silmək istədiyiniz yeri dairəyə alın'); }
+        else { eraseArea = false; toast('Pozan: nöqtəvi'); }
+      }
       if (t === 'pen' && tool === 'pen') { toggleSheet('sheet-color'); return; }
       setTool(t);
     }));
     $('#btn-shapes').addEventListener('click', () => toggleSheet('sheet-shapes'));
+    $('#btn-clear').addEventListener('click', () => {
+      if (!page().items.length) { toast('Səhifə artıq boşdur'); return; }
+      mutate(() => setItems([])); selection.clear();
+      toast('Səhifə təmizləndi (geri al: ↩️)');
+    });
+    const setCollapsed = on => { S.collapsed = on; saveSettings(); document.body.classList.toggle('tb-collapsed', on); $('#tb-fab').hidden = !on; closeSheets(); };
+    $('#btn-collapse').addEventListener('click', () => setCollapsed(true));
+    $('#tb-fab').addEventListener('click', () => setCollapsed(false));
+    if (S.collapsed) setCollapsed(true);
+    $('#btn-side').addEventListener('click', () => { S.bottom = !S.bottom; saveSettings(); updateUI(); });
+    $('#strip-handle').addEventListener('click', () => $('#pagestrip').hidden ? showStrip() : hideStrip());
     $('#btn-color').addEventListener('click', () => toggleSheet('sheet-color'));
     $('#btn-symbols').addEventListener('click', () => toggleSheet('sheet-symbols'));
     $('#btn-menu').addEventListener('click', () => { syncToggles(); toggleSheet('sheet-menu'); });
@@ -1951,6 +1996,24 @@
         if (confirm(T(`Yeni versiya var: ${j.tag_name} (sizdə: v${VERSION}). Yükləmə səhifəsi açılsın?`))) window.open(j.html_url, '_blank');
       } else if (manual) toast(`Sizdə ən son versiyadır (v${VERSION}) ✔`);
     } catch (e) { if (manual) toast('Yeniləmə yoxlanmadı (internet?): ' + (e.message || e)); }
+  }
+
+  // Paneldə son 4 rəng — bir toxunuşla dəyiş
+  function renderQuickColors() {
+    const box = $('#quick-colors');
+    if (!box) return;
+    const list = [S.color, ...(S.recent || []).filter(c => c !== S.color), ...PALETTE].filter((c, i, a) => a.indexOf(c) === i).slice(0, 4);
+    const key = list.join() + S.color;
+    if (box.dataset.k === key) return;
+    box.dataset.k = key;
+    box.innerHTML = '';
+    for (const c of list) {
+      const b = document.createElement('button');
+      b.style.background = c; b.title = c; b.setAttribute('aria-label', T('Rəng') + ' ' + c);
+      b.classList.toggle('on', c === S.color);
+      b.addEventListener('click', () => { setColor(c); if (tool !== 'pen' && tool !== 'marker' && tool !== 'select') setTool('pen'); });
+      box.appendChild(b);
+    }
   }
 
   function rotateRuler(a) {

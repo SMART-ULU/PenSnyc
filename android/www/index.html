@@ -29,15 +29,18 @@
 
   <nav id="toolbar" aria-label="Alətlər">
     <div class="tb-scroll">
+      <button class="tb" id="btn-collapse" title="Paneli yığ / aç">⌄</button>
       <button class="tb" data-tool="select" title="Seç və sürüşdür">✋</button>
       <button class="tb" data-tool="pen" title="Qələm / fırça (yenidən basın: fırça növləri)"><span id="pen-glyph">✒️</span></button>
       <button class="tb" data-tool="marker" title="Marker">🖍️</button>
-      <button class="tb" data-tool="eraser" title="Pozan (yenidən basın: bütöv xətt)"><span id="eraser-glyph">🧹</span></button>
+      <button class="tb" data-tool="eraser" title="Pozan (yenidən basın: nöqtəvi → bütöv xətt → sahə)"><span id="eraser-glyph">🧹</span></button>
+      <button class="tb" id="btn-clear" title="Səhifəni təmizlə (geri almaq olar)">🗑</button>
       <button class="tb" data-tool="text" title="Mətn">🔤</button>
       <button class="tb" data-tool="note" title="Yapışqan qeyd">📝</button>
       <button class="tb" id="btn-shapes" title="Fiqurlar">🔷</button>
       <span class="sep"></span>
       <button class="tb" id="btn-color" title="Rəng və qalınlıq"><span id="color-dot"></span><small id="size-label">4</small></button>
+      <span id="quick-colors"></span>
       <span class="sep"></span>
       <button class="tb" id="btn-undo" title="Geri al">↩️</button>
       <button class="tb" id="btn-redo" title="İrəli al">↪️</button>
@@ -54,6 +57,7 @@
       <button class="tb" id="btn-spot" title="Spotlight / pərdə (təqdimat)">🔦</button>
       <button class="tb" id="btn-timer" title="Taymer / saniyəölçən">⏱️</button>
       <button class="tb" id="btn-rec" title="Video izah qeydi"><span id="rec-glyph">⏺</span><small id="rec-time" hidden></small></button>
+      <button class="tb" id="btn-side" title="Paneli yuxarı / aşağı köçür">⇅</button>
       <button class="tb" id="btn-menu" title="Menyu">☰</button>
     </div>
   </nav>
@@ -71,6 +75,9 @@
   </div>
 
   <!-- Seçim paneli -->
+  <button id="tb-fab" hidden title="Alətlər panelini aç">✏️</button>
+  <button id="strip-handle" title="Səhifələr: göstər / gizlət">▲ <b id="strip-handle-label">1/1</b></button>
+
   <div id="selbar" hidden>
     <button id="sel-edit" title="Mətni redaktə et">✎</button>
     <button id="sel-props" title="Fiqur ayarları">⚙️</button>
