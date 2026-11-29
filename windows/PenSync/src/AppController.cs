@@ -484,6 +484,34 @@ namespace PenSync
             Toast("Proyektor rejimi: ikinci ekranda yalnız lövhə görünür ✔");
         }
 
+        // ---- Rəy bildir: poçt proqramı açılır, versiya və sistem məlumatı avtomatik yazılır
+        public void SendFeedback()
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(AppInfo.FeedbackEmail, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
+            {
+                Info("Rəy ünvanı hələ təyin edilməyib.", "Rəy bildir");
+                return;
+            }
+            string body = string.Join("\r\n", new[]
+            {
+                "", "", "---",
+                $"PenSync v{AppInfo.Version} (Windows)",
+                $"Dil: {Lang.Current}",
+                $"Sistem: {Environment.OSVersion.VersionString} ({(Environment.Is64BitOperatingSystem ? "64" : "32")}-bit)",
+                $"Ekran: {SystemParameters.PrimaryScreenWidth}×{SystemParameters.PrimaryScreenHeight}, virtual: {SystemParameters.VirtualScreenWidth}×{SystemParameters.VirtualScreenHeight}",
+            });
+            string subject = $"PenSync v{AppInfo.Version} — {Lang.T("Rəy")}";
+            string mail = $"mailto:{AppInfo.FeedbackEmail}?subject={Uri.EscapeDataString(subject)}&body={Uri.EscapeDataString(body)}";
+            try
+            {
+                if (AppInfo.FeedbackForm.StartsWith("https://") && Confirm("Təklif formasını açmaq istəyirsiniz?\n(Xeyr — e-poçt ilə yazmaq)"))
+                    Process.Start(new ProcessStartInfo(AppInfo.FeedbackForm) { UseShellExecute = true });
+                else
+                    Process.Start(new ProcessStartInfo(mail) { UseShellExecute = true });
+            }
+            catch (Exception ex) { ShowError(ex, $"Poçt proqramı açılmadı. Rəyinizi bu ünvana yazın: {AppInfo.FeedbackEmail}"); }
+        }
+
         // ---- Yeniləmə yoxlaması (GitHub Releases)
         public async Task CheckUpdateAsync(bool manual)
         {

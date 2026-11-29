@@ -53,17 +53,24 @@ jobs:
     defaults:
       run:
         working-directory: android
+    env:
+      # Play Store imzası: GitHub → Settings → Secrets and variables → Actions.
+      # Bunlar yoxdursa yalnız test APK yığılır, AAB addımları ötürülür.
+      PENSYNC_KEYSTORE_B64: ${{ secrets.PENSYNC_KEYSTORE_B64 }}
+      PENSYNC_KEYSTORE_PASSWORD: ${{ secrets.PENSYNC_KEYSTORE_PASSWORD }}
+      PENSYNC_KEY_ALIAS: ${{ secrets.PENSYNC_KEY_ALIAS }}
+      PENSYNC_KEY_PASSWORD: ${{ secrets.PENSYNC_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Asılılıqlar
         run: |
@@ -86,6 +93,29 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk ../PenSync_v9.3_Android.apk
           cd www && zip -qr ../../PenSync_v9.3_Web.zip .
+
+      # ---- Play Store versiyası: GitHub yeniləmə yoxlaması sönülü, imzalı AAB
+      - name: Play versiyasını hazırla
+        if: env.PENSYNC_KEYSTORE_B64 != ''
+        run: |
+          sed -i "s#__PENSYNC_STORE__#play#" www/js/app.js
+          npx cap sync android
+          echo "$PENSYNC_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/pensync.jks"
+
+      - name: AAB yığ (imzalı)
+        if: env.PENSYNC_KEYSTORE_B64 != ''
+        working-directory: android/android
+        env:
+          PENSYNC_KEYSTORE: ${{ runner.temp }}/pensync.jks
+        run: |
+          ./gradlew bundleRelease --no-daemon
+          cp app/build/outputs/bundle/release/app-release.aab ../../PenSync_v9.3_Play.aab
+
+      - uses: actions/upload-artifact@v4
+        if: env.PENSYNC_KEYSTORE_B64 != ''
+        with:
+          name: PenSync_v9.3_Play
+          path: PenSync_v9.3_Play.aab
 
       - uses: actions/upload-artifact@v4
         with:

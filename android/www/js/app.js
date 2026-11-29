@@ -4,6 +4,14 @@
   const VERSION = '9.3.2';
   // GitHub Actions yığım zamanı bu yeri reponun adı ilə əvəz edir (owner/repo)
   const UPDATE_REPO = '__PENSYNC_REPO__';
+  // Play Store yığımında CI bu yeri 'play' ilə əvəz edir: GitHub yeniləmə yoxlaması sönür, "Qiymətləndir" görünür
+  const STORE = '__PENSYNC_STORE__';
+  const IS_PLAY = STORE === 'play';
+  const APP_ID = 'az.pensync.app';
+  // Rəylər bu ünvana gəlir (boşdursa düymə xəbərdarlıq göstərir)
+  const FEEDBACK_EMAIL = '';
+  // İstəyə görə: Google Form linki (boşdursa "Təklif forması" düyməsi gizlənir)
+  const FEEDBACK_FORM = '';
   const T = window.T || (s => s);
   const $ = s => document.querySelector(s);
   const $$ = s => Array.from(document.querySelectorAll(s));
@@ -1714,6 +1722,12 @@
     $('#m-qr').addEventListener('click', insertQr);
     $('#btn-qr').addEventListener('click', insertQr);
     $('#m-update').addEventListener('click', () => { closeSheets(); checkUpdate(true); });
+    $('#m-update').hidden = IS_PLAY;
+    $('#m-feedback').addEventListener('click', () => { closeSheets(); sendFeedback(); });
+    $('#m-form').hidden = !/^https:\/\//.test(FEEDBACK_FORM);
+    $('#m-form').addEventListener('click', () => { closeSheets(); openExternal(FEEDBACK_FORM); });
+    $('#m-rate').hidden = !IS_PLAY;
+    $('#m-rate').addEventListener('click', () => { closeSheets(); openExternal(isNative ? `market://details?id=${APP_ID}` : `https://play.google.com/store/apps/details?id=${APP_ID}`); });
     $('#s-lang').value = S.lang || 'az';
     $('#s-lang').addEventListener('change', e => { S.lang = e.target.value; saveSettings(); location.reload(); });
     $$('[data-close]').forEach(b => b.addEventListener('click', () => { b.closest('.sheet').hidden = true; }));
@@ -1985,7 +1999,25 @@
   // ------------------------------------------------------------------ yeniləmə yoxlaması (GitHub Releases)
   const verNum = v => String(v).replace(/^v/i, '').split('.').map(x => parseInt(x, 10) || 0);
   function newer(a, b) { const x = verNum(a), y = verNum(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; }
+  // ------------------------------------------------------------------ rəy bildir
+  // Android-də mailto:/market: linklərini Capacitor sistemə ötürür (poçt / Play proqramı açılır)
+  function openExternal(url) { if (/^https?:/.test(url) && !isNative) window.open(url, '_blank'); else location.href = url; }
+  function sendFeedback() {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(FEEDBACK_EMAIL)) { toast('Rəy ünvanı hələ təyin edilməyib'); return; }
+    const kind = isNative ? 'Android' : 'Veb';
+    const body = [
+      '', '', '---',
+      `PenSync v${VERSION} (${kind}${IS_PLAY ? ', Play' : ''})`,
+      `Dil: ${S.lang || 'az'}`,
+      `Ekran: ${screen.width}×${screen.height} @${window.devicePixelRatio || 1}x`,
+      `Cihaz: ${navigator.userAgent}`,
+    ].join('\n');
+    const subject = `PenSync v${VERSION} — ${T('Rəy')}`;
+    openExternal(`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
+  }
+
   async function checkUpdate(manual) {
+    if (IS_PLAY) return;
     if (!/^[\w.-]+\/[\w.-]+$/.test(UPDATE_REPO)) { if (manual) toast('Yeniləmə yoxlaması: GitHub reposu təyin edilməyib'); return; }
     try {
       const r = await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });

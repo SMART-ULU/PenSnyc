@@ -401,6 +401,7 @@ namespace PenSync
                 new Separator(),
                 LangMenu(),
                 Item("🔄  Yeniləməni yoxla", () => _ = C.CheckUpdateAsync(true)),
+                Item("💬  Rəy bildir", C.SendFeedback),
                 Item("❓  Kömək və qısa yollar", C.ShowHelp, null, "F1"),
                 new MenuItem { Header = $"PenSync v{AppInfo.Version}", IsEnabled = false },
             });

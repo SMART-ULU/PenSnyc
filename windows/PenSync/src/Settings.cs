@@ -10,6 +10,10 @@ namespace PenSync
         public const string Version = "9.3.1";
         /// <summary>GitHub Actions yığım zamanı reponun adı ilə əvəz edir (owner/repo).</summary>
         public const string UpdateRepo = "__PENSYNC_REPO__";
+        /// <summary>Rəylər bu ünvana gəlir (boşdursa düymə xəbərdarlıq göstərir).</summary>
+        public const string FeedbackEmail = "";
+        /// <summary>İstəyə görə: Google Form linki (boşdursa menyuda görünmür).</summary>
+        public const string FeedbackForm = "";
         public const string Name = "PenSync";
         public static string DataDir
         {
