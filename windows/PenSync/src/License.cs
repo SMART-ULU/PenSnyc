@@ -85,7 +85,8 @@ namespace PenSync
                 var payload = e.Skip(2).Take(plen).ToArray();
                 var sig = e.Skip(2 + plen).ToArray();
                 var ec = ECDsa.Create(new ECParameters { Curve = ECCurve.NamedCurves.nistP256, Q = new ECPoint { X = B64UrlDec(PubX), Y = B64UrlDec(PubY) } });
-                if (!ec.VerifyData(payload, sig, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363)) return false;
+                // ECDsa.VerifyData onsuz da imzanı raw r‖s (IEEE P1363) formatında gözləyir — generator da bu formatı verir
+                if (!ec.VerifyData(payload, sig, HashAlgorithmName.SHA256)) return false;
                 using var doc = System.Text.Json.JsonDocument.Parse(Encoding.UTF8.GetString(payload));
                 return Norm(doc.RootElement.GetProperty("d").GetString()) == DeviceCode;
             }
