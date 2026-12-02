@@ -1,7 +1,7 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.5.0';
+  const VERSION = '9.6.0';
   // GitHub Actions yığım zamanı bu yeri reponun adı ilə əvəz edir (owner/repo)
   const UPDATE_REPO = '__PENSYNC_REPO__';
   // Play Store yığımında CI bu yeri 'play' ilə əvəz edir: GitHub yeniləmə yoxlaması sönür, "Qiymətləndir" görünür
@@ -36,7 +36,7 @@
 
   // ------------------------------------------------------------------ ayarlar
   const loadJSON = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (_) { return {}; } };
-  const S = Object.assign({ collapsed: false, color: '#FF3B30', size: 4, angles: true, penOnly: false, snap: true, online: true, mic: true, bottom: false, large: false, strip: false, brush: 'pen', opacity: 1, recent: [], hold: true, recognize: false, gridSnap: true, lang: 'az', lastUpdateCheck: 0 }, loadJSON('pensync.settings'));
+  const S = Object.assign({ collapsed: false, color: '#FF3B30', size: 4, eraserSize: 24, bgScale: 1, angles: true, penOnly: false, snap: true, online: true, mic: true, bottom: false, large: false, strip: false, brush: 'pen', opacity: 1, recent: [], hold: true, recognize: false, gridSnap: true, lang: 'az', lastUpdateCheck: 0, toolbarHidden: [], toolbarOrder: [] }, loadJSON('pensync.settings'));
   const saveSettings = () => { try { localStorage.setItem('pensync.settings', JSON.stringify(S)); } catch (_) { } };
 
   // ------------------------------------------------------------------ model
@@ -72,24 +72,36 @@
   const toScreen = (wx, wy) => ({ x: wx * view.s + view.x, y: wy * view.s + view.y });
 
   // ------------------------------------------------------------------ çəkmə
-  function drawBackground(c, bg, w, h, v) {
+  // bg rəngdən xətt/nöqtə rəngi (açıq fonda tünd, tünd fonda açıq)
+  function lineColorFor(hex, alpha) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+    let lum = 1;
+    if (m) { const n = parseInt(m[1], 16); lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; }
+    return lum < 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(40,90,140,${alpha})`;
+  }
+  function drawBackground(c, bg, w, h, v, bgColor) {
     c.save();
     c.setTransform(1, 0, 0, 1, 0, 0);
     const k = c.canvas.width / w; // piksel/CSS
     c.scale(k, k);
-    if (drawTemplateBg(c, bg, w, h, v)) { c.restore(); return; }
+    const scale = S.bgScale || 1;
+    if (drawTemplateBg(c, bg, w, h, v, scale)) {
+      if (bgColor) { c.globalCompositeOperation = 'multiply'; c.fillStyle = bgColor; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'source-over'; }
+      c.restore(); return;
+    }
     const colors = { white: '#ffffff', black: '#181818', chalk: '#1E3A2F', grid: '#ffffff', lined: '#ffffff', dots: '#ffffff' };
-    c.fillStyle = colors[bg] || '#ffffff';
+    const fill = bgColor || colors[bg] || '#ffffff';
+    c.fillStyle = fill;
     c.fillRect(0, 0, w, h);
     if (bg === 'grid' || bg === 'lined' || bg === 'dots') {
-      const step = (bg === 'lined' ? 32 : 25) * v.s;
+      const step = (bg === 'lined' ? 32 : 25) * scale * v.s;
       if (step > 4) {
         const ox = ((v.x % step) + step) % step, oy = ((v.y % step) + step) % step;
         if (bg === 'dots') {
-          c.fillStyle = '#9AA5B1';
+          c.fillStyle = bgColor ? lineColorFor(fill, 0.55) : '#9AA5B1';
           for (let x = ox; x < w; x += step) for (let y = oy; y < h; y += step) { c.beginPath(); c.arc(x, y, 1.3, 0, 7); c.fill(); }
         } else {
-          c.strokeStyle = bg === 'grid' ? '#BFDBF5' : '#9CC9F0'; c.lineWidth = bg === 'grid' ? 0.8 : 1;
+          c.strokeStyle = bgColor ? lineColorFor(fill, 0.45) : (bg === 'grid' ? '#BFDBF5' : '#9CC9F0'); c.lineWidth = bg === 'grid' ? 0.8 : 1;
           c.beginPath();
           for (let y = oy; y < h; y += step) { c.moveTo(0, y + 0.5); c.lineTo(w, y + 0.5); }
           if (bg === 'grid') for (let x = ox; x < w; x += step) { c.moveTo(x + 0.5, 0); c.lineTo(x + 0.5, h); }
@@ -221,7 +233,7 @@
   }
 
   function renderPageTo(c, pg, w, h, v, scale) {
-    drawBackground(c, pg.bg, w, h, v);
+    drawBackground(c, pg.bg, w, h, v, pg.bgColor);
     c.save();
     c.setTransform(scale * v.s, 0, 0, scale * v.s, scale * v.x, scale * v.y);
     for (const it of pg.items) drawItem(c, it);
@@ -490,7 +502,7 @@
   }
 
   // ------------------------------------------------------------------ pozan
-  const eraserRadius = () => Math.max(12, S.size * 3);
+  const eraserRadius = () => Math.max(6, S.eraserSize || 24);
 
   /** Seyrək nöqtələrin arasını doldurur ki, pozan xəttin ortasından da kəsə bilsin. */
   function resample(p, step) {
@@ -840,11 +852,11 @@
 
   // ---- Şəbəkəyə yapışma
   function gridStep() {
-    const bg = page().bg;
+    const bg = page().bg, sc = S.bgScale || 1;
     if (!S.gridSnap) return 0;
-    if (bg === 'grid' || bg === 'dots') return 25;
-    if (bg === 'mm') return 96 / 25.4 * 5;
-    if (bg === 'iso') return 28;
+    if (bg === 'grid' || bg === 'dots') return 25 * sc;
+    if (bg === 'mm') return 96 / 25.4 * 5 * sc;
+    if (bg === 'iso') return 28 * sc;
     return 0;
   }
   function gridSnap(pt) {
@@ -1259,9 +1271,9 @@
   const jsonCache = new WeakMap();
   function pageJson(p) {
     const c = jsonCache.get(p);
-    if (c && c.items === p.items && c.bg === p.bg) return c.json;
-    const json = JSON.stringify({ bg: p.bg, items: p.items.map(({ id, ...rest }) => rest) });
-    jsonCache.set(p, { items: p.items, bg: p.bg, json });
+    if (c && c.items === p.items && c.bg === p.bg && c.bgColor === p.bgColor) return c.json;
+    const json = JSON.stringify({ bg: p.bg, bgColor: p.bgColor, items: p.items.map(({ id, ...rest }) => rest) });
+    jsonCache.set(p, { items: p.items, bg: p.bg, bgColor: p.bgColor, json });
     return json;
   }
   function serialize() {
@@ -1274,7 +1286,9 @@
     const fixColor = c => (typeof c === 'string' && /^#[0-9a-f]{8}$/i.test(c)) ? '#' + c.slice(3) : c;
     const ps = j.pages.map(p => {
       const items = (p.items || []).filter(it => it && it.type).map(it => ({ ...it, id: nextId++, color: fixColor(it.color) || '#111111', size: it.size || 4 }));
-      return { ...newPage(p.bg || 'white'), items };
+      const pg = { ...newPage(p.bg || 'white'), items };
+      if (p.bgColor) pg.bgColor = p.bgColor;
+      return pg;
     });
     pages = ps.length ? ps : [newPage()];
     pi = 0; selection.clear();
@@ -1534,7 +1548,7 @@
     toastTimer = setTimeout(() => { t.hidden = true; }, 2800);
   }
 
-  const SHEETS = ['sheet-color', 'sheet-shapes', 'sheet-shape-props', 'sheet-symbols', 'sheet-menu', 'sheet-license'];
+  const SHEETS = ['sheet-color', 'sheet-eraser', 'sheet-shapes', 'sheet-shape-props', 'sheet-symbols', 'sheet-menu', 'sheet-panel', 'sheet-license'];
   function closeSheets(ids = SHEETS) { ids.forEach(id => { $('#' + id).hidden = true; }); }
 
   // Lisenziya: license.js-dəki funksiyaları runtime-da çağırmaq üçün açırıq
@@ -1544,6 +1558,9 @@
     closeSheets();
     el.hidden = !open;
     if (open && id === 'sheet-color') { drawSizePreview(); syncPicker(); }
+    if (open && id === 'sheet-eraser') { $('#er-size').value = S.eraserSize; $('#er-size-out').value = S.eraserSize; drawEraserPreview(); updateEraserModeUI(); }
+    if (open && id === 'sheet-menu') { syncBgColors(); }
+    if (open && id === 'sheet-panel') { buildPanelSheet(); }
   }
 
   // Fiqur ayarları
@@ -1614,7 +1631,7 @@
       closeSheets();
       openPrompt('Funksiya: y =  (məs. x^2 - 3, sin(x), 2x+1, sqrt(x))', 'x^2 - 3', v => {
         try { compileExpr(v); } catch (e) { toast('İfadədə xəta: ' + e.message); return; }
-        const c = viewCenter(), w = 420, h = 320;
+        const c = viewCenter(), w = Math.min(560, W * 0.72), h = w * 0.74;
         const it = { type: 'shape', kind: 'Funksiya qrafiki', id: nextId++, x: c.x - w / 2, y: c.y - h / 2, w, h, expr: v, xr: 10, color: S.color, size: 3, rot: 0, skew: 0, depth: 0, flipX: false, flipY: false, fill: false };
         mutate(() => setItems([...page().items, it]));
         setTool('select'); selection = new Set([it.id]); updateUI(); render();
@@ -1623,6 +1640,10 @@
     $('#btn-spot').addEventListener('click', gate(cycleCover, T('Spotlight və pərdə')));
     $('#btn-timer').addEventListener('click', gate(() => { $('#timer').hidden = !$('#timer').hidden; if (!$('#timer').hidden && !timer.total && timer.mode === 'down') setTimer(5); }, T('Taymer')));
     setupTimer();
+    setupEraserSheet();
+    setupBgControls();
+    setupPanelSheet();
+    applyToolbar();
     const sw = $('#swatches');
     for (const c of PALETTE) {
       const b = document.createElement('button');
@@ -1660,11 +1681,7 @@
 
     $$('.tb[data-tool]').forEach(b => b.addEventListener('click', () => {
       const t = b.dataset.tool;
-      if (t === 'eraser' && tool === 'eraser') {
-        if (!eraseWhole && !eraseArea) { eraseWhole = true; toast('Pozan: bütöv xətt'); }
-        else if (eraseWhole) { eraseWhole = false; eraseArea = true; toast('Pozan: sahə — silmək istədiyiniz yeri dairəyə alın'); }
-        else { eraseArea = false; toast('Pozan: nöqtəvi'); }
-      }
+      if (t === 'eraser' && tool === 'eraser') { toggleSheet('sheet-eraser'); return; }
       if (t === 'pen' && tool === 'pen') { toggleSheet('sheet-color'); return; }
       if ((t === 'text' || t === 'note') && !LIC.allowed()) { LIC.lock(T('Mətn və qeydlər')); return; }
       setTool(t);
@@ -1906,6 +1923,98 @@
       if (left <= 0 && timer.running) { timer.running = false; timer.base = timer.total; clearInterval(timer.iv); $('#timer').classList.add('done'); $('#timer-go').textContent = '▶'; beep(); }
     }
   }
+  // ---- Pozan paneli
+  function drawEraserPreview() {
+    const c = $('#er-preview'); if (!c) return;
+    const w = c.clientWidth || 240; c.width = w; const h = 40;
+    const g = c.getContext('2d'); g.clearRect(0, 0, w, h);
+    g.fillStyle = 'rgba(150,160,175,0.4)'; g.strokeStyle = '#9AA5B1'; g.lineWidth = 1.5;
+    const r = Math.min(h / 2 - 2, (S.eraserSize || 24) / 2);
+    g.beginPath(); g.arc(w / 2, h / 2, r, 0, 7); g.fill(); g.stroke();
+  }
+  function updateEraserModeUI() {
+    const p = $('#er-point'), wl = $('#er-whole'), ar = $('#er-area');
+    if (p) p.classList.toggle('active', !eraseWhole && !eraseArea);
+    if (wl) wl.classList.toggle('active', eraseWhole && !eraseArea);
+    if (ar) ar.classList.toggle('active', eraseArea);
+    $('#eraser-glyph').textContent = eraseArea ? '⭕' : eraseWhole ? '🧽' : '🧹';
+  }
+  function setupEraserSheet() {
+    const sz = $('#er-size'); sz.value = S.eraserSize; $('#er-size-out').value = S.eraserSize;
+    sz.addEventListener('input', e => { S.eraserSize = +e.target.value; $('#er-size-out').value = S.eraserSize; saveSettings(); drawEraserPreview(); if (tool === 'eraser') render(); });
+    $('#er-point').addEventListener('click', () => { eraseWhole = false; eraseArea = false; updateEraserModeUI(); });
+    $('#er-whole').addEventListener('click', () => { eraseWhole = true; eraseArea = false; updateEraserModeUI(); });
+    $('#er-area').addEventListener('click', () => { eraseArea = true; eraseWhole = false; updateEraserModeUI(); });
+    updateEraserModeUI();
+  }
+
+  // ---- Fon ayarları: dama ölçüsü və fon rəngi
+  function setupBgControls() {
+    const sc = $('#bg-scale');
+    if (sc) {
+      sc.value = Math.round((S.bgScale || 1) * 100); $('#bg-scale-out').value = sc.value + '%';
+      sc.addEventListener('input', e => { S.bgScale = Math.max(0.4, +e.target.value / 100); $('#bg-scale-out').value = Math.round(S.bgScale * 100) + '%'; saveSettings(); cacheDirty = true; render(); });
+    }
+    const box = $('#bg-colors');
+    if (box) {
+      const COLORS = ['', '#ffffff', '#1E3A2F', '#0B2027', '#1C1C1E', '#FFF8E7', '#FDEBD0', '#E8F0FE', '#EAF7EE', '#2B2135'];
+      for (const c of COLORS) {
+        const b = document.createElement('button');
+        b.className = 'bgc'; b.dataset.c = c;
+        if (c) b.style.background = c; else { b.textContent = '⟲'; b.title = T('İlkin rəng'); }
+        b.addEventListener('click', () => { if (c) page().bgColor = c; else delete page().bgColor; cacheDirty = true; changed(); syncBgColors(); });
+        box.appendChild(b);
+      }
+      $('#bg-color-custom').addEventListener('input', e => { page().bgColor = e.target.value; cacheDirty = true; changed(); syncBgColors(); });
+    }
+  }
+  function syncBgColors() {
+    $$('#bg-colors .bgc').forEach(b => b.classList.toggle('on', (b.dataset.c || '') === (page().bgColor || '')));
+  }
+
+  // ---- Panel ayarları: düymələrin yeri və göstər/gizlət
+  const tbScroll = () => document.querySelector('#toolbar .tb-scroll');
+  const tbButtons = () => Array.from(document.querySelectorAll('#toolbar .tb-scroll > .tb'));
+  const tbKey = el => el.id || ('tool-' + (el.dataset.tool || ''));
+  const tbLabel = el => ((el.title || el.getAttribute('aria-label') || tbKey(el)).split('(')[0].split('—')[0].trim()) || tbKey(el);
+  function applyToolbar() {
+    const scroll = tbScroll(); if (!scroll) return;
+    const hidden = new Set(S.toolbarHidden || []);
+    tbButtons().forEach(el => el.style.display = hidden.has(tbKey(el)) ? 'none' : '');
+    const order = (S.toolbarOrder || []).slice();
+    const custom = order.length > 0;
+    scroll.querySelectorAll('.sep').forEach(s => s.style.display = custom ? 'none' : '');
+    if (custom) {
+      const map = {}; tbButtons().forEach(el => map[tbKey(el)] = el);
+      const seq = order.filter(k => map[k]).concat(tbButtons().map(tbKey).filter(k => !order.includes(k)));
+      seq.forEach(k => scroll.appendChild(map[k]));
+      const qc = $('#quick-colors'), col = $('#btn-color');
+      if (qc && col && col.parentElement === scroll) col.after(qc);
+    }
+  }
+  function buildPanelSheet() {
+    const list = $('#panel-list'); if (!list) return;
+    list.innerHTML = '';
+    const hidden = new Set(S.toolbarHidden || []);
+    const btns = tbButtons();
+    btns.forEach((el, i) => {
+      const key = tbKey(el);
+      const row = document.createElement('div'); row.className = 'panel-row';
+      const up = document.createElement('button'); up.textContent = '↑'; up.disabled = i === 0;
+      const dn = document.createElement('button'); dn.textContent = '↓'; dn.disabled = i === btns.length - 1;
+      const name = document.createElement('span'); name.className = 'pn'; name.textContent = (el.textContent || '').trim().slice(0, 2) + '  ' + tbLabel(el);
+      const vis = document.createElement('button'); vis.className = 'pv'; vis.textContent = hidden.has(key) ? '🚫' : '👁';
+      const move = d => { const keys = tbButtons().map(tbKey); const j = i + d; if (j < 0 || j >= keys.length) return; [keys[i], keys[j]] = [keys[j], keys[i]]; S.toolbarOrder = keys; saveSettings(); applyToolbar(); buildPanelSheet(); };
+      up.onclick = () => move(-1); dn.onclick = () => move(1);
+      vis.onclick = () => { const h = new Set(S.toolbarHidden || []); h.has(key) ? h.delete(key) : h.add(key); S.toolbarHidden = [...h]; saveSettings(); applyToolbar(); buildPanelSheet(); };
+      row.append(up, dn, name, vis); list.appendChild(row);
+    });
+  }
+  function setupPanelSheet() {
+    $('#m-panel').addEventListener('click', () => toggleSheet('sheet-panel'));
+    $('#panel-reset').addEventListener('click', () => { S.toolbarOrder = []; S.toolbarHidden = []; saveSettings(); applyToolbar(); buildPanelSheet(); });
+  }
+
   function setTimer(min) {
     clearInterval(timer.iv);
     Object.assign(timer, { mode: min ? 'down' : 'up', total: min * 60000, running: false, base: 0 });
@@ -1914,6 +2023,14 @@
   }
   function setupTimer() {
     $$('#timer [data-min]').forEach(b => b.addEventListener('click', () => setTimer(+b.dataset.min)));
+    $('#timer-custom').addEventListener('click', () => {
+      openPrompt('Neçə dəqiqə? (məs. 20 — ya da 1:30)', String(Math.round((timer.total || 300000) / 60000)), v => {
+        v = String(v).trim(); let min = 0;
+        if (v.includes(':')) { const [m, s] = v.split(':'); min = (+m || 0) + (+s || 0) / 60; }
+        else min = (+v.replace(',', '.')) || 0;
+        if (min > 0) setTimer(min); else toast('Düzgün vaxt yazın');
+      });
+    });
     $('#timer-go').addEventListener('click', () => {
       if (timer.running) { timer.base = timerNow(); timer.running = false; clearInterval(timer.iv); $('#timer-go').textContent = '▶'; }
       else {

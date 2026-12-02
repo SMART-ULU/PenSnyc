@@ -47,6 +47,10 @@ namespace PenSync
             Board.HoldToLine = Settings.HoldToLine;
             Board.Recognize = Settings.Recognize;
             Board.GridSnapEnabled = Settings.GridSnap;
+            Board.EraserSize = Settings.EraserSize;
+            Board.EraseWholeStroke = Settings.EraseMode == 1;
+            Board.BgScale = Settings.BgScale;
+            try { if (!string.IsNullOrEmpty(Settings.BgColor)) Board.BgColor = (Color)ColorConverter.ConvertFromString(Settings.BgColor); } catch { }
             Board.StrokeCollectedHook = s => { if (Settings.RulerSnap) Overlay.SnapStrokeToRuler(s); };
             Board.StateChanged += () => Toolbar?.Refresh();
             Board.OcrRegionSelected += r => _ = RunOcrAsync(r);
@@ -573,9 +577,9 @@ namespace PenSync
             catch (Exception ex) { Info("İfadədə xəta: " + ex.Message, "Funksiya qrafiki"); return; }
             if (DesktopMode) SetDesktopMode(false);
             var sh = new ShapeElement();
-            sh.SetState(new ShapeState { Kind = "Funksiya qrafiki", Width = 440, Height = 330, Depth = 70, Color = Board.Color.ToString(), Thickness = 3, Expr = expr, XRange = 10 });
+            sh.SetState(new ShapeState { Kind = "Funksiya qrafiki", Width = 560, Height = 414, Depth = 70, Color = Board.Color.ToString(), Thickness = 3, Expr = expr, XRange = 10 });
             var gc = Board.ViewCenter();
-            Board.AddElement(sh, gc.X - 220, gc.Y - 165);
+            Board.AddElement(sh, gc.X - 280, gc.Y - 207);
             Board.SetTool(Tool.Select);
             Board.Ink.Select(new UIElement[] { sh });
             Toolbar.Refresh();

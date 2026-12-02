@@ -110,6 +110,25 @@
     </div>
   </section>
 
+  <section id="sheet-eraser" class="sheet" hidden>
+    <div class="sheet-head"><b>🧹 Pozan</b><button class="x" data-close>✕</button></div>
+    <label class="row">Ölçü <input type="range" id="er-size" min="8" max="120" step="1" /><output id="er-size-out"></output></label>
+    <canvas id="er-preview" height="40"></canvas>
+    <h4>Rejim</h4>
+    <div class="grid list">
+      <button id="er-point">🧹 Nöqtəvi (toxunduğun yeri silir)</button>
+      <button id="er-whole">🧽 Bütöv xətt (toxunduğun xətti tam silir)</button>
+      <button id="er-area">⭕ Sahə (dairəyə aldığın hər şeyi silir)</button>
+    </div>
+  </section>
+
+  <section id="sheet-panel" class="sheet" hidden>
+    <div class="sheet-head"><b>🧰 Panel ayarları</b><button class="x" data-close>✕</button></div>
+    <p class="hint">👁 düyməsi ilə gizlədin / göstərin, ↑ ↓ ilə yerini dəyişin. Dəyişikliklər dərhal panelə tətbiq olunur.</p>
+    <div id="panel-list" class="panel-list"></div>
+    <div class="row buttons"><button id="panel-reset">↺ İlkinə qaytar</button></div>
+  </section>
+
   <section id="sheet-shapes" class="sheet" hidden>
     <div class="sheet-head"><b>Fiqurlar</b><span class="hint">Seçin, sonra lövhədə barmaqla dartın</span><button class="x" data-close>✕</button></div>
     <h4>2D</h4><div id="kinds-2d" class="grid"></div>
@@ -142,6 +161,8 @@
     <div class="sheet-head"><b>PenSync</b><span class="hint" id="version"></span><button class="x" data-close>✕</button></div>
     <h4>Lövhə fonu</h4>
     <div id="bg-grid" class="grid bg"></div>
+    <label class="row">Dama / xətt ölçüsü <input type="range" id="bg-scale" min="40" max="300" step="5" /><output id="bg-scale-out"></output></label>
+    <label class="row">Fon rəngi <span id="bg-colors" class="swatches"></span><input type="color" id="bg-color-custom" title="Öz rəngin" aria-label="Fon rəngi" /></label>
     <h4>Səhifələr</h4>
     <div class="grid list">
       <button id="m-addpage">➕ Yeni səhifə</button>
@@ -176,7 +197,7 @@
     <label class="row">🌐 Dil / Language / Язык
       <select id="s-lang" aria-label="Dil"><option value="az">Azərbaycan</option><option value="en">English</option><option value="ru">Русский</option></select>
     </label>
-    <div class="grid list"><button id="m-license">🔑 Lisenziya</button><button id="m-help">❓ Kömək</button><button id="m-update">🔄 Yeniləməni yoxla</button><button id="m-feedback">💬 Rəy bildir</button><button id="m-form" hidden>📝 Təklif forması</button><button id="m-rate" hidden>⭐ Proqramı qiymətləndir</button></div>
+    <div class="grid list"><button id="m-panel">🧰 Panel ayarları</button><button id="m-license">🔑 Lisenziya</button><button id="m-help">❓ Kömək</button><button id="m-update">🔄 Yeniləməni yoxla</button><button id="m-feedback">💬 Rəy bildir</button><button id="m-form" hidden>📝 Təklif forması</button><button id="m-rate" hidden>⭐ Proqramı qiymətləndir</button></div>
   </section>
 
   <!-- Lisenziya paneli -->
@@ -243,7 +264,7 @@
   <div id="timer" hidden role="timer">
     <div id="timer-display" aria-live="polite">05:00</div>
     <div class="timer-row">
-      <button data-min="1">1</button><button data-min="3">3</button><button data-min="5">5</button><button data-min="10">10</button><button data-min="0" title="Saniyəölçən">⏱</button>
+      <button data-min="1">1</button><button data-min="3">3</button><button data-min="5">5</button><button data-min="10">10</button><button data-min="15">15</button><button id="timer-custom" title="İstədiyiniz vaxt (dəqiqə:saniyə)">⚙</button><button data-min="0" title="Saniyəölçən">⏱</button>
     </div>
     <div class="timer-row">
       <button id="timer-go" title="Başlat / dayandır">▶</button><button id="timer-reset" title="Sıfırla">↺</button><button id="timer-close" title="Bağla">✕</button>

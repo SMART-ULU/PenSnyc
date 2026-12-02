@@ -48,6 +48,9 @@ namespace PenSync
         public Tool Tool { get; private set; } = Tool.Pen;
         public string PendingShape { get; private set; }
         public bool EraseWholeStroke { get; set; }
+        public double EraserSize { get; set; } = 28;
+        public double BgScale { get; set; } = 1.0;
+        public Color? BgColor { get; set; } = null;
         public Color Color { get; private set; } = Colors.Red;
         public double Thickness { get; private set; } = 4;
         public bool PenOnly { get; set; }
@@ -539,10 +542,18 @@ namespace PenSync
                 da.IgnorePressure = true;
             }
             Ink.DefaultDrawingAttributes = da;
-            double es = Math.Max(10, Thickness * 4);
+            double es = Math.Max(6, EraserSize);
             Ink.EraserShape = new EllipseStylusShape(es, es);
             if (Tool == Tool.Eraser)
                 Ink.EditingMode = EraseWholeStroke ? InkCanvasEditingMode.EraseByStroke : InkCanvasEditingMode.EraseByPoint;
+        }
+
+        /// <summary>Pozan ölçüsü və rejimini təyin edir.</summary>
+        public void SetEraser(double size, bool whole)
+        {
+            EraserSize = Math.Max(6, size);
+            EraseWholeStroke = whole;
+            ApplyDrawingAttributes();
         }
 
         /// <summary>Seçilmiş obyektlərin rəngini/qalınlığını dəyişir (geri alına bilər).</summary>
@@ -623,33 +634,48 @@ namespace PenSync
 
         private void ApplyBackground()
         {
-            _bgRect.Fill = _seeThrough ? null : MakeBackground(Cur.Bg);
+            _bgRect.Fill = _seeThrough ? null : MakeBackground(Cur.Bg, BgScale, BgColor);
         }
 
-        public static Brush MakeBackground(BgMode m)
+        /// <summary>Fon ölçüsü/rəngi dəyişəndən sonra yenidən çəkir.</summary>
+        public void RefreshBackground() => ApplyBackground();
+
+        // Fon rəngindən xətt/nöqtə rəngi (açıq fonda tünd, tünd fonda açıq)
+        private static Color LineColorFor(Color bg, byte alpha)
         {
+            double lum = (0.299 * bg.R + 0.587 * bg.G + 0.114 * bg.B) / 255;
+            return lum < 0.5 ? Color.FromArgb(alpha, 255, 255, 255) : Color.FromArgb(alpha, 40, 90, 140);
+        }
+
+        public static Brush MakeBackground(BgMode m, double scale = 1.0, Color? baseColor = null)
+        {
+            double sc = scale <= 0 ? 1 : scale;
+            Brush fill = baseColor.HasValue ? Frozen(new SolidColorBrush(baseColor.Value)) : Brushes.White;
             switch (m)
             {
-                case BgMode.White: return Brushes.White;
-                case BgMode.Black: return Frozen(new SolidColorBrush(Color.FromRgb(0x18, 0x18, 0x18)));
-                case BgMode.Chalk: return Frozen(new SolidColorBrush(Color.FromRgb(0x1E, 0x3A, 0x2F)));
+                case BgMode.White: return baseColor.HasValue ? fill : Brushes.White;
+                case BgMode.Black: return Frozen(new SolidColorBrush(baseColor ?? Color.FromRgb(0x18, 0x18, 0x18)));
+                case BgMode.Chalk: return Frozen(new SolidColorBrush(baseColor ?? Color.FromRgb(0x1E, 0x3A, 0x2F)));
                 case BgMode.Grid: return Tile(25, 25, (dc, w, h) =>
                 {
-                    var pen = new Pen(new SolidColorBrush(Color.FromRgb(0xBF, 0xDB, 0xF5)), 0.8);
-                    dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, w, h));
+                    var lc = baseColor.HasValue ? LineColorFor(baseColor.Value, 150) : Color.FromRgb(0xBF, 0xDB, 0xF5);
+                    var pen = new Pen(new SolidColorBrush(lc), 0.8);
+                    dc.DrawRectangle(fill, null, new Rect(0, 0, w, h));
                     dc.DrawLine(pen, new Point(0, 0), new Point(w, 0));
                     dc.DrawLine(pen, new Point(0, 0), new Point(0, h));
-                });
+                }, sc);
                 case BgMode.Lined: return Tile(200, 32, (dc, w, h) =>
                 {
-                    dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, w, h));
-                    dc.DrawLine(new Pen(new SolidColorBrush(Color.FromRgb(0x9C, 0xC9, 0xF0)), 1), new Point(0, h - 0.5), new Point(w, h - 0.5));
-                });
+                    var lc = baseColor.HasValue ? LineColorFor(baseColor.Value, 160) : Color.FromRgb(0x9C, 0xC9, 0xF0);
+                    dc.DrawRectangle(fill, null, new Rect(0, 0, w, h));
+                    dc.DrawLine(new Pen(new SolidColorBrush(lc), 1), new Point(0, h - 0.5), new Point(w, h - 0.5));
+                }, sc);
                 case BgMode.Dots: return Tile(25, 25, (dc, w, h) =>
                 {
-                    dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, w, h));
-                    dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(0x9A, 0xA5, 0xB1)), null, new Point(1.5, 1.5), 1.3, 1.3);
-                });
+                    var lc = baseColor.HasValue ? LineColorFor(baseColor.Value, 170) : Color.FromRgb(0x9A, 0xA5, 0xB1);
+                    dc.DrawRectangle(fill, null, new Rect(0, 0, w, h));
+                    dc.DrawEllipse(new SolidColorBrush(lc), null, new Point(1.5, 1.5), 1.3, 1.3);
+                }, sc);
                 case BgMode.Mm:
                 {
                     // Millimetrik kağız: 1 sm kafes, 5 mm və 1 mm xətləri
@@ -666,7 +692,7 @@ namespace PenSync
                             dc.DrawLine(pen, new Point(i * mm, 0), new Point(i * mm, h));
                             dc.DrawLine(pen, new Point(0, i * mm), new Point(w, i * mm));
                         }
-                    });
+                    }, sc);
                 }
                 case BgMode.Iso:
                 {
@@ -680,14 +706,14 @@ namespace PenSync
                         dc.DrawLine(pen, new Point(0, h / 2), new Point(w, h));
                         dc.DrawLine(pen, new Point(0, h / 2), new Point(w, 0));
                         dc.DrawLine(pen, new Point(0, h), new Point(w, h / 2));
-                    });
+                    }, sc);
                 }
                 case BgMode.Staff: return Tile(200, 110, (dc, w, h) =>
                 {
                     dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, w, h));
                     var pen = new Pen(new SolidColorBrush(Color.FromArgb(140, 40, 40, 40)), 1);
                     for (int k = 0; k < 5; k++) dc.DrawLine(pen, new Point(0, 30.5 + k * 10), new Point(w, 30.5 + k * 10));
-                });
+                }, sc);
                 case BgMode.Hand: return Tile(200, 72, (dc, w, h) =>
                 {
                     dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, w, h));
@@ -696,25 +722,25 @@ namespace PenSync
                     dc.DrawLine(solid, new Point(0, 14.5), new Point(w, 14.5));
                     dc.DrawLine(dash, new Point(0, 34.5), new Point(w, 34.5));
                     dc.DrawLine(solid, new Point(0, 54.5), new Point(w, 54.5));
-                });
-                default: return null;
+                }, sc);
+                default: return baseColor.HasValue ? fill : null;
             }
         }
 
         private static Brush Frozen(Brush b) { b.Freeze(); return b; }
 
-        private static Brush Tile(double w, double h, Action<DrawingContext, double, double> draw)
+        private static Brush Tile(double w, double h, Action<DrawingContext, double, double> draw, double scale = 1.0)
         {
             var dg = new DrawingGroup();
             using (var dc = dg.Open()) draw(dc, w, h);
             var b = new DrawingBrush(dg)
             {
                 TileMode = TileMode.Tile,
-                Viewport = new Rect(0, 0, w, h),
+                Viewport = new Rect(0, 0, w * scale, h * scale),
                 ViewportUnits = BrushMappingMode.Absolute,
                 Viewbox = new Rect(0, 0, w, h),
                 ViewboxUnits = BrushMappingMode.Absolute,
-                Stretch = Stretch.None
+                Stretch = Stretch.Fill
             };
             b.Freeze();
             return b;
@@ -1044,13 +1070,14 @@ namespace PenSync
         public double GridStep()
         {
             if (!GridSnapEnabled) return 0;
-            return Cur.Bg switch
+            double sc = BgScale <= 0 ? 1 : BgScale;
+            return (Cur.Bg switch
             {
                 BgMode.Grid or BgMode.Dots => 25,
                 BgMode.Mm => 96 / 2.54 / 2, // 5 mm
                 BgMode.Iso => 28,
-                _ => 0
-            };
+                _ => 0.0
+            }) * sc;
         }
 
         public Point GridSnap(Point p)

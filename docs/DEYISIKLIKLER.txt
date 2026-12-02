@@ -4,6 +4,16 @@ Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
   Versiya tək yerdə — VERSION faylında saxlanır: node scripts/bump-version.js 9.4.1
   main-ə düşən hər yeni versiya avtomatik GitHub Releases səhifəsində yayımlanır.
 
+v9.6.0  (2026-12) — Android, veb və Windows
+  + Pozan: ikinci toxunuşda ölçü və rejim paneli açılır. Pozan ölçüsü artıq qələm
+    ölçüsündən asılı deyil (Android: nöqtəvi / bütöv / sahə; Windows: nöqtəvi / bütöv).
+  + Fon: "dama / xətt ölçüsü" sürgüsü ilə böyüt-kiçilt; fonun rəngini dəyiş
+    (xətt/nöqtə rəngi fona görə avtomatik kontrast olur). Android-də rəng hər səhifə üçün,
+    Windows-da ümumi ayardır.
+  + Taymer: ⚙ düyməsi ilə istənilən vaxt (dəqiqə, ya da dəq:san).
+  + Panel ayarları (menyu → 🧰): düymələri göstər/gizlət, ↑↓ ilə yerini dəyiş, ilkinə qaytar.
+  + Funksiya qrafiki ağ fon panelində çəkilir — qara/yaşıl lövhədə də tam aydın görünür, daha böyük.
+
 v9.5.0  (2026-11) — Android və Windows
   + 90 günlük pulsuz sınaq. Sonra pulsuz qalır: Yazı (qələm, fırçalar, marker, pozan),
     PDF/PowerPoint açmaq, Səhifələr və saxlama. Qalan funksiyalar açar istəyir.

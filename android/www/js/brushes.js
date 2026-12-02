@@ -243,9 +243,10 @@ function drawGraph(ctx, s) {
   ctx.save();
   ctx.translate(s.x, s.y);
   ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
-  ctx.fillStyle = 'rgba(255,255,255,0.0)'; ctx.fillRect(0, 0, W, H);
+  // Ağ fon paneli: qrafik hər lövhə rəngində (qara, yaşıl) tam aydın görünsün
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
   // şəbəkə
-  ctx.strokeStyle = 'rgba(120,160,200,0.25)'; ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(90,140,190,0.35)'; ctx.lineWidth = 1;
   ctx.beginPath();
   for (let k = -Math.floor(xr); k <= xr; k++) { const X = W / 2 + k * unit; ctx.moveTo(X, 0); ctx.lineTo(X, H); }
   for (let k = -Math.floor(yr); k <= yr; k++) { const Y = H / 2 - k * unit; ctx.moveTo(0, Y); ctx.lineTo(W, Y); }
@@ -289,8 +290,8 @@ function drawGraph(ctx, s) {
 // ----------------------------------------------------------------------------
 // Şablon fonlar: millimetrik, izometrik, nota, xəttatlıq dəftəri
 // ----------------------------------------------------------------------------
-function drawTemplateBg(c, bg, w, h, v) {
-  const s = v.s, ox = v.x, oy = v.y;
+function drawTemplateBg(c, bg, w, h, v, scale) {
+  const s = v.s, ox = v.x, oy = v.y, sc = scale || 1;
   const lines = (step, color, width, vertical, horizontal) => {
     const st = step * s;
     if (st < 3) return;
@@ -299,7 +300,7 @@ function drawTemplateBg(c, bg, w, h, v) {
     if (horizontal) for (let y = ((oy % st) + st) % st; y < h; y += st) { c.moveTo(0, Math.round(y) + 0.5); c.lineTo(w, Math.round(y) + 0.5); }
     c.stroke();
   };
-  const mm = 96 / 25.4;
+  const mm = 96 / 25.4 * sc;
   switch (bg) {
     case 'mm': // millimetrik kağız (mühəndis, memar)
       c.fillStyle = '#FFFDF7'; c.fillRect(0, 0, w, h);
@@ -309,7 +310,7 @@ function drawTemplateBg(c, bg, w, h, v) {
       return true;
     case 'iso': { // izometrik şəbəkə (3D eskizlər)
       c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, w, h);
-      const st = 28 * s;
+      const st = 28 * sc * s;
       if (st < 4) return true;
       c.strokeStyle = 'rgba(90,140,200,0.35)'; c.lineWidth = 0.8; c.beginPath();
       const t = Math.tan(Math.PI / 6), dx = st / t; // 30° xətləri
@@ -325,7 +326,7 @@ function drawTemplateBg(c, bg, w, h, v) {
     }
     case 'staff': { // musiqi notu xətləri
       c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, w, h);
-      const gap = 10 * s, block = 110 * s;
+      const gap = 10 * sc * s, block = 110 * sc * s;
       c.strokeStyle = 'rgba(40,40,40,0.55)'; c.lineWidth = 1; c.beginPath();
       for (let y0 = ((oy % block) + block) % block - block + 30 * s; y0 < h; y0 += block)
         for (let k = 0; k < 5; k++) { const y = Math.round(y0 + k * gap) + 0.5; c.moveTo(0, y); c.lineTo(w, y); }
@@ -334,15 +335,16 @@ function drawTemplateBg(c, bg, w, h, v) {
     }
     case 'hand': { // xəttatlıq (ibtidai sinif): yuxarı / orta (qırıq) / əsas xətt
       c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, w, h);
-      const row = 72 * s;
+      const row = 72 * sc * s;
       for (let y0 = ((oy % row) + row) % row - row; y0 < h; y0 += row) {
         c.strokeStyle = 'rgba(80,130,200,0.55)'; c.lineWidth = 1; c.setLineDash([]);
-        c.beginPath(); c.moveTo(0, y0 + 14 * s); c.lineTo(w, y0 + 14 * s); c.moveTo(0, y0 + 54 * s); c.lineTo(w, y0 + 54 * s); c.stroke();
+        c.beginPath(); c.moveTo(0, y0 + 14 * sc * s); c.lineTo(w, y0 + 14 * sc * s); c.moveTo(0, y0 + 54 * sc * s); c.lineTo(w, y0 + 54 * sc * s); c.stroke();
         c.strokeStyle = 'rgba(80,130,200,0.45)'; c.setLineDash([6, 5]);
-        c.beginPath(); c.moveTo(0, y0 + 34 * s); c.lineTo(w, y0 + 34 * s); c.stroke();
+        c.beginPath(); c.moveTo(0, y0 + 34 * sc * s); c.lineTo(w, y0 + 34 * sc * s); c.stroke();
         c.setLineDash([]);
       }
-      c.strokeStyle = 'rgba(230,80,80,0.35)'; c.beginPath(); c.moveTo(60 * s + ox % (60 * s), 0); c.lineTo(60 * s + ox % (60 * s), h); c.stroke();
+      const marg = 60 * sc * s;
+      c.strokeStyle = 'rgba(230,80,80,0.35)'; c.beginPath(); c.moveTo(marg + ox % marg, 0); c.lineTo(marg + ox % marg, h); c.stroke();
       return true;
     }
   }
