@@ -4,6 +4,13 @@ Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
   Versiya tək yerdə — VERSION faylında saxlanır: node scripts/bump-version.js 9.4.1
   main-ə düşən hər yeni versiya avtomatik GitHub Releases səhifəsində yayımlanır.
 
+v9.7.0  (2026-12) — timer və panel (B qrupu)
+  + Panel sürüşdürmə rejimi (menyu → 🧰 → ✋): düymələri birbaşa paneldə tutub
+    sürüşdür, sonra 🔒 Bitir ilə kilidlə. Toxunma ekranında da işləyir.
+  + Taymeri vaxt göstəricisindən tutub istənilən yerə sürüşdür; mövqe yadda qalır.
+  + Taymer bütün səhifələrdə görünür (əvvəldən belə idi, təsdiqləndi).
+  (Windows: taymer onsuz da sürüşdürülür və hər səhifədə görünür; alət sırası 🧰 dialoqunda.)
+
 v9.6.1  (2026-12) — düzəlişlər (A qrupu, davam edir)
   • Windows: şəffaf (ekran üstü) fon düzəldildi — fon rəngi artıq şəffaf rejimə sızmır.
   • Fon rəngi: daha çox hazır çalar + palitradan tam rəng seçimi.

@@ -1,6 +1,6 @@
 {
   "name": "pensync",
-  "version": "9.6.1",
+  "version": "9.7.0",
   "private": true,
   "description": "PenSync — Android",
   "scripts": {

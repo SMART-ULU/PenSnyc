@@ -1,7 +1,7 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.6.1';
+  const VERSION = '9.7.0';
   // GitHub Actions yığım zamanı bu yeri reponun adı ilə əvəz edir (owner/repo)
   const UPDATE_REPO = '__PENSYNC_REPO__';
   // Play Store yığımında CI bu yeri 'play' ilə əvəz edir: GitHub yeniləmə yoxlaması sönür, "Qiymətləndir" görünür
@@ -2011,9 +2011,56 @@
       row.append(up, dn, name, vis); list.appendChild(row);
     });
   }
+  // Panel sürüşdürmə rejimi: düymələri birbaşa paneldə tutub yerini dəyiş (toxunma da işləyir), sonra kilidlə
+  let tbEdit = false, tbDragEl = null;
+  function setToolbarEdit(on) {
+    tbEdit = on;
+    const scroll = tbScroll(); if (!scroll) return;
+    scroll.classList.toggle('tb-edit', on);
+    $('#tb-done').hidden = !on;
+    if (on) { closeSheets(); if (S.collapsed) { S.collapsed = false; saveSettings(); document.body.classList.remove('tb-collapsed'); $('#tb-fab').hidden = true; } toast('Düyməni tutub sürüşdürün, sonra 🔒 Bitir'); }
+    else { S.toolbarOrder = tbButtons().map(tbKey); saveSettings(); applyToolbar(); }
+  }
+  function setupToolbarDrag() {
+    const scroll = tbScroll(); if (!scroll) return;
+    function onMove(e) {
+      if (!tbDragEl) return;
+      e.preventDefault();
+      const x = e.clientX, y = e.clientY;
+      for (const b of tbButtons()) {
+        if (b === tbDragEl || b.style.display === 'none') continue;
+        const r = b.getBoundingClientRect();
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+          scroll.insertBefore(tbDragEl, x > r.left + r.width / 2 ? b.nextSibling : b);
+          break;
+        }
+      }
+    }
+    function onUp() {
+      if (tbDragEl) tbDragEl.classList.remove('dragging');
+      tbDragEl = null;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    }
+    scroll.addEventListener('pointerdown', e => {
+      if (!tbEdit) return;
+      const b = e.target.closest('.tb'); if (!b) return;
+      e.preventDefault();
+      tbDragEl = b; b.classList.add('dragging');
+      window.addEventListener('pointermove', onMove, { passive: false });
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    });
+    // Redaktə rejimində kliklər işləməsin
+    scroll.addEventListener('click', e => { if (tbEdit) { e.stopPropagation(); e.preventDefault(); } }, true);
+  }
   function setupPanelSheet() {
     $('#m-panel').addEventListener('click', () => toggleSheet('sheet-panel'));
     $('#panel-reset').addEventListener('click', () => { S.toolbarOrder = []; S.toolbarHidden = []; saveSettings(); applyToolbar(); buildPanelSheet(); });
+    $('#panel-drag').addEventListener('click', () => setToolbarEdit(true));
+    $('#tb-done').addEventListener('click', () => setToolbarEdit(false));
+    setupToolbarDrag();
   }
 
   function setTimer(min) {
@@ -2023,6 +2070,20 @@
     showTimer();
   }
   function setupTimer() {
+    // Timer-i sürüşdürüb istənilən yerə qoymaq (vaxt göstəricisindən tutulur); mövqe yadda qalır
+    const timerEl = $('#timer'), disp = $('#timer-display');
+    if (S.timerX != null) { timerEl.style.left = S.timerX + 'px'; timerEl.style.top = S.timerY + 'px'; timerEl.style.right = 'auto'; }
+    let td = null;
+    disp.addEventListener('pointerdown', e => { e.preventDefault(); const r = timerEl.getBoundingClientRect(); td = { dx: e.clientX - r.left, dy: e.clientY - r.top }; disp.setPointerCapture && disp.setPointerCapture(e.pointerId); });
+    disp.addEventListener('pointermove', e => {
+      if (!td) return;
+      let x = Math.max(0, Math.min(window.innerWidth - timerEl.offsetWidth, e.clientX - td.dx));
+      let y = Math.max(0, Math.min(window.innerHeight - timerEl.offsetHeight, e.clientY - td.dy));
+      timerEl.style.left = x + 'px'; timerEl.style.top = y + 'px'; timerEl.style.right = 'auto';
+    });
+    const tEnd = () => { if (!td) return; td = null; S.timerX = parseInt(timerEl.style.left) || 0; S.timerY = parseInt(timerEl.style.top) || 0; saveSettings(); };
+    disp.addEventListener('pointerup', tEnd);
+    disp.addEventListener('pointercancel', tEnd);
     $$('#timer [data-min]').forEach(b => b.addEventListener('click', () => setTimer(+b.dataset.min)));
     $('#timer-custom').addEventListener('click', () => {
       openPrompt('Neçə dəqiqə? (məs. 20 — ya da 1:30)', String(Math.round((timer.total || 300000) / 60000)), v => {

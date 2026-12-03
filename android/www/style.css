@@ -245,3 +245,14 @@ body.strip-open.tb-bottom #toast { top: calc(12px + var(--safe-top)); }
 /* v9.7: fon rəngi palitra düyməsi daha görünən */
 #bg-palette-row { align-items: center; }
 #bg-color-custom { width: 48px; height: 32px; padding: 0; border: 2px solid #fff; border-radius: 8px; background: none; cursor: pointer; }
+
+/* v9.7: panel sürüşdürmə rejimi */
+#toolbar .tb-scroll.tb-edit .tb { cursor: grab; touch-action: none; outline: 2px dashed var(--accent); outline-offset: -3px; border-radius: 8px; animation: tbwiggle 0.6s ease-in-out infinite alternate; }
+#toolbar .tb-scroll.tb-edit .tb.dragging { opacity: 0.5; outline-style: solid; }
+@keyframes tbwiggle { from { transform: rotate(-1.5deg); } to { transform: rotate(1.5deg); } }
+#tb-done { position: fixed; z-index: 60; left: 50%; bottom: calc(18px + var(--safe-bottom)); transform: translateX(-50%);
+  background: var(--accent); color: #fff; border: none; border-radius: 22px; padding: 12px 22px; font-size: 15px; font-weight: 600;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.4); cursor: pointer; }
+
+/* v9.7: timer vaxt göstəricisi sürüşdürmə üçün */
+#timer-display { cursor: move; touch-action: none; }

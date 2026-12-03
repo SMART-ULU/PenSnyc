@@ -124,10 +124,13 @@
 
   <section id="sheet-panel" class="sheet" hidden>
     <div class="sheet-head"><b>🧰 Panel ayarları</b><button class="x" data-close>✕</button></div>
-    <p class="hint">👁 düyməsi ilə gizlədin / göstərin, ↑ ↓ ilə yerini dəyişin. Dəyişikliklər dərhal panelə tətbiq olunur.</p>
+    <div class="grid list"><button id="panel-drag" class="primary">✋ Sürüşdürmə rejimi (düymələri tut-sürüşdür)</button></div>
+    <p class="hint">👁 ilə gizlədin / göstərin, ↑ ↓ ilə yerini dəyişin. Və ya yuxarıdakı düymə ilə birbaşa paneldə tutub sürüşdürün.</p>
     <div id="panel-list" class="panel-list"></div>
     <div class="row buttons"><button id="panel-reset">↺ İlkinə qaytar</button></div>
   </section>
+
+  <button id="tb-done" hidden>🔒 Bitir və kilidlə</button>
 
   <section id="sheet-shapes" class="sheet" hidden>
     <div class="sheet-head"><b>Fiqurlar</b><span class="hint">Seçin, sonra lövhədə barmaqla dartın</span><button class="x" data-close>✕</button></div>
