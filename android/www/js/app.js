@@ -1,7 +1,7 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.7.1';
+  const VERSION = '9.7.2';
   // GitHub Actions yığım zamanı bu yeri reponun adı ilə əvəz edir (owner/repo)
   const UPDATE_REPO = '__PENSYNC_REPO__';
   // Play Store yığımında CI bu yeri 'play' ilə əvəz edir: GitHub yeniləmə yoxlaması sönür, "Qiymətləndir" görünür
@@ -424,11 +424,12 @@
   }
 
   // ------------------------------------------------------------------ geri al
-  const snapshot = () => ({ items: page().items, bg: page().bg });
+  const snapshot = () => ({ items: page().items, bg: page().bg, bgColor: page().bgColor });
+  function restoreSnap(p, s) { p.items = s.items; p.bg = s.bg; if (s.bgColor) p.bgColor = s.bgColor; else delete p.bgColor; cacheDirty = true; }
 
   function pushUndo(snap) {
     const p = page();
-    if (snap.items === p.items && snap.bg === p.bg) return;
+    if (snap.items === p.items && snap.bg === p.bg && snap.bgColor === p.bgColor) return;
     p.undo.push(snap);
     if (p.undo.length > 150) p.undo.shift();
     p.redo = [];
@@ -470,7 +471,7 @@
     if (!p.undo.length) return;
     p.redo.push(snapshot());
     const s = p.undo.pop();
-    p.items = s.items; p.bg = s.bg;
+    restoreSnap(p, s);
     selection.clear();
     changed();
   }
@@ -480,7 +481,7 @@
     if (!p.redo.length) return;
     p.undo.push(snapshot());
     const s = p.redo.pop();
-    p.items = s.items; p.bg = s.bg;
+    restoreSnap(p, s);
     selection.clear();
     changed();
   }
@@ -620,7 +621,7 @@
 
   function cancelAction() {
     if (!action) return;
-    if (actionSnap) { page().items = actionSnap.items; page().bg = actionSnap.bg; }
+    if (actionSnap) restoreSnap(page(), actionSnap);
     live = null; boxRect = null; action = null; actionSnap = null;
     cacheDirty = true; render();
   }
@@ -1679,7 +1680,8 @@
     loadSyms(0);
 
     for (const [id, label] of BGS) {
-      const b = mk($('#bg-grid'), T(label), () => mutate(() => { page().bg = id; }));
+      // Lövhə növü seçiləndə əl ilə seçilmiş fon rəngi sıfırlanır — "Ağ lövhə" həmişə ağ olsun
+      const b = mk($('#bg-grid'), T(label), () => { mutate(() => { page().bg = id; delete page().bgColor; }); cacheDirty = true; syncBgColors(); });
       b.dataset.bg = id;
     }
 

@@ -463,13 +463,14 @@ namespace PenSync
 
             // Fon rəngi
             void SetBg(string hex) { s.BgColor = hex; s.Save(); try { B.BgColor = string.IsNullOrEmpty(hex) ? (Color?)null : (Color)ColorConverter.ConvertFromString(hex); } catch { B.BgColor = null; } B.RefreshBackground(); }
-            var colorItem = new MenuItem { Header = Lang.T("Fon rəngi") };
+            var colorItem = new MenuItem { Header = Lang.T("Fon rəngi") + (string.IsNullOrEmpty(s.BgColor) ? "" : "  ●") };
             colorItem.Items.Add(Item("⟲  İlkin rəng", () => SetBg("")));
             foreach (var (hex, name) in new[] { ("#FFFFFF", "Ağ"), ("#1E3A2F", "Yaşıl"), ("#0B2027", "Tünd mavi"), ("#1C1C1E", "Qara"), ("#FFF8E7", "Krem"), ("#E8F0FE", "Açıq mavi"), ("#2B2135", "Bənövşəyi") })
             {
                 var mi = new MenuItem { Header = Lang.T(name) };
                 try { mi.Icon = new Border { Width = 15, Height = 15, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)) }; } catch { }
                 string h = hex; mi.Click += (o, e) => SetBg(h);
+                if (string.Equals(s.BgColor, hex, StringComparison.OrdinalIgnoreCase)) mi.Header = "✔  " + mi.Header;
                 colorItem.Items.Add(mi);
             }
             items.Add(colorItem);

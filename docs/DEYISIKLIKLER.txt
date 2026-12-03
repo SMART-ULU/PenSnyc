@@ -4,6 +4,12 @@ Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
   Versiya tək yerdə — VERSION faylında saxlanır: node scripts/bump-version.js 9.4.1
   main-ə düşən hər yeni versiya avtomatik GitHub Releases səhifəsində yayımlanır.
 
+v9.7.2  (2026-12) — fon düzəlişi
+  • "Ağ lövhə" seçiləndə lövhə tünd görünürdü: əvvəl seçilmiş "Fon rəngi" bütün lövhələrə
+    tətbiq olunurdu. İndi lövhə növü seçiləndə fon rəngi sıfırlanır (Windows və Android).
+  • Windows: "Fon rəngi" menyusunda seçilmiş rəng ✔ ilə göstərilir.
+  • Android: fon rəngi dəyişikliyi də ↩️ ilə geri alınır.
+
 v9.7.1  (2026-12) — rahatlıq düzəlişləri
   • Esc lazım deyil: fiqur və əl yazısı tanıma rejimi eyni düyməyə təkrar basmaqla
     söndürülür; fiqur siyahısında eyni fiquru təkrar seçmək onu söndürür.

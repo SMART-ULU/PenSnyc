@@ -623,6 +623,14 @@ namespace PenSync
         public void SetBackground(BgMode m)
         {
             if (DesktopMode) SetDesktopMode(false);
+            // Lövhə növü seçiləndə əl ilə seçilmiş fon rəngi sıfırlanır — "Ağ lövhə" həmişə ağ olsun
+            if (!string.IsNullOrEmpty(Settings.BgColor) || Board.BgColor.HasValue)
+            {
+                Settings.BgColor = "";
+                Settings.Save();
+                Board.BgColor = null;
+                Board.RefreshBackground();
+            }
             Board.SetBackground(m);
         }
 
