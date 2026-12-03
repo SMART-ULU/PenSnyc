@@ -4,6 +4,12 @@ Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
   Versiya tək yerdə — VERSION faylında saxlanır: node scripts/bump-version.js 9.4.1
   main-ə düşən hər yeni versiya avtomatik GitHub Releases səhifəsində yayımlanır.
 
+v9.7.1  (2026-12) — rahatlıq düzəlişləri
+  • Esc lazım deyil: fiqur və əl yazısı tanıma rejimi eyni düyməyə təkrar basmaqla
+    söndürülür; fiqur siyahısında eyni fiquru təkrar seçmək onu söndürür.
+  • Fiquru lövhədə əl ilə 360° döndərmək: döndərmə qulpu böyüdü (↻), tutması asanlaşdı,
+    yapışma yüngülləşdi (sərbəst fırlanma). (Veb/Android; Windows-da sürgü ilə.)
+
 v9.7.0  (2026-12) — timer və panel (B qrupu)
   + Panel sürüşdürmə rejimi (menyu → 🧰 → ✋): düymələri birbaşa paneldə tutub
     sürüşdür, sonra 🔒 Bitir ilə kilidlə. Toxunma ekranında da işləyir.

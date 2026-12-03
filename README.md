@@ -1,4 +1,4 @@
-# PenSync v9.7.0
+# PenSync v9.7.1
 
 Müəllimlər üçün interaktiv ekran lövhəsi: ekranın üstündə qələmlə yazmaq, 2D/3D fiqurlar
 (bucaqlar avtomatik), xətkeş, fənn simvolları, səsli video izah, əl yazısını çap mətninə çevirmək.

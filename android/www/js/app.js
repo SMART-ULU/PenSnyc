@@ -1,7 +1,7 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.7.0';
+  const VERSION = '9.7.1';
   // GitHub Actions yığım zamanı bu yeri reponun adı ilə əvəz edir (owner/repo)
   const UPDATE_REPO = '__PENSYNC_REPO__';
   // Play Store yığımında CI bu yeri 'play' ilə əvəz edir: GitHub yeniləmə yoxlaması sönür, "Qiymətləndir" görünür
@@ -298,7 +298,9 @@
       if (hs.rotate) {
         ctx.beginPath(); ctx.moveTo(a.x + w / 2, a.y - 4); ctx.lineTo(hs.rotate.x, hs.rotate.y); ctx.stroke();
         ctx.fillStyle = '#FFD700'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.arc(hs.rotate.x, hs.rotate.y, 9, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(hs.rotate.x, hs.rotate.y, 13, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#000'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('↻', hs.rotate.x, hs.rotate.y + 1); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
       }
     }
     if (lasers.length) {
@@ -688,7 +690,7 @@
             action = { kind: 'resize', id: e.pointerId, b: sb, orig: selectedItems() };
             break;
           }
-          if (hs.rotate && Math.hypot(e.clientX - hs.rotate.x, e.clientY - hs.rotate.y) < 22) {
+          if (hs.rotate && Math.hypot(e.clientX - hs.rotate.x, e.clientY - hs.rotate.y) < 30) {
             action = { kind: 'rotate', id: e.pointerId, item: selectedItems()[0] };
             break;
           }
@@ -805,7 +807,8 @@
         const it = action.item, cx = it.x + it.w / 2, cy = it.y + it.h / 2;
         let ang = Math.round(Math.atan2(w.y - cy, w.x - cx) * 180 / Math.PI + 90);
         if (ang > 180) ang -= 360;
-        if (Math.abs(ang % 15) < 3 || Math.abs(ang % 15) > 12) ang = Math.round(ang / 15) * 15; // 15°-yə yapışma
+        // Sərbəst 360° döndərmə; yalnız 15°-lik işarələrə çox yaxın olanda yüngül yapışma
+        const m = ((ang % 15) + 15) % 15; if (m < 2 || m > 13) ang = Math.round(ang / 15) * 15;
         setItems(actionSnap.items.map(x => x.id === it.id ? { ...x, rot: ang } : x));
         cacheDirty = true;
         break;
@@ -1662,8 +1665,9 @@
     $('#size-range').addEventListener('change', () => { if (sliderSnap) { pushUndo(sliderSnap); sliderSnap = null; changed(); } });
 
     const mk = (parent, label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.addEventListener('click', fn); parent.appendChild(b); return b; };
-    for (const k of KINDS_2D) mk($('#kinds-2d'), T(k), () => { setTool('shape', k); closeSheets(); toast(`${T(k)}: ${T('lövhədə dartın')}`); });
-    for (const k of KINDS_3D) mk($('#kinds-3d'), T(k), () => { setTool('shape', k); closeSheets(); toast(`${T(k)}: ${T('lövhədə dartın')}`); });
+    const pickShape = k => { if (tool === 'shape' && pendingShape === k) { setTool('pen'); closeSheets(); return; } setTool('shape', k); closeSheets(); toast(`${T(k)}: ${T('lövhədə dartın')}`); };
+    for (const k of KINDS_2D) mk($('#kinds-2d'), T(k), () => pickShape(k));
+    for (const k of KINDS_3D) mk($('#kinds-3d'), T(k), () => pickShape(k));
 
     const tabs = $('#sym-tabs'), grid = $('#sym-grid');
     const loadSyms = (i) => {
@@ -1686,7 +1690,7 @@
       if ((t === 'text' || t === 'note') && !LIC.allowed()) { LIC.lock(T('Mətn və qeydlər')); return; }
       setTool(t);
     }));
-    $('#btn-shapes').addEventListener('click', gate(() => toggleSheet('sheet-shapes'), T('Fiqurlar')));
+    $('#btn-shapes').addEventListener('click', gate(() => { if (tool === 'shape') { setTool('pen'); closeSheets(); } else toggleSheet('sheet-shapes'); }, T('Fiqurlar')));
     $('#btn-clear').addEventListener('click', () => {
       if (!page().items.length) { toast('Səhifə artıq boşdur'); return; }
       mutate(() => setItems([])); selection.clear();
@@ -1703,7 +1707,7 @@
     $('#btn-menu').addEventListener('click', () => { syncToggles(); toggleSheet('sheet-menu'); });
     $('#btn-undo').addEventListener('click', undo);
     $('#btn-redo').addEventListener('click', redo);
-    $('#btn-ocr').addEventListener('click', gate(startOcr, T('Əl yazısı → mətn')));
+    $('#btn-ocr').addEventListener('click', gate(() => { if (tool === 'ocr') setTool('pen'); else startOcr(); }, T('Əl yazısı → mətn')));
     $('#btn-prev').addEventListener('click', () => goPage(pi - 1));
     $('#btn-next').addEventListener('click', () => pi === pages.length - 1 ? addPage() : goPage(pi + 1));
     $('#btn-page').addEventListener('click', () => $('#pagestrip').hidden ? showStrip() : hideStrip());
