@@ -576,7 +576,9 @@ namespace PenSync
         {
             double xr = _xRange, unit = W / (2 * xr), yr = H / 2 / unit;
             _dc.PushClip(new RectangleGeometry(new Rect(0, 0, W, H)));
-            var grid = new Pen(Frozen(new SolidColorBrush(Color.FromArgb(64, 120, 160, 200))), 1); grid.Freeze();
+            // Ağ fon paneli: qrafik qara/yaşıl lövhədə də tam aydın görünsün
+            _dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, W, H));
+            var grid = new Pen(Frozen(new SolidColorBrush(Color.FromArgb(90, 90, 140, 190))), 1); grid.Freeze();
             for (int k = -(int)Math.Floor(xr); k <= xr; k++) { double X = W / 2 + k * unit; _dc.DrawLine(grid, new Point(X, 0), new Point(X, H)); }
             for (int k = -(int)Math.Floor(yr); k <= yr; k++) { double Y = H / 2 - k * unit; _dc.DrawLine(grid, new Point(0, Y), new Point(W, Y)); }
             var axis = new Pen(Brushes.Black, 1.5); axis.Freeze();

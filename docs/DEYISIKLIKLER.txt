@@ -1,6 +1,56 @@
 ﻿PENSYNC — DƏYİŞİKLİKLƏR
 ================================================================================
 Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
+  Versiya tək yerdə — VERSION faylında saxlanır: node scripts/bump-version.js 9.4.1
+  main-ə düşən hər yeni versiya avtomatik GitHub Releases səhifəsində yayımlanır.
+
+v9.7.2  (2026-12) — fon düzəlişi
+  • "Ağ lövhə" seçiləndə lövhə tünd görünürdü: əvvəl seçilmiş "Fon rəngi" bütün lövhələrə
+    tətbiq olunurdu. İndi lövhə növü seçiləndə fon rəngi sıfırlanır (Windows və Android).
+  • Windows: "Fon rəngi" menyusunda seçilmiş rəng ✔ ilə göstərilir.
+  • Android: fon rəngi dəyişikliyi də ↩️ ilə geri alınır.
+
+v9.7.1  (2026-12) — rahatlıq düzəlişləri
+  • Esc lazım deyil: fiqur və əl yazısı tanıma rejimi eyni düyməyə təkrar basmaqla
+    söndürülür; fiqur siyahısında eyni fiquru təkrar seçmək onu söndürür.
+  • Fiquru lövhədə əl ilə 360° döndərmək: döndərmə qulpu böyüdü (↻), tutması asanlaşdı,
+    yapışma yüngülləşdi (sərbəst fırlanma). (Veb/Android; Windows-da sürgü ilə.)
+
+v9.7.0  (2026-12) — timer və panel (B qrupu)
+  + Panel sürüşdürmə rejimi (menyu → 🧰 → ✋): düymələri birbaşa paneldə tutub
+    sürüşdür, sonra 🔒 Bitir ilə kilidlə. Toxunma ekranında da işləyir.
+  + Taymeri vaxt göstəricisindən tutub istənilən yerə sürüşdür; mövqe yadda qalır.
+  + Taymer bütün səhifələrdə görünür (əvvəldən belə idi, təsdiqləndi).
+  (Windows: taymer onsuz da sürüşdürülür və hər səhifədə görünür; alət sırası 🧰 dialoqunda.)
+
+v9.6.1  (2026-12) — düzəlişlər (A qrupu, davam edir)
+  • Windows: şəffaf (ekran üstü) fon düzəldildi — fon rəngi artıq şəffaf rejimə sızmır.
+  • Fon rəngi: daha çox hazır çalar + palitradan tam rəng seçimi.
+  • Pozan düyməsinin izah mətni yeniləndi (ölçü və rejim paneli).
+  • Windows: fiqur ayar pəncərəsi bütün eni tutmur (yığcam).
+
+v9.6.0  (2026-12) — Android, veb və Windows
+  + Pozan: ikinci toxunuşda ölçü və rejim paneli açılır. Pozan ölçüsü artıq qələm
+    ölçüsündən asılı deyil (Android: nöqtəvi / bütöv / sahə; Windows: nöqtəvi / bütöv).
+  + Fon: "dama / xətt ölçüsü" sürgüsü ilə böyüt-kiçilt; fonun rəngini dəyiş
+    (xətt/nöqtə rəngi fona görə avtomatik kontrast olur). Android-də rəng hər səhifə üçün,
+    Windows-da ümumi ayardır.
+  + Taymer: ⚙ düyməsi ilə istənilən vaxt (dəqiqə, ya da dəq:san).
+  + Panel ayarları (menyu → 🧰): düymələri göstər/gizlət, ↑↓ ilə yerini dəyiş, ilkinə qaytar.
+  + Funksiya qrafiki ağ fon panelində çəkilir — qara/yaşıl lövhədə də tam aydın görünür, daha böyük.
+
+v9.5.0  (2026-11) — Android və Windows
+  + 90 günlük pulsuz sınaq. Sonra pulsuz qalır: Yazı (qələm, fırçalar, marker, pozan),
+    PDF/PowerPoint açmaq, Səhifələr və saxlama. Qalan funksiyalar açar istəyir.
+  + Cihaza bağlı lisenziya açarı (ECDsa P-256 imza) — yalnız bir cihazda işləyir,
+    saxtalaşdırıla bilmir. Menyu → "🔑 Lisenziya": cihaz kodu və açar.
+  + Açar yaradan alət müəllif üçün: tools/licensing (bax: docs/LISENZIYA.txt).
+
+v9.4.0  (2026-11) — Android və Windows
+  + 💬 "Rəy bildir" (menyuda): poçt proqramı açılır, versiya və cihaz məlumatı avtomatik yazılır.
+  + Play Store versiyası: imzalı AAB, "⭐ Proqramı qiymətləndir"; yeniləmələri Play özü verir.
+  • Android: Capacitor 8, Android 16 (API 36) dəstəyi.
+  • Windows və Android versiya nömrələri birləşdirildi (əvvəl 9.3.1 / 9.3.2 idi).
 
 v9.3.2  (2026-11) — Android
   • Panel yığılır: ⌄ düyməsi paneli gizlədir, ekranda kiçik ✏️ düyməsi qalır.

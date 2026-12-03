@@ -141,9 +141,10 @@ namespace PenSync
 
         private Button Btn(object content, string tip, Action click)
         {
+            string key = tip;   // sabit açar (dildən asılı olmayan mənbə mətni) — panel ayarları üçün
             tip = Lang.T(tip);
             if (content is TextBlock ctb && ctb.Text.Length > 2) ctb.Text = Lang.T(ctb.Text);
-            var b = new Button { Style = _btnStyle, Content = content, ToolTip = tip };
+            var b = new Button { Style = _btnStyle, Content = content, ToolTip = tip, Tag = key };
             System.Windows.Automation.AutomationProperties.SetName(b, tip);
             System.Windows.Automation.AutomationProperties.SetHelpText(b, tip);
             b.Click += (s, e) =>
@@ -192,9 +193,9 @@ namespace PenSync
             AddTool(Tool.Marker, "🖍️", "Marker — şəffaf işarələyici (M)", "#FDE047");
 
             _eraserGlyph = new TextBlock { Text = "🧹", FontFamily = IconFont, FontSize = 15, Foreground = Res.Hex("#FB7185") };
-            _btnEraser = Btn(_eraserGlyph, "Pozan (E). Yenidən basın: nöqtəvi ↔ bütöv xətt pozanı", () =>
+            _btnEraser = Btn(_eraserGlyph, "Pozan (E). Yenidən basın: ölçü və rejim", () =>
             {
-                if (B.Tool == Tool.Eraser) B.EraseWholeStroke = !B.EraseWholeStroke;
+                if (B.Tool == Tool.Eraser) { ShowEraserMenu(_btnEraser); return; }
                 C.SetTool(Tool.Eraser);
             });
             _toolBtns[Tool.Eraser] = _btnEraser;
@@ -203,7 +204,7 @@ namespace PenSync
             AddTool(Tool.Text, "🔤", "Mətn yaz (T) — lövhəyə klikləyin", "#60A5FA");
             AddTool(Tool.Note, "📝", "Yapışqan qeyd", "#FCD34D");
 
-            _btnShapes = Btn("🔷", "2D və 3D həndəsi fiqurlar", "#38BDF8", ShowShapesMenu);
+            _btnShapes = Btn("🔷", "2D və 3D həndəsi fiqurlar", "#38BDF8", Gate("Fiqurlar", ShowShapesMenu));
             Add(_btnShapes);
             Sep();
 
@@ -227,14 +228,14 @@ namespace PenSync
             Add(plus);
             Sep();
 
-            _btnRuler = Btn("📏", "Xətkeş (kənarından çəkilən xətt düz olur)", "#34D399", C.ToggleRuler);
+            _btnRuler = Btn("📏", "Xətkeş (kənarından çəkilən xətt düz olur)", "#34D399", Gate("Xətkeş", C.ToggleRuler));
             Add(_btnRuler);
-            _btnSymbols = Btn("∑", "Fənn simvolları: riyaziyyat, fizika, kimya, informatika", "#C084FC", ToggleSymbols, 16);
+            _btnSymbols = Btn("∑", "Fənn simvolları: riyaziyyat, fizika, kimya, informatika", "#C084FC", Gate("Fənn simvolları", ToggleSymbols), 16);
             Add(_btnSymbols);
-            _toolBtns[Tool.Ocr] = Btn("✍️", "Əl yazısını çap mətninə çevir (yazının üstündən çərçivə çəkin, ya da klikləyin)", "#34D399", C.StartOcr);
+            _toolBtns[Tool.Ocr] = Btn("✍️", "Əl yazısını çap mətninə çevir (yazının üstündən çərçivə çəkin, ya da klikləyin)", "#34D399", Gate("Əl yazısı → mətn", C.StartOcr));
             Add(_toolBtns[Tool.Ocr]);
-            Add(Btn("✂️", "Ekrandan sahə kəs (test, şəkil)", "#FBBF24", C.Snip));
-            Add(Btn("🖼️", "Şəkil əlavə et", "#F472B6", C.ImportImage));
+            Add(Btn("✂️", "Ekrandan sahə kəs (test, şəkil)", "#FBBF24", Gate("Ekran kəsmə", C.Snip)));
+            Add(Btn("🖼️", "Şəkil əlavə et", "#F472B6", Gate("Şəkil", C.ImportImage)));
             Sep();
 
             _btnUndo = Btn("↩️", "Geri al (Ctrl+Z)", "#38BDF8", () => { B.Undo(); Refresh(); });
@@ -257,14 +258,14 @@ namespace PenSync
             _recTimer = new TextBlock { FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Res.Hex("#FCA5A5"), Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
             var recContent = new StackPanel { Orientation = Orientation.Horizontal };
             recContent.Children.Add(_recIcon); recContent.Children.Add(_recTimer);
-            _btnRec = Btn(recContent, "Səsli video izah qeydi: başlat / dayandır (F9)", C.ToggleRecording);
-            _toggles["spot"] = Btn("🔦", "Spotlight: yalnız bir hissəni işıqlandır (yenidən basın: bağla)", "#FDE68A", C.ToggleSpotlight);
+            _btnRec = Btn(recContent, "Səsli video izah qeydi: başlat / dayandır (F9)", Gate("Video izah", C.ToggleRecording));
+            _toggles["spot"] = Btn("🔦", "Spotlight: yalnız bir hissəni işıqlandır (yenidən basın: bağla)", "#FDE68A", Gate("Spotlight", C.ToggleSpotlight));
             Add(_toggles["spot"]);
-            _toggles["curtain"] = Btn("▤", "Pərdə: cavabı örtüb tədricən aç (yenidən basın: bağla)", "#CBD5E1", C.ToggleCurtain, 16);
+            _toggles["curtain"] = Btn("▤", "Pərdə: cavabı örtüb tədricən aç (yenidən basın: bağla)", "#CBD5E1", Gate("Pərdə", C.ToggleCurtain), 16);
             Add(_toggles["curtain"]);
-            _toggles["magnifier"] = Btn("🔍", "Lupa: kursorun ətrafını böyüt (yenidən basın: bağla). + / − — böyütmə dərəcəsi", "#93C5FD", C.ToggleMagnifier);
+            _toggles["magnifier"] = Btn("🔍", "Lupa: kursorun ətrafını böyüt (yenidən basın: bağla). + / − — böyütmə dərəcəsi", "#93C5FD", Gate("Lupa", C.ToggleMagnifier));
             Add(_toggles["magnifier"]);
-            Add(Btn("⏱️", "Taymer / saniyəölçən", "#93C5FD", C.ToggleTimer));
+            Add(Btn("⏱️", "Taymer / saniyəölçən", "#93C5FD", Gate("Taymer", C.ToggleTimer)));
             Add(_btnRec);
             _pauseGlyph = new TextBlock { Text = "⏸", FontFamily = IconFont, FontSize = 14, Foreground = Res.Hex("#FACC15") };
             _btnPause = Btn(_pauseGlyph, "Qeydi müvəqqəti saxla / davam et", C.TogglePause);
@@ -273,6 +274,85 @@ namespace PenSync
 
             Button saveBtn = null; saveBtn = Btn("💾", "Saxla / aç", "#4ADE80", () => ShowSaveMenu(saveBtn)); Add(saveBtn);
             Button setBtn = null; setBtn = Btn("⚙️", "Ayarlar və kömək", "#CBD5E1", () => ShowSettingsMenu(setBtn)); Add(setBtn);
+            ApplyToolbarLayout();
+            UpdateEraserGlyph();
+        }
+
+        // ---- Panel ayarları: düymələrin yeri və göstər/gizlət
+        private IEnumerable<Button> ToolButtons() => _main.Children.OfType<Button>();
+        public void ApplyToolbarLayout()
+        {
+            try
+            {
+                var hidden = new HashSet<string>(C.Settings.ToolbarHidden ?? new List<string>());
+                foreach (var b in ToolButtons().ToList())
+                    if (b.Tag is string k) b.Visibility = hidden.Contains(k) ? Visibility.Collapsed : Visibility.Visible;
+                var order = C.Settings.ToolbarOrder ?? new List<string>();
+                if (order.Count > 0)
+                {
+                    foreach (var sep in _separators) sep.Visibility = Visibility.Collapsed;
+                    var map = new Dictionary<string, Button>();
+                    foreach (var b in ToolButtons()) if (b.Tag is string tk) map[tk] = b;   // təkrar açarda sonuncu qalır
+                    var seq = order.Where(map.ContainsKey).ToList();
+                    seq.AddRange(map.Keys.Where(k => !order.Contains(k)));
+                    foreach (var k in seq) { var b = map[k]; _main.Children.Remove(b); _main.Children.Add(b); }
+                }
+                else foreach (var sep in _separators) sep.Visibility = Visibility.Visible;
+            }
+            catch (Exception ex) { Log.Error("ApplyToolbarLayout", ex); }
+        }
+
+        private void ShowPanelSettings()
+        {
+            SolidColorBrush Hex(string h) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(h));
+            var win = new Window
+            {
+                Title = Lang.T("Panel ayarları"), Width = 430, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+                WindowStartupLocation = WindowStartupLocation.CenterScreen, Background = Hex("#1E1E1E"), Foreground = Brushes.White,
+                Owner = Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive)
+            };
+            var outer = new StackPanel { Margin = new Thickness(16) };
+            outer.Children.Add(new TextBlock { Text = "🧰 " + Lang.T("Panel ayarları"), FontSize = 17, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 4) });
+            outer.Children.Add(new TextBlock { Text = Lang.T("👁 ilə gizlədin / göstərin, ↑ ↓ ilə yerini dəyişin."), Foreground = Hex("#AAAAAA"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
+            var list = new StackPanel();
+            outer.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 420 });
+
+            void Rebuild()
+            {
+                list.Children.Clear();
+                var hidden = new HashSet<string>(C.Settings.ToolbarHidden ?? new List<string>());
+                var btns = ToolButtons().Where(b => b.Tag is string).ToList();
+                for (int i = 0; i < btns.Count; i++)
+                {
+                    var b = btns[i]; string key = (string)b.Tag; int idx = i;
+                    var rowP = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 0, 1) };
+                    Button mini(string t, Action a, bool enabled = true) { var x = new Button { Content = t, Width = 30, Height = 28, Margin = new Thickness(1), IsEnabled = enabled, Foreground = Brushes.White, Background = Hex("#2D2D30") }; x.Click += (o, e) => a(); return x; }
+                    void Move(int d)
+                    {
+                        var keys = ToolButtons().Where(x => x.Tag is string).Select(x => (string)x.Tag).ToList();
+                        int j = idx + d; if (j < 0 || j >= keys.Count) return;
+                        (keys[idx], keys[j]) = (keys[j], keys[idx]);
+                        C.Settings.ToolbarOrder = keys; C.Settings.Save(); ApplyToolbarLayout(); Rebuild();
+                    }
+                    rowP.Children.Add(mini("↑", () => Move(-1), i > 0));
+                    rowP.Children.Add(mini("↓", () => Move(1), i < btns.Count - 1));
+                    string glyph = b.Content is TextBlock tb ? tb.Text : "•";
+                    rowP.Children.Add(new TextBlock { Text = glyph + "  " + Lang.T(key).Split('(')[0].Split('—')[0].Trim(), Foreground = Brushes.White, Width = 250, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+                    rowP.Children.Add(mini(hidden.Contains(key) ? "🚫" : "👁", () =>
+                    {
+                        var h = new HashSet<string>(C.Settings.ToolbarHidden ?? new List<string>());
+                        if (!h.Remove(key)) h.Add(key);
+                        C.Settings.ToolbarHidden = h.ToList(); C.Settings.Save(); ApplyToolbarLayout(); Rebuild();
+                    }));
+                    list.Children.Add(rowP);
+                }
+            }
+            Rebuild();
+            var reset = new Button { Content = "↺ " + Lang.T("İlkinə qaytar"), Padding = new Thickness(10, 5, 10, 5), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0), Foreground = Brushes.White, Background = Hex("#2D2D30") };
+            reset.Click += (o, e) => { C.Settings.ToolbarOrder = new List<string>(); C.Settings.ToolbarHidden = new List<string>(); C.Settings.Save(); ApplyToolbarLayout(); Rebuild(); };
+            outer.Children.Add(reset);
+            win.Content = outer;
+            try { win.ShowDialog(); } catch (Exception ex) { Log.Error("PanelSettings", ex); }
         }
 
         private void AddTool(Tool t, string glyph, string tip, string fg)
@@ -281,10 +361,34 @@ namespace PenSync
             {
                 // Qələm artıq seçilibsə: fırça / rəng panelini aç
                 if (t == Tool.Pen && B.Tool == Tool.Pen && !C.DesktopMode) { OpenColorPanel(); return; }
+                // Mətn və qeyd sınaqdan sonra lisenziya istəyir
+                if ((t == Tool.Text || t == Tool.Note) && !License.Allowed) { License.ShowPanel(Lang.T("Mətn və qeydlər")); return; }
                 C.SetTool(t);
             });
             _toolBtns[t] = b;
             Add(b);
+        }
+
+        // Lisenziya: sınaq/lisenziya varsa a() işləyir, yoxsa lisenziya paneli açılır
+        private static Action Gate(string label, Action a) => () => { if (License.Allowed) a(); else License.ShowPanel(label); };
+
+        private void UpdateEraserGlyph() { if (_eraserGlyph != null) _eraserGlyph.Text = C.Settings.EraseMode == 1 ? "🧽" : "🧹"; }
+
+        private void ShowEraserMenu(UIElement anchor)
+        {
+            var s = C.Settings;
+            var slider = new Slider { Minimum = 8, Maximum = 120, Value = Math.Max(8, s.EraserSize), Width = 170, VerticalAlignment = VerticalAlignment.Center };
+            var val = new TextBlock { Text = ((int)s.EraserSize).ToString(), Foreground = Brushes.White, MinWidth = 30, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right };
+            slider.ValueChanged += (o, e) => { s.EraserSize = Math.Round(e.NewValue); val.Text = ((int)s.EraserSize).ToString(); s.Save(); B.SetEraser(s.EraserSize, s.EraseMode == 1); };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 2, 6, 2) };
+            row.Children.Add(new TextBlock { Text = Lang.T("Ölçü") + "  ", Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(slider);
+            row.Children.Add(val);
+            var sizeItem = new MenuItem { Header = row, StaysOpenOnClick = true };
+            void SetMode(int m) { s.EraseMode = m; s.Save(); B.SetEraser(s.EraserSize, m == 1); UpdateEraserGlyph(); }
+            var mPoint = Item("🧹  " + "Nöqtəvi (toxunduğun yeri silir)", () => SetMode(0), s.EraseMode == 0);
+            var mWhole = Item("🧽  " + "Bütöv xətt (toxunduğun xətti tam silir)", () => SetMode(1), s.EraseMode == 1);
+            ShowMenu(anchor, new object[] { sizeItem, new Separator(), mPoint, mWhole });
         }
 
         // ------------------------------------------------------------------
@@ -329,7 +433,8 @@ namespace PenSync
         private void ShowBackgroundMenu(UIElement anchor)
         {
             var bg = B.Cur.Bg;
-            ShowMenu(anchor, new object[]
+            var s = C.Settings;
+            var items = new List<object>
             {
                 Item("🪟  Şəffaf (ekranın üstündə yaz)", () => C.SetBackground(BgMode.Transparent), bg == BgMode.Transparent),
                 Item("⬜  Ağ lövhə", () => C.SetBackground(BgMode.White), bg == BgMode.White),
@@ -343,7 +448,34 @@ namespace PenSync
                 Item("🔷  İzometrik şəbəkə (3D eskiz)", () => C.SetBackground(BgMode.Iso), bg == BgMode.Iso),
                 Item("🎼  Nota xətləri (musiqi)", () => C.SetBackground(BgMode.Staff), bg == BgMode.Staff),
                 Item("✍️  Xəttatlıq dəftəri (ibtidai sinif)", () => C.SetBackground(BgMode.Hand), bg == BgMode.Hand),
-            });
+                new Separator(),
+            };
+
+            // Dama / xətt ölçüsü
+            var slider = new Slider { Minimum = 40, Maximum = 300, Value = Math.Max(40, s.BgScale * 100), Width = 170, VerticalAlignment = VerticalAlignment.Center };
+            var val = new TextBlock { Text = (int)(s.BgScale * 100) + "%", Foreground = Brushes.White, MinWidth = 40, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right };
+            slider.ValueChanged += (o, e) => { s.BgScale = Math.Max(0.4, e.NewValue / 100); val.Text = (int)(s.BgScale * 100) + "%"; s.Save(); B.BgScale = s.BgScale; B.RefreshBackground(); };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 2, 6, 2) };
+            row.Children.Add(new TextBlock { Text = Lang.T("Dama / xətt ölçüsü") + "  ", Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(slider);
+            row.Children.Add(val);
+            items.Add(new MenuItem { Header = row, StaysOpenOnClick = true });
+
+            // Fon rəngi
+            void SetBg(string hex) { s.BgColor = hex; s.Save(); try { B.BgColor = string.IsNullOrEmpty(hex) ? (Color?)null : (Color)ColorConverter.ConvertFromString(hex); } catch { B.BgColor = null; } B.RefreshBackground(); }
+            var colorItem = new MenuItem { Header = Lang.T("Fon rəngi") + (string.IsNullOrEmpty(s.BgColor) ? "" : "  ●") };
+            colorItem.Items.Add(Item("⟲  İlkin rəng", () => SetBg("")));
+            foreach (var (hex, name) in new[] { ("#FFFFFF", "Ağ"), ("#1E3A2F", "Yaşıl"), ("#0B2027", "Tünd mavi"), ("#1C1C1E", "Qara"), ("#FFF8E7", "Krem"), ("#E8F0FE", "Açıq mavi"), ("#2B2135", "Bənövşəyi") })
+            {
+                var mi = new MenuItem { Header = Lang.T(name) };
+                try { mi.Icon = new Border { Width = 15, Height = 15, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)) }; } catch { }
+                string h = hex; mi.Click += (o, e) => SetBg(h);
+                if (string.Equals(s.BgColor, hex, StringComparison.OrdinalIgnoreCase)) mi.Header = "✔  " + mi.Header;
+                colorItem.Items.Add(mi);
+            }
+            items.Add(colorItem);
+
+            ShowMenu(anchor, items);
         }
 
         private void ShowPageMenu()
@@ -400,7 +532,10 @@ namespace PenSync
                 Item("📽  Proyektor rejimi (ikinci ekranda yalnız lövhə)", C.ToggleProjector, C.ProjectorOn),
                 new Separator(),
                 LangMenu(),
+                Item("🧰  Panel ayarları", ShowPanelSettings),
+                Item("🔑  Lisenziya", () => License.ShowPanel(null)),
                 Item("🔄  Yeniləməni yoxla", () => _ = C.CheckUpdateAsync(true)),
+                Item("💬  Rəy bildir", C.SendFeedback),
                 Item("❓  Kömək və qısa yollar", C.ShowHelp, null, "F1"),
                 new MenuItem { Header = $"PenSync v{AppInfo.Version}", IsEnabled = false },
             });
@@ -512,7 +647,8 @@ namespace PenSync
 
         private void BuildShapePanel()
         {
-            var wrap = new WrapPanel { Orientation = Orientation.Horizontal };
+            // MaxWidth: fiqur ayar pəncərəsi bütün ekranı tutmasın, bir neçə sıraya yığılsın
+            var wrap = new WrapPanel { Orientation = Orientation.Horizontal, MaxWidth = 560 };
             _shapeTitle = new TextBlock { Foreground = Res.Hex("#4FC1FF"), FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
             wrap.Children.Add(_shapeTitle);
             wrap.Children.Add(SliderGroup("Eni:", 10, 1600, out _sW, out _vW, v => Shape(s => s.Width = v, "w")));

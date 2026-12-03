@@ -1,6 +1,6 @@
 {
   "name": "pensync",
-  "version": "9.3.2",
+  "version": "9.7.2",
   "private": true,
   "description": "PenSync — Android",
   "scripts": {
@@ -9,14 +9,14 @@
     "i18n": "node scripts/gen-i18n.js"
   },
   "dependencies": {
-    "@capacitor/android": "^6.2.0",
-    "@capacitor/app": "^6.0.0",
-    "@capacitor/core": "^6.2.0",
-    "@capacitor/filesystem": "^6.0.0",
-    "@capacitor/share": "^6.0.0"
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/share": "^8.0.3"
   },
   "devDependencies": {
-    "@capacitor/assets": "^3.0.5",
-    "@capacitor/cli": "^6.2.0"
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.6.3"
   }
 }

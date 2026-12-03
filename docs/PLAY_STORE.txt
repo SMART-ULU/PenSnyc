@@ -1,0 +1,31 @@
+PenSync — Play Store üçün imzalı AAB
+====================================
+
+1) İmza açarını yaradın (bir dəfə, öz kompüterinizdə; JDK lazımdır):
+
+   keytool -genkeypair -v -keystore pensync-upload.jks -alias pensync -keyalg RSA -keysize 2048 -validity 10000
+
+   Parolu yadda saxlayın. pensync-upload.jks faylını və parolu ən azı iki yerdə
+   (məsələn, flaş kart və parol meneceri) saxlayın. Açar itsə, proqramı Play-də
+   yeniləmək çətinləşir. Bu faylı HEÇ VAXT repoya qoymayın.
+
+2) Açarı base64 mətnə çevirin (PowerShell):
+
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("pensync-upload.jks")) | Set-Clipboard
+
+3) GitHub → repo → Settings → Secrets and variables → Actions → New repository secret:
+
+   PENSYNC_KEYSTORE_B64       — 2-ci addımda kopyalanan mətn
+   PENSYNC_KEYSTORE_PASSWORD  — açar faylının parolu
+   PENSYNC_KEY_ALIAS          — pensync
+   PENSYNC_KEY_PASSWORD       — açarın parolu (adətən eyni parol)
+
+4) Bundan sonra hər yığımda "PenSync_v…_Play" adlı AAB faylı yaranır. Onu Play Console-a yükləyin.
+
+Qeydlər
+- Play versiyasında GitHub yeniləmə yoxlaması sönülüdür, "⭐ Proqramı qiymətləndir" düyməsi görünür.
+- Paket adı: az.pensync.app (capacitor.config.json). Play-də yayımlandıqdan sonra dəyişmək olmaz.
+- Play versiyası test APK ilə fərqli açarla imzalanır. Test APK quraşdırılmış cihazda
+  Play versiyasını quraşdırmaq üçün əvvəlcə test APK-nı silmək lazımdır.
+- Play Console-da "Play App Signing" aktivdir: Google öz açarı ilə imzalayır, sizin açar
+  "upload key" olur. Upload açarı itərsə, Play dəstəyi vasitəsilə yenisi təyin edilə bilər.
