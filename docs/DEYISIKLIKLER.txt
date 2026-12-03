@@ -4,6 +4,12 @@ Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
   Versiya tək yerdə — VERSION faylında saxlanır: node scripts/bump-version.js 9.4.1
   main-ə düşən hər yeni versiya avtomatik GitHub Releases səhifəsində yayımlanır.
 
+v9.6.1  (2026-12) — düzəlişlər (A qrupu, davam edir)
+  • Windows: şəffaf (ekran üstü) fon düzəldildi — fon rəngi artıq şəffaf rejimə sızmır.
+  • Fon rəngi: daha çox hazır çalar + palitradan tam rəng seçimi.
+  • Pozan düyməsinin izah mətni yeniləndi (ölçü və rejim paneli).
+  • Windows: fiqur ayar pəncərəsi bütün eni tutmur (yığcam).
+
 v9.6.0  (2026-12) — Android, veb və Windows
   + Pozan: ikinci toxunuşda ölçü və rejim paneli açılır. Pozan ölçüsü artıq qələm
     ölçüsündən asılı deyil (Android: nöqtəvi / bütöv / sahə; Windows: nöqtəvi / bütöv).

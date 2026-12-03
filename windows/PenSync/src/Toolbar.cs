@@ -646,7 +646,8 @@ namespace PenSync
 
         private void BuildShapePanel()
         {
-            var wrap = new WrapPanel { Orientation = Orientation.Horizontal };
+            // MaxWidth: fiqur ayar pəncərəsi bütün ekranı tutmasın, bir neçə sıraya yığılsın
+            var wrap = new WrapPanel { Orientation = Orientation.Horizontal, MaxWidth = 560 };
             _shapeTitle = new TextBlock { Foreground = Res.Hex("#4FC1FF"), FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
             wrap.Children.Add(_shapeTitle);
             wrap.Children.Add(SliderGroup("Eni:", 10, 1600, out _sW, out _vW, v => Shape(s => s.Width = v, "w")));

@@ -241,3 +241,7 @@ body.strip-open.tb-bottom #toast { top: calc(12px + var(--safe-top)); }
 .panel-row button { flex: none; min-width: 30px; height: 30px; border-radius: 7px; }
 .panel-row .pn { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .panel-row .pv { font-size: 14px; }
+
+/* v9.7: fon rəngi palitra düyməsi daha görünən */
+#bg-palette-row { align-items: center; }
+#bg-color-custom { width: 48px; height: 32px; padding: 0; border: 2px solid #fff; border-radius: 8px; background: none; cursor: pointer; }

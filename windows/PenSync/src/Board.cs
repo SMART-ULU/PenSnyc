@@ -649,6 +649,7 @@ namespace PenSync
 
         public static Brush MakeBackground(BgMode m, double scale = 1.0, Color? baseColor = null)
         {
+            if (m == BgMode.Transparent) return null;   // şəffaf rejim həmişə şəffafdır, fon rəngi tətbiq olunmur
             double sc = scale <= 0 ? 1 : scale;
             Brush fill = baseColor.HasValue ? Frozen(new SolidColorBrush(baseColor.Value)) : Brushes.White;
             switch (m)

@@ -1,7 +1,7 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.6.0';
+  const VERSION = '9.6.1';
   // GitHub Actions yığım zamanı bu yeri reponun adı ilə əvəz edir (owner/repo)
   const UPDATE_REPO = '__PENSYNC_REPO__';
   // Play Store yığımında CI bu yeri 'play' ilə əvəz edir: GitHub yeniləmə yoxlaması sönür, "Qiymətləndir" görünür
@@ -1957,7 +1957,8 @@
     }
     const box = $('#bg-colors');
     if (box) {
-      const COLORS = ['', '#ffffff', '#1E3A2F', '#0B2027', '#1C1C1E', '#FFF8E7', '#FDEBD0', '#E8F0FE', '#EAF7EE', '#2B2135'];
+      const COLORS = ['', '#FFFFFF', '#F7F7F7', '#1C1C1E', '#0B2027', '#1E3A2F', '#13343B', '#2B2135', '#3A2B5F',
+        '#FFF8E7', '#FDEBD0', '#FDE2E4', '#E8F0FE', '#EAF7EE', '#FFF1C9', '#EFE7FF', '#1A2A4F', '#402218', '#14532D'];
       for (const c of COLORS) {
         const b = document.createElement('button');
         b.className = 'bgc'; b.dataset.c = c;

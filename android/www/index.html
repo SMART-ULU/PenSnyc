@@ -33,7 +33,7 @@
       <button class="tb" data-tool="select" title="Seç və sürüşdür">✋</button>
       <button class="tb" data-tool="pen" title="Qələm / fırça (yenidən basın: fırça növləri)"><span id="pen-glyph">✒️</span></button>
       <button class="tb" data-tool="marker" title="Marker">🖍️</button>
-      <button class="tb" data-tool="eraser" title="Pozan (yenidən basın: nöqtəvi → bütöv xətt → sahə)"><span id="eraser-glyph">🧹</span></button>
+      <button class="tb" data-tool="eraser" title="Pozan (yenidən basın: ölçü və rejim)"><span id="eraser-glyph">🧹</span></button>
       <button class="tb" id="btn-clear" title="Səhifəni təmizlə (geri almaq olar)">🗑</button>
       <button class="tb" data-tool="text" title="Mətn">🔤</button>
       <button class="tb" data-tool="note" title="Yapışqan qeyd">📝</button>
@@ -162,7 +162,9 @@
     <h4>Lövhə fonu</h4>
     <div id="bg-grid" class="grid bg"></div>
     <label class="row">Dama / xətt ölçüsü <input type="range" id="bg-scale" min="40" max="300" step="5" /><output id="bg-scale-out"></output></label>
-    <label class="row">Fon rəngi <span id="bg-colors" class="swatches"></span><input type="color" id="bg-color-custom" title="Öz rəngin" aria-label="Fon rəngi" /></label>
+    <h4>Fon rəngi</h4>
+    <div id="bg-colors" class="swatches"></div>
+    <label class="row" id="bg-palette-row">🎨 Palitradan seç <input type="color" id="bg-color-custom" aria-label="Fon rəngi palitrası" /></label>
     <h4>Səhifələr</h4>
     <div class="grid list">
       <button id="m-addpage">➕ Yeni səhifə</button>
