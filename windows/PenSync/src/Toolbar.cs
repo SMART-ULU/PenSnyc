@@ -285,6 +285,7 @@ namespace PenSync
             try
             {
                 var hidden = new HashSet<string>(C.Settings.ToolbarHidden ?? new List<string>());
+                hidden.Remove("Ayarlar və kömək");   // ⚙ düyməsi həmişə görünür (yoxsa panel ayarlarına çıxış itər)
                 foreach (var b in ToolButtons().ToList())
                     if (b.Tag is string k) b.Visibility = hidden.Contains(k) ? Visibility.Collapsed : Visibility.Visible;
                 var order = C.Settings.ToolbarOrder ?? new List<string>();
@@ -338,12 +339,13 @@ namespace PenSync
                     rowP.Children.Add(mini("↓", () => Move(1), i < btns.Count - 1));
                     string glyph = b.Content is TextBlock tb ? tb.Text : "•";
                     rowP.Children.Add(new TextBlock { Text = glyph + "  " + Lang.T(key).Split('(')[0].Split('—')[0].Trim(), Foreground = Brushes.White, Width = 250, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-                    rowP.Children.Add(mini(hidden.Contains(key) ? "🚫" : "👁", () =>
+                    bool locked = key == "Ayarlar və kömək";   // ⚙ düyməsi gizlədilə bilməz
+                    rowP.Children.Add(mini(locked ? "🔒" : (hidden.Contains(key) ? "🚫" : "👁"), () =>
                     {
                         var h = new HashSet<string>(C.Settings.ToolbarHidden ?? new List<string>());
                         if (!h.Remove(key)) h.Add(key);
                         C.Settings.ToolbarHidden = h.ToList(); C.Settings.Save(); ApplyToolbarLayout(); Rebuild();
-                    }));
+                    }, !locked));
                     list.Children.Add(rowP);
                 }
             }

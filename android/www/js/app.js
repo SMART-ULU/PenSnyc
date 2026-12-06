@@ -1984,9 +1984,11 @@
   const tbButtons = () => Array.from(document.querySelectorAll('#toolbar .tb-scroll > .tb'));
   const tbKey = el => el.id || ('tool-' + (el.dataset.tool || ''));
   const tbLabel = el => ((el.title || el.getAttribute('aria-label') || tbKey(el)).split('(')[0].split('—')[0].trim()) || tbKey(el);
+  const TB_LOCKED = new Set(['btn-menu']); // menyu düyməsi gizlədilə bilməz (yoxsa panel ayarlarına çıxış itər)
   function applyToolbar() {
     const scroll = tbScroll(); if (!scroll) return;
-    const hidden = new Set(S.toolbarHidden || []);
+    const hidden = new Set((S.toolbarHidden || []).filter(k => !TB_LOCKED.has(k)));
+    if ((S.toolbarHidden || []).some(k => TB_LOCKED.has(k))) { S.toolbarHidden = [...hidden]; saveSettings(); }
     tbButtons().forEach(el => el.style.display = hidden.has(tbKey(el)) ? 'none' : '');
     const order = (S.toolbarOrder || []).slice();
     const custom = order.length > 0;
@@ -2010,7 +2012,8 @@
       const up = document.createElement('button'); up.textContent = '↑'; up.disabled = i === 0;
       const dn = document.createElement('button'); dn.textContent = '↓'; dn.disabled = i === btns.length - 1;
       const name = document.createElement('span'); name.className = 'pn'; name.textContent = (el.textContent || '').trim().slice(0, 2) + '  ' + tbLabel(el);
-      const vis = document.createElement('button'); vis.className = 'pv'; vis.textContent = hidden.has(key) ? '🚫' : '👁';
+      const locked = TB_LOCKED.has(key);
+      const vis = document.createElement('button'); vis.className = 'pv'; vis.textContent = locked ? '🔒' : (hidden.has(key) ? '🚫' : '👁'); vis.disabled = locked;
       const move = d => { const keys = tbButtons().map(tbKey); const j = i + d; if (j < 0 || j >= keys.length) return; [keys[i], keys[j]] = [keys[j], keys[i]]; S.toolbarOrder = keys; saveSettings(); applyToolbar(); buildPanelSheet(); };
       up.onclick = () => move(-1); dn.onclick = () => move(1);
       vis.onclick = () => { const h = new Set(S.toolbarHidden || []); h.has(key) ? h.delete(key) : h.add(key); S.toolbarHidden = [...h]; saveSettings(); applyToolbar(); buildPanelSheet(); };
