@@ -529,6 +529,7 @@ namespace PenSync
                 new Separator(),
                 Item("🌐  Əl yazısını internetlə tanı (Google)", () => { s.OnlineHandwriting = !s.OnlineHandwriting; s.Save(); }, s.OnlineHandwriting),
                 Item("💾  Çıxanda lövhəni avtomatik saxla", () => { s.AutoSaveBoard = !s.AutoSaveBoard; s.Save(); }, s.AutoSaveBoard),
+                Item("🪟  Başqa proqram aktiv olanda arxaya keç (qayçı və s. üçün)", () => { s.YieldToOtherApps = !s.YieldToOtherApps; s.Save(); C.ApplyYieldSetting(); }, s.YieldToOtherApps),
                 Item("🚀  Windows ilə birlikdə açılsın", () => Settings.StartWithWindows = !Settings.StartWithWindows, Settings.StartWithWindows),
                 new Separator(),
                 Item("📽  Proyektor rejimi (ikinci ekranda yalnız lövhə)", C.ToggleProjector, C.ProjectorOn),

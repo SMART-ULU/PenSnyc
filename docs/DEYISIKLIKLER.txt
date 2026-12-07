@@ -4,6 +4,12 @@ Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
   Versiya tək yerdə — VERSION faylında saxlanır: node scripts/bump-version.js 9.4.1
   main-ə düşən hər yeni versiya avtomatik GitHub Releases səhifəsində yayımlanır.
 
+v9.7.4  (2026-12) — Windows: digər proqramlara mane olmamaq (istəyə bağlı)
+  + Windows menyusunda yeni ayar: "🪟 Başqa proqram aktiv olanda arxaya keç".
+    Açılanda qayçı və ya başqa proqrama keçəndə PenSync "həmişə üstdə"dən çıxır,
+    o proqram üstə gəlir; PenSync-ə qayıdanda yenidən üstə qalxır. Default sönülü.
+  Qeyd: lövhəni tez gizlətmək üçün kiçik dock düyməsindən də istifadə etmək olar.
+
 v9.7.3  (2026-12) — panel ayarlarına çıxışın qorunması
   • Menyu (☰ / Windows: ⚙) düyməsi panel ayarlarında gizlədilə bilmir — yoxsa
     "Panel ayarları"na çıxış itirdi. Əvvəl səhvən gizlədilibsə, yeniləmədə özü görünür.

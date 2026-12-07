@@ -57,7 +57,8 @@ namespace PenSync
 
             Overlay = new OverlayWindow(Board);
             Overlay.PreviewKeyDown += (s, e) => HandleKey(e);
-            Overlay.Activated += (s, e) => { if (_dock != null) Native.BringTopmost(_dock); if (!DesktopMode) Native.SetClickThrough(Overlay, false); };
+            Overlay.Activated += (s, e) => { if (_dock != null) Native.BringTopmost(_dock); if (!DesktopMode) Native.SetClickThrough(Overlay, false); if (Settings.YieldToOtherApps) RestoreTopmost(); };
+            Overlay.Deactivated += (s, e) => YieldIfEnabled();
             // Lövhəyə toxunanda açıq rəng paneli bağlanır, amma toxunuş "udulmur" — xətt dərhal çəkilir
             Overlay.PreviewMouseDown += (s, e) => Toolbar?.CloseColorPanel();
             Overlay.PreviewStylusDown += (s, e) => Toolbar?.CloseColorPanel();
@@ -71,6 +72,8 @@ namespace PenSync
 
             Toolbar = new ToolbarWindow(this) { Owner = Overlay };
             Toolbar.SizeChanged += (s, e) => ClampToolbar();
+            Toolbar.Activated += (s, e) => { if (Settings.YieldToOtherApps) RestoreTopmost(); };
+            Toolbar.Deactivated += (s, e) => YieldIfEnabled();
             _strip = new PageStripWindow(this) { Owner = Overlay };
             Board.StateChanged += () => _strip?.ScheduleRefresh();
 
@@ -241,6 +244,35 @@ namespace PenSync
             if (on) Board.Ink.Select(new StrokeCollection());
             Toolbar?.Refresh();
         }
+
+        // Başqa proqram aktiv olanda PenSync "həmişə üstdə"dən çıxır (istəyə bağlı — Settings.YieldToOtherApps)
+        private bool IsOurWindow(IntPtr h)
+        {
+            if (h == IntPtr.Zero) return false;
+            foreach (var w in new Window[] { Overlay, Toolbar, _dock, _strip, _timer })
+                if (w != null && Native.Hwnd(w) == h) return true;
+            return false;
+        }
+        private void YieldIfEnabled()
+        {
+            if (!Settings.YieldToOtherApps || Overlay == null) return;
+            // Deaktivləşmədən sonra ön plandakı pəncərə dəqiqləşsin deyə bir az gözləyirik
+            Overlay.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!Settings.YieldToOtherApps) return;
+                if (IsOurWindow(Native.GetForegroundWindow())) return;   // öz pəncərəmizə keçdiksə qalırıq
+                Native.SetNotTopmost(Overlay);
+                if (Toolbar != null) Native.SetNotTopmost(Toolbar);
+                if (_dock != null) Native.SetNotTopmost(_dock);
+            }), System.Windows.Threading.DispatcherPriority.Background);
+        }
+        private void RestoreTopmost()
+        {
+            if (Overlay != null && Overlay.IsVisible) Native.BringTopmost(Overlay);
+            if (Toolbar != null && Toolbar.IsVisible) Native.BringTopmost(Toolbar);
+            if (_dock != null && _dock.IsVisible) Native.BringTopmost(_dock);
+        }
+        public void ApplyYieldSetting() { if (!Settings.YieldToOtherApps) RestoreTopmost(); }
 
         // ==================================================================
         // Alətlər

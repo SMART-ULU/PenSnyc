@@ -7,7 +7,7 @@ namespace PenSync
 {
     internal static class AppInfo
     {
-        public const string Version = "9.7.3";
+        public const string Version = "9.7.4";
         /// <summary>GitHub Actions yığım zamanı reponun adı ilə əvəz edir (owner/repo).</summary>
         public const string UpdateRepo = "__PENSYNC_REPO__";
         /// <summary>Rəylər bu ünvana gəlir (boşdursa düymə xəbərdarlıq göstərir).</summary>
@@ -89,6 +89,7 @@ namespace PenSync
         public int EraseMode { get; set; } = 0;   // 0 = nöqtəvi, 1 = bütöv xətt, 2 = sahə
         public double BgScale { get; set; } = 1.0;
         public string BgColor { get; set; } = "";   // boş = fonun öz rəngi
+        public bool YieldToOtherApps { get; set; } = false;   // başqa proqram aktiv olanda PenSync arxaya keçsin
         public System.Collections.Generic.List<string> ToolbarHidden { get; set; } = new();
         public System.Collections.Generic.List<string> ToolbarOrder { get; set; } = new();
 
