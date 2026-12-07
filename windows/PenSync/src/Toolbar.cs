@@ -708,12 +708,12 @@ namespace PenSync
             B.Tool == Tool.Select && B.Ink.GetSelectedStrokes().Count == 0 && B.Ink.GetSelectedElements().Count == 1
                 ? B.Ink.GetSelectedElements()[0] as TextBox : null;
 
-        private StackPanel SliderGroup(string label, double min, double max, out Slider sl, out TextBlock val, Action<double> onChange, double width = 80)
+        private StackPanel SliderGroup(string label, double min, double max, out Slider sl, out TextBlock val, Action<double> onChange, double width = 56)
         {
-            var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 8, 2), VerticalAlignment = VerticalAlignment.Center };
-            sp.Children.Add(new TextBlock { Text = Lang.T(label), Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0), FontSize = 12 });
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 5, 1), VerticalAlignment = VerticalAlignment.Center };
+            sp.Children.Add(new TextBlock { Text = Lang.T(label), Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 3, 0), FontSize = 11 });
             var s = new Slider { Minimum = min, Maximum = max, Width = width, VerticalAlignment = VerticalAlignment.Center, IsSnapToTickEnabled = true, TickFrequency = 1, Focusable = false };
-            var v = new TextBlock { Foreground = Res.Hex("#FFD700"), FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, MinWidth = 32, Margin = new Thickness(4, 0, 0, 0), FontSize = 12 };
+            var v = new TextBlock { Foreground = Res.Hex("#FFD700"), FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, MinWidth = 24, Margin = new Thickness(3, 0, 0, 0), FontSize = 11 };
             s.ValueChanged += (o, e) =>
             {
                 v.Text = Math.Round(s.Value).ToString(CultureInfo.InvariantCulture);
@@ -730,8 +730,8 @@ namespace PenSync
             BorderBrush = Res.Hex("#007ACC"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(6),
-            Margin = new Thickness(0, 6, 0, 0),
-            Padding = new Thickness(6, 4, 6, 4),
+            Margin = new Thickness(0, 4, 0, 0),
+            Padding = new Thickness(5, 3, 5, 3),
             Child = content,
             Visibility = Visibility.Collapsed,
             MaxWidth = 900
@@ -739,26 +739,26 @@ namespace PenSync
 
         private void BuildShapePanel()
         {
-            // MaxWidth: fiqur ayar pəncərəsi bütün ekranı tutmasın, bir neçə sıraya yığılsın
-            var wrap = new WrapPanel { Orientation = Orientation.Horizontal, MaxWidth = 560 };
-            _shapeTitle = new TextBlock { Foreground = Res.Hex("#4FC1FF"), FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            // MaxWidth: fiqur ayar pəncərəsi yığcam olsun, ekranda çox yer tutmasın
+            var wrap = new WrapPanel { Orientation = Orientation.Horizontal, MaxWidth = 470 };
+            _shapeTitle = new TextBlock { Foreground = Res.Hex("#4FC1FF"), FontWeight = FontWeights.Bold, FontSize = 12, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
             wrap.Children.Add(_shapeTitle);
             wrap.Children.Add(SliderGroup("Eni:", 10, 1600, out _sW, out _vW, v => Shape(s => s.Width = v, "w")));
-            wrap.Children.Add(SliderGroup("Hündürlük:", 2, 1200, out _sH, out _vH, v => Shape(s => s.Height = v, "h")));
-            _depthGroup = SliderGroup("Dərinlik:", 5, 400, out _sD, out _vD, v => Shape(s => s.Depth = v, "d"), 70);
+            wrap.Children.Add(SliderGroup("Hünd.:", 2, 1200, out _sH, out _vH, v => Shape(s => s.Height = v, "h")));
+            _depthGroup = SliderGroup("Dərin.:", 5, 400, out _sD, out _vD, v => Shape(s => s.Depth = v, "d"), 48);
             wrap.Children.Add(_depthGroup);
             wrap.Children.Add(SliderGroup("Dönmə ↻:", -180, 180, out _sR, out _vR, v => Shape(s => s.Rotate = v, "r")));
-            wrap.Children.Add(SliderGroup("Əyilim ∠:", -60, 60, out _sK, out _vK, v => Shape(s => s.Skew = v, "k"), 70));
-            wrap.Children.Add(SliderGroup("Qalınlıq:", 1, 30, out _sT, out _vT, v => Shape(s => s.Thickness = v, "t"), 65));
-            _extraGroup = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 8, 2) };
-            _extraLabel = new TextBlock { Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
-            _extraBox = new TextBox { MinWidth = 120, FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center };
+            wrap.Children.Add(SliderGroup("Əyilim ∠:", -60, 60, out _sK, out _vK, v => Shape(s => s.Skew = v, "k"), 48));
+            wrap.Children.Add(SliderGroup("Qalınlıq:", 1, 30, out _sT, out _vT, v => Shape(s => s.Thickness = v, "t"), 44));
+            _extraGroup = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 5, 1) };
+            _extraLabel = new TextBlock { Foreground = Brushes.White, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 3, 0) };
+            _extraBox = new TextBox { MinWidth = 90, FontSize = 12, VerticalContentAlignment = VerticalAlignment.Center };
             _extraBox.KeyDown += (o, e) => { if (e.Key == Key.Enter) ApplyExtra(); };
             _extraBox.LostKeyboardFocus += (o, e) => ApplyExtra();
             _extraGroup.Children.Add(_extraLabel);
             _extraGroup.Children.Add(_extraBox);
             wrap.Children.Add(_extraGroup);
-            _fill = new CheckBox { Content = "Dolğu", Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), Focusable = false };
+            _fill = new CheckBox { Content = "Dolğu", Foreground = Brushes.White, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0), Focusable = false };
             _fill.Click += (s, e) => Shape(sh => sh.Filled = _fill.IsChecked == true, "f");
             wrap.Children.Add(_fill);
             wrap.Children.Add(Btn(new TextBlock { Text = "0°", Foreground = Brushes.White }, "Dönmə və əyilimi sıfırla", () =>

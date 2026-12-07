@@ -6,7 +6,7 @@
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <RootNamespace>PenSync</RootNamespace>
     <AssemblyName>PenSync</AssemblyName>
-    <Version>9.7.6</Version>
+    <Version>9.7.7</Version>
     <Product>PenSync</Product>
     <Description>PenSync — interaktiv tədris lövhəsi</Description>
     <Copyright>PenSync</Copyright>
