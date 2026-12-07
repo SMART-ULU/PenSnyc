@@ -45,6 +45,9 @@ namespace PenSync
         private Border _shapePanel, _textPanel, _symbolPanel;
         private WrapPanel _symbolButtons;
         private readonly List<FrameworkElement> _separators = new List<FrameworkElement>();
+        private bool _dragEdit;              // alətləri sürüşdürmə rejimi
+        private Button _dragBtn;             // sürüşdürülən düymə
+        private Window _dragDoneWin;         // "Bitir" düyməsi pəncərəsi
 
         public static readonly string[] Palette =
         {
@@ -279,10 +282,90 @@ namespace PenSync
             Button setBtn = null; setBtn = Btn("⚙️", "Ayarlar və kömək", "#CBD5E1", () => ShowSettingsMenu(setBtn)); Add(setBtn);
             ApplyToolbarLayout();
             UpdateEraserGlyph();
+            SetupToolbarDrag();
         }
 
         // ---- Panel ayarları: düymələrin yeri və göstər/gizlət
         private IEnumerable<Button> ToolButtons() => _main.Children.OfType<Button>();
+
+        // ---- Alətləri birbaşa paneldə tutub sürüşdürmək (Android-dəki kimi)
+        private void SetupToolbarDrag()
+        {
+            _main.PreviewMouseLeftButtonDown += (s, e) =>
+            {
+                if (!_dragEdit) return;
+                _dragBtn = FindToolButton(e.OriginalSource as DependencyObject);
+                if (_dragBtn != null) { _main.CaptureMouse(); e.Handled = true; }
+            };
+            _main.PreviewMouseMove += (s, e) =>
+            {
+                if (!_dragEdit || _dragBtn == null || e.LeftButton != System.Windows.Input.MouseButtonState.Pressed) return;
+                var pos = e.GetPosition(_main);
+                var target = ToolButtonAt(pos);
+                if (target != null && target != _dragBtn)
+                {
+                    bool vertical = C.Settings.ToolbarVertical;
+                    Point tp; try { tp = target.TransformToAncestor(_main).Transform(new Point(0, 0)); } catch { return; }
+                    bool after = vertical ? pos.Y > tp.Y + target.ActualHeight / 2 : pos.X > tp.X + target.ActualWidth / 2;
+                    _main.Children.Remove(_dragBtn);
+                    int ti = _main.Children.IndexOf(target);
+                    _main.Children.Insert(after ? ti + 1 : ti, _dragBtn);
+                }
+                e.Handled = true;
+            };
+            _main.PreviewMouseLeftButtonUp += (s, e) =>
+            {
+                if (!_dragEdit) return;
+                if (_dragBtn != null) { _main.ReleaseMouseCapture(); _dragBtn = null; }
+                e.Handled = true;
+            };
+        }
+
+        private Button FindToolButton(DependencyObject d)
+        {
+            while (d != null)
+            {
+                if (d is Button b && _main.Children.Contains(b)) return b;
+                d = System.Windows.Media.VisualTreeHelper.GetParent(d);
+            }
+            return null;
+        }
+        private Button ToolButtonAt(Point pos)
+        {
+            foreach (var b in ToolButtons())
+            {
+                if (b.Visibility != Visibility.Visible) continue;
+                Point p; try { p = b.TransformToAncestor(_main).Transform(new Point(0, 0)); } catch { continue; }
+                if (pos.X >= p.X && pos.X <= p.X + b.ActualWidth && pos.Y >= p.Y && pos.Y <= p.Y + b.ActualHeight) return b;
+            }
+            return null;
+        }
+        private void SaveToolbarOrder()
+        {
+            C.Settings.ToolbarOrder = ToolButtons().Where(b => b.Tag is string).Select(b => (string)b.Tag).ToList();
+            C.Settings.Save();
+        }
+        private void SetToolbarEdit(bool on)
+        {
+            _dragEdit = on;
+            foreach (var b in ToolButtons()) b.Cursor = on ? System.Windows.Input.Cursors.SizeAll : System.Windows.Input.Cursors.Hand;
+            _main.Background = on ? new SolidColorBrush(Color.FromArgb(40, 120, 160, 255)) : Brushes.Transparent;
+            if (on) ShowDragDone();
+            else { _dragDoneWin?.Close(); _dragDoneWin = null; SaveToolbarOrder(); ApplyToolbarLayout(); }
+        }
+        private void ShowDragDone()
+        {
+            var btn = new Button { Content = "🔒 " + Lang.T("Sürüşdürməni bitir"), Padding = new Thickness(18, 10, 18, 10), FontSize = 15, FontWeight = FontWeights.Bold, Foreground = Brushes.White, Background = Res.Hex("#2563EB"), BorderThickness = new Thickness(0), Cursor = System.Windows.Input.Cursors.Hand, Focusable = false };
+            btn.Click += (s, e) => SetToolbarEdit(false);
+            _dragDoneWin = new Window
+            {
+                WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ResizeMode = ResizeMode.NoResize,
+                ShowInTaskbar = false, Topmost = true, SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                Content = new Border { CornerRadius = new CornerRadius(16), Background = Res.Hex("#2563EB"), Child = btn, Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 14, ShadowDepth = 2, Opacity = 0.5 } }
+            };
+            _dragDoneWin.SourceInitialized += (s, e) => Native.MakeToolWindow(_dragDoneWin, true);
+            try { _dragDoneWin.Show(); } catch (Exception ex) { Log.Error("DragDone", ex); }
+        }
         public void ApplyToolbarLayout()
         {
             try
@@ -317,7 +400,10 @@ namespace PenSync
             };
             var outer = new StackPanel { Margin = new Thickness(16) };
             outer.Children.Add(new TextBlock { Text = "🧰 " + Lang.T("Panel ayarları"), FontSize = 17, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 4) });
-            outer.Children.Add(new TextBlock { Text = Lang.T("👁 ilə gizlədin / göstərin, ↑ ↓ ilə yerini dəyişin."), Foreground = Hex("#AAAAAA"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
+            outer.Children.Add(new TextBlock { Text = Lang.T("👁 ilə gizlədin / göstərin, ↑ ↓ ilə yerini dəyişin."), Foreground = Hex("#AAAAAA"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+            var dragBtn = new Button { Content = "✋ " + Lang.T("Sürüşdürmə rejimi (düymələri panelə tutub sürüşdür)"), Padding = new Thickness(10, 6, 10, 6), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 10), Foreground = Brushes.White, Background = Hex("#2563EB"), BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold };
+            dragBtn.Click += (o, e) => { win.Close(); SetToolbarEdit(true); };
+            outer.Children.Add(dragBtn);
             var list = new StackPanel();
             outer.Children.Add(new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 420 });
 
