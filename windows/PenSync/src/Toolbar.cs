@@ -273,6 +273,9 @@ namespace PenSync
             Add(_btnPause);
 
             Button saveBtn = null; saveBtn = Btn("💾", "Saxla / aç", "#4ADE80", () => ShowSaveMenu(saveBtn)); Add(saveBtn);
+            Sep();
+            Add(Btn("🔁", "Paneli üfüqi / şaquli et", "#A5B4FC", ToggleOrientation));
+            Add(Btn("🧰", "Panel ayarları: düymələri göstər / gizlət və yerini dəyiş", "#A5B4FC", ShowPanelSettings));
             Button setBtn = null; setBtn = Btn("⚙️", "Ayarlar və kömək", "#CBD5E1", () => ShowSettingsMenu(setBtn)); Add(setBtn);
             ApplyToolbarLayout();
             UpdateEraserGlyph();
@@ -803,6 +806,13 @@ namespace PenSync
             double k = C.Settings.LargeButtons ? 1.35 : 1.0;
             _chrome.LayoutTransform = new ScaleTransform(k, k);
             UpdateMaxSize();
+        }
+
+        private void ToggleOrientation()
+        {
+            C.Settings.ToolbarVertical = !C.Settings.ToolbarVertical;
+            C.Settings.Save();
+            ApplyOrientation();
         }
 
         public void ApplyOrientation()
