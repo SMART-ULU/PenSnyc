@@ -11,6 +11,87 @@ const PX_PER_CM = 96 / 2.54;
 function isLineLike(kind) { return LINE_LIKE.has(kind); }
 function is3D(kind) { return kind.startsWith('3D'); }
 
+// 3D fiqurun üzləri — lokal koordinatlarda (fırlatma/əyilimdən əvvəl).
+// Lövhədə üzə toxunub rəng vermək (tap-to-color) üçün istifadə olunur.
+function shapeFaces(s) {
+  const W = Math.max(2, s.w), H = Math.max(2, s.h);
+  const d = s.depth || 70;
+  const dx = Math.min(d * 0.707, W * 0.6), dy = Math.min(d * 0.5, H * 0.6);
+  const fw = W - dx;
+  const Pt = (x, y) => ({ x, y });
+  switch (s.kind) {
+    case '3D Kub / Paralelepiped': {
+      const f1 = Pt(0, dy), f2 = Pt(fw, dy), f3 = Pt(fw, H), f4 = Pt(0, H);
+      const b1 = Pt(dx, 0), b2 = Pt(W, 0), b3 = Pt(W, H - dy);
+      return [
+        { id: 'front', label: 'ön üz', pts: [f1, f2, f3, f4] },
+        { id: 'top', label: 'üst üz', pts: [f1, b1, b2, f2] },
+        { id: 'right', label: 'yan üz', pts: [f2, b2, b3, f3] },
+      ];
+    }
+    case '3D Piramida': {
+      const apex = Pt(W / 2, 0), f4 = Pt(0, H), f3 = Pt(W - dx, H), b3 = Pt(W, H - dy);
+      return [
+        { id: 'front', label: 'ön üz', pts: [apex, f4, f3] },
+        { id: 'right', label: 'yan üz', pts: [apex, f3, b3] },
+      ];
+    }
+    case '3D Üçbucaqlı prizma': {
+      const fT = Pt(fw / 2, dy), fL = Pt(0, H), fR = Pt(fw, H), bT = Pt(fw / 2 + dx, 0), bR = Pt(W, H - dy);
+      return [
+        { id: 'front', label: 'ön üz', pts: [fT, fL, fR] },
+        { id: 'right', label: 'yan üz', pts: [fR, fT, bT, bR] },
+      ];
+    }
+    case '3D Silindr': {
+      const ry = Math.min(Math.max(8, d * 0.28), H / 3);
+      return [
+        { id: 'body', label: 'yan səth', pts: [Pt(0, ry), Pt(W, ry), Pt(W, H - ry), Pt(0, H - ry)] },
+        { id: 'top', label: 'üst dairə', ell: { cx: W / 2, cy: ry, rx: W / 2, ry } },
+      ];
+    }
+    case '3D Konus': {
+      const ry = Math.min(Math.max(8, d * 0.28), H / 3);
+      return [
+        { id: 'body', label: 'yan səth', pts: [Pt(W / 2, 0), Pt(0, H - ry), Pt(W, H - ry)] },
+        { id: 'base', label: 'oturacaq', ell: { cx: W / 2, cy: H - ry, rx: W / 2, ry } },
+      ];
+    }
+    case '3D Sfera':
+      return [{ id: 'body', label: 'kürə', ell: { cx: W / 2, cy: H / 2, rx: W / 2, ry: H / 2 } }];
+  }
+  return [];
+}
+
+function pointInPoly(px, py, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i].x, yi = pts[i].y, xj = pts[j].x, yj = pts[j].y;
+    if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+
+// Lokal nöqtə (lx,ly) hansı üzə düşür? Ön üzlər öndə olduğu üçün sıra ilə yoxlanır.
+function faceAtLocal(s, lx, ly) {
+  const faces = shapeFaces(s);
+  for (const f of faces) {
+    if (f.ell) {
+      const nx = (lx - f.ell.cx) / f.ell.rx, ny = (ly - f.ell.cy) / f.ell.ry;
+      if (nx * nx + ny * ny <= 1) return f.id;
+    } else if (pointInPoly(lx, ly, f.pts)) return f.id;
+  }
+  return null;
+}
+
+// Bir fiqura sonradan əlavə oluna bilən xətlər (tənbölən, median, hündürlük, radius, diaqonal).
+function markOptions(kind) {
+  if (kind === 'Çevrə / Ellips') return [['radius', 'Radius'], ['diameter', 'Diametr']];
+  if (['Üçbucaq', 'Düzbucaqlı üçbucaq'].includes(kind)) return [['height', 'Hündürlük'], ['median', 'Median'], ['bisector', 'Tənbölən']];
+  if (['Düzbucaqlı', 'Paraleloqram', 'Trapesiya'].includes(kind)) return [['diagonal', 'Diaqonal']];
+  return [];
+}
+
 function angleDeg(prev, v, next) {
   const v1x = prev.x - v.x, v1y = prev.y - v.y, v2x = next.x - v.x, v2y = next.y - v.y;
   const m1 = Math.hypot(v1x, v1y), m2 = Math.hypot(v2x, v2y);
@@ -77,6 +158,19 @@ function drawShape(ctx, s, showAngles) {
     ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
     for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
     ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+  };
+  // 3D üzləri boya: istifadəçi lövhədə üzə toxunub rəng verə bilər (s.faces),
+  // və ya ümumi doldurma (s.fill) ön/yan səthə tətbiq olunur.
+  const paintFaces = () => {
+    const faces = shapeFaces(s);
+    for (const f of faces) {
+      const col = s.faces && s.faces[f.id];
+      const fc = col ? rgba(col, 0.5) : ((s.fill && (f.id === 'front' || f.id === 'body')) ? fill : null);
+      if (!fc) continue;
+      ctx.fillStyle = fc;
+      if (f.ell) { ctx.beginPath(); ctx.ellipse(f.ell.cx, f.ell.cy, f.ell.rx, f.ell.ry, 0, 0, Math.PI * 2); ctx.fill(); }
+      else { ctx.beginPath(); ctx.moveTo(f.pts[0].x, f.pts[0].y); for (let i = 1; i < f.pts.length; i++) ctx.lineTo(f.pts[i].x, f.pts[i].y); ctx.closePath(); ctx.fill(); }
+    }
   };
   const arrow = (from, to) => {
     const a = Math.atan2(to.y - from.y, to.x - from.x), L = Math.max(12, lw * 3.5);
@@ -149,6 +243,39 @@ function drawShape(ctx, s, showAngles) {
     if (thin) { ctx.strokeStyle = markColor; ctx.lineWidth = 1.2; ctx.setLineDash([4, 4]); }
     else ctx.setLineDash([lw * 1.6 + 2, lw * 1.6 + 2]);
     ctx.beginPath(); ctx.ellipse(W / 2, cyy, W / 2, ry, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+  };
+
+  // Sonradan əlavə olunan xətlər (tənbölən, median, hündürlük, radius, diaqonal)
+  const triVerts = () => {
+    if (s.kind === 'Üçbucaq') return [P(W / 2, 0), P(0, H), P(W, H)];
+    if (s.kind === 'Düzbucaqlı üçbucaq') return [P(0, 0), P(0, H), P(W, H)];
+    return null;
+  };
+  const footPerp = (A, B, C) => { const bx = C.x - B.x, by = C.y - B.y, L2 = bx * bx + by * by || 1; const t = ((A.x - B.x) * bx + (A.y - B.y) * by) / L2; return { x: B.x + t * bx, y: B.y + t * by }; };
+  const bisFoot = (A, B, C) => { const ab = Math.hypot(A.x - B.x, A.y - B.y), ac = Math.hypot(A.x - C.x, A.y - C.y), t = ab / (ab + ac || 1); return { x: B.x + t * (C.x - B.x), y: B.y + t * (C.y - B.y) }; };
+  const drawMarks = () => {
+    const m = s.marks; if (!m || !m.length) return;
+    ctx.save(); ctx.lineWidth = Math.max(1.3, lw * 0.6); ctx.setLineDash([]);
+    const seg = (a, b) => { ctx.strokeStyle = markColor; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); };
+    for (const id of m) {
+      if (s.kind === 'Çevrə / Ellips') {
+        if (id === 'radius') { seg({ x: cx, y: cy }, { x: W, y: cy }); ctx.fillStyle = color; ctx.beginPath(); ctx.arc(cx, cy, 2.5, 0, Math.PI * 2); ctx.fill(); badge(cx + W * 0.24, cy - 18, 'r'); }
+        else if (id === 'diameter') { seg({ x: 0, y: cy }, { x: W, y: cy }); badge(cx - 6, cy - 18, 'd'); }
+      } else {
+        const tv = triVerts();
+        if (tv) {
+          const A = tv[0], B = tv[1], C = tv[2];
+          let D = null;
+          if (id === 'height') D = footPerp(A, B, C);
+          else if (id === 'median') D = { x: (B.x + C.x) / 2, y: (B.y + C.y) / 2 };
+          else if (id === 'bisector') D = bisFoot(A, B, C);
+          if (D) { seg(A, D); if (id === 'height') rightMark(D, A, C); }
+        } else if (id === 'diagonal') {
+          seg(P(0, 0), P(W, H)); seg(P(W, 0), P(0, H));
+        }
+      }
+    }
+    ctx.restore();
   };
 
   const d = s.depth || 70;
@@ -278,7 +405,7 @@ function drawShape(ctx, s, showAngles) {
       const fw = W - dx;
       const f1 = P(0, dy), f2 = P(fw, dy), f3 = P(fw, H), f4 = P(0, H);
       const b1 = P(dx, 0), b2 = P(W, 0), b3 = P(W, H - dy), b4 = P(dx, H - dy);
-      fillPoly([f1, f2, f3, f4]);
+      paintFaces();
       line(b1, b4, true); line(b4, b3, true); line(f4, b4, true);
       line(f1, f2); line(f2, f3); line(f3, f4); line(f4, f1);
       line(b1, b2); line(b2, b3); line(f1, b1); line(f2, b2); line(f3, b3);
@@ -287,7 +414,7 @@ function drawShape(ctx, s, showAngles) {
     }
     case '3D Piramida': {
       const apex = P(W / 2, 0), f4 = P(0, H), f3 = P(W - dx, H), b3 = P(W, H - dy), b4 = P(dx, H - dy);
-      fillPoly([apex, f4, f3]);
+      paintFaces();
       line(f4, b4, true); line(b4, b3, true); line(apex, b4, true);
       line(f4, f3); line(f3, b3); line(apex, f4); line(apex, f3); line(apex, b3);
       mark(f4, apex, f3); mark(apex, f4, f3); mark(f4, f3, apex);
@@ -297,7 +424,7 @@ function drawShape(ctx, s, showAngles) {
       const fw = W - dx;
       const fT = P(fw / 2, dy), fL = P(0, H), fR = P(fw, H);
       const bT = P(fw / 2 + dx, 0), bL = P(dx, H - dy), bR = P(W, H - dy);
-      fillPoly([fT, fL, fR]);
+      paintFaces();
       line(fL, bL, true); line(bT, bL, true); line(bL, bR, true);
       line(fT, fL); line(fL, fR); line(fR, fT); line(fT, bT); line(fR, bR); line(bT, bR);
       mark(fR, fT, fL); mark(fT, fL, fR); mark(fL, fR, fT);
@@ -305,9 +432,9 @@ function drawShape(ctx, s, showAngles) {
     }
     case '3D Silindr': {
       const ry = Math.min(Math.max(8, d * 0.28), H / 3);
-      if (fill) { ctx.fillStyle = fill; ctx.fillRect(0, ry, W, H - 2 * ry); }
+      paintFaces();
       ctx.beginPath(); ctx.ellipse(W / 2, ry, W / 2, ry, 0, 0, Math.PI * 2);
-      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (fill && !(s.faces && s.faces.top)) { ctx.fillStyle = fill; ctx.fill(); }
       ctx.stroke();
       dashedEllipse(H - ry, ry);
       halfArc(H - ry, ry);
@@ -323,7 +450,7 @@ function drawShape(ctx, s, showAngles) {
     case '3D Konus': {
       const ry = Math.min(Math.max(8, d * 0.28), H / 3);
       const apex = { x: W / 2, y: 0 }, L = { x: 0, y: H - ry }, R = { x: W, y: H - ry }, bot = { x: W / 2, y: H - ry };
-      fillPoly([apex, L, R]);
+      paintFaces();
       dashedEllipse(H - ry, ry);
       halfArc(H - ry, ry);
       line(apex, L); line(apex, R);
@@ -335,8 +462,9 @@ function drawShape(ctx, s, showAngles) {
       break;
     }
     case '3D Sfera': {
+      paintFaces();
       ctx.beginPath(); ctx.ellipse(cx, cy, W / 2, H / 2, 0, 0, Math.PI * 2);
-      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (fill && !(s.faces && s.faces.body)) { ctx.fillStyle = fill; ctx.fill(); }
       ctx.stroke();
       const ry = Math.min(Math.max(8, d * 0.35), H / 2.5);
       dashedEllipse(cy, ry, true);
@@ -351,6 +479,7 @@ function drawShape(ctx, s, showAngles) {
     default:
       ctx.strokeRect(0, 0, W, H);
   }
+  drawMarks();
   ctx.restore();
 }
 

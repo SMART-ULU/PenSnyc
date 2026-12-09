@@ -7,7 +7,7 @@ namespace PenSync
 {
     internal static class AppInfo
     {
-        public const string Version = "9.7.8";
+        public const string Version = "9.8.0";
         /// <summary>GitHub Actions yığım zamanı reponun adı ilə əvəz edir (owner/repo).</summary>
         public const string UpdateRepo = "__PENSYNC_REPO__";
         /// <summary>Rəylər bu ünvana gəlir (boşdursa düymə xəbərdarlıq göstərir).</summary>

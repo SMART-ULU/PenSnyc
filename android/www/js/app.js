@@ -1,7 +1,7 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.7.8';
+  const VERSION = '9.8.0';
   // GitHub Actions yığım zamanı bu yeri reponun adı ilə əvəz edir (owner/repo)
   const UPDATE_REPO = '__PENSYNC_REPO__';
   // Play Store yığımında CI bu yeri 'play' ilə əvəz edir: GitHub yeniləmə yoxlaması sönür, "Qiymətləndir" görünür
@@ -48,6 +48,7 @@
   const page = () => pages[pi];
 
   let tool = 'pen', pendingShape = null, eraseWhole = false, eraseArea = false;
+  let faceMode = false;   // 3D üzü lövhədə toxunub rəngləmə rejimi
   let lasso = null; // sahə pozanı: dünya koordinatlarında nöqtələr
   let selection = new Set();
   const view = { s: 1, x: 0, y: 0 };
@@ -696,6 +697,13 @@
             break;
           }
         }
+        if (faceMode) {
+          const fs = selectedShape();
+          if (fs && is3D(fs.kind)) {
+            const fid = faceHitAt(fs, w.x, w.y);
+            if (fid) { mutate(() => setItems(page().items.map(it => it.id === fs.id ? colorFace(it, fid) : it))); break; }
+          }
+        }
         const hit = topItemAt(w.x, w.y, 8 / view.s);
         if (hit) {
           if (!selection.has(hit.id)) { selection = new Set([hit.id]); }
@@ -922,7 +930,9 @@
         setItems([...page().items, s]);
         setTool('select');
         selection = new Set([s.id]);
-        openShapeProps();
+        faceMode = false;
+        updateUI();
+        toast('Fiquru əllə tənzimlə: künc = ölçü, ↻ = fırlat');
         break;
       }
       case 'lasso': {
@@ -992,6 +1002,7 @@
   function setTool(t, shape) {
     tool = t;
     pendingShape = t === 'shape' ? shape : null;
+    faceMode = false; hideMarksPop();
     if (t !== 'select') selection.clear();
     if (t !== 'eraser') eraserAt = null;
     board.style.cursor = t === 'text' || t === 'note' ? 'text' : t === 'select' ? 'default' : 'crosshair';
@@ -1004,7 +1015,7 @@
     S.color = c;
     if (addRecent) { S.recent = [c, ...(S.recent || []).filter(x => x !== c)].slice(0, 10); }
     saveSettings();
-    if (tool === 'select' && selection.size) {
+    if (tool === 'select' && selection.size && !faceMode) {
       mutate(() => setItems(page().items.map(it => {
         if (!selection.has(it.id) || (it.type === 'text' && it.note) || it.type === 'image') return it;
         return { ...it, color: c };
@@ -1513,10 +1524,15 @@
   function positionSelbar() {
     const bar = $('#selbar');
     const sb = action && (action.kind === 'move' || action.kind === 'resize' || action.kind === 'rotate') ? null : selectionBounds();
-    if (!sb) { bar.hidden = true; return; }
+    if (!sb) { bar.hidden = true; hideMarksPop(); if (faceMode) faceMode = false; return; }
     const items = selectedItems(), one = items.length === 1 ? items[0] : null;
+    const shp = one && one.type === 'shape' ? one : null;
     $('#sel-edit').hidden = !(one && (one.type === 'text' || one.kind === 'Funksiya qrafiki' || one.kind === 'Saat siferblatı'));
-    $('#sel-props').hidden = !(one && one.type === 'shape');
+    $('#sel-face').hidden = !(shp && is3D(shp.kind));
+    $('#sel-marks').hidden = !(shp && markOptions(shp.kind).length);
+    $('#sel-fill').hidden = !shp;
+    $('#sel-flip').hidden = !shp;
+    $('#sel-face').classList.toggle('on', faceMode && !!shp);
     bar.hidden = false;
     const a = toScreen(sb.x, sb.y), bw = bar.offsetWidth || 220, bh = bar.offsetHeight || 48;
     let x = a.x + sb.w * view.s / 2 - bw / 2, y = a.y - bh - (one && one.type === 'shape' ? 52 : 14);
@@ -1571,6 +1587,43 @@
   let sliderSnap = null;
   const SP = { 'sp-w': 'w', 'sp-h': 'h', 'sp-d': 'depth', 'sp-r': 'rot', 'sp-k': 'skew', 'sp-t': 'size' };
   function selectedShape() { const it = selection.size === 1 ? selectedItems()[0] : null; return it && it.type === 'shape' ? it : null; }
+  // Dünya nöqtəsini fiqurun lokal koordinatına çevirib hansı üzə düşdüyünü tapır
+  function faceHitAt(s, wx, wy) {
+    const cx = s.w / 2, cy = s.h / 2;
+    const vx = wx - s.x - cx, vy = wy - s.y - cy;
+    const r = -(s.rot || 0) * Math.PI / 180, co = Math.cos(r), si = Math.sin(r);
+    return faceAtLocal(s, cx + (vx * co - vy * si), cy + (vx * si + vy * co));
+  }
+  function colorFace(it, fid) {
+    const faces = { ...(it.faces || {}) };
+    if (faces[fid] === S.color) delete faces[fid]; else faces[fid] = S.color;
+    return { ...it, faces };
+  }
+  function openMarksPop() {
+    const s = selectedShape(); if (!s) return;
+    const opts = markOptions(s.kind); if (!opts.length) return;
+    const pop = $('#marks-pop');
+    const active = new Set(s.marks || []);
+    pop.innerHTML = '';
+    for (const [id, label] of opts) {
+      const b = document.createElement('button');
+      b.textContent = (active.has(id) ? '✓ ' : '') + T(label);
+      b.className = active.has(id) ? 'on' : '';
+      b.addEventListener('click', () => {
+        const cur = selectedShape(); if (!cur) return;
+        const marks = new Set(cur.marks || []);
+        marks.has(id) ? marks.delete(id) : marks.add(id);
+        mutate(() => setItems(page().items.map(it => it.id === cur.id ? { ...it, marks: [...marks] } : it)));
+        openMarksPop();
+      });
+      pop.appendChild(b);
+    }
+    const bar = $('#selbar'), br = bar.getBoundingClientRect();
+    pop.hidden = false;
+    pop.style.left = Math.max(6, Math.min(W - (pop.offsetWidth || 150) - 6, br.left)) + 'px';
+    pop.style.top = (br.bottom + 6) + 'px';
+  }
+  function hideMarksPop() { const p = $('#marks-pop'); if (p) p.hidden = true; }
   function openShapeProps() { if (!selectedShape()) return; closeSheets(); $('#sheet-shape-props').hidden = false; loadShapeProps(); }
   function loadShapeProps() {
     const s = selectedShape();
@@ -1736,7 +1789,15 @@
       setItems([...items.filter(it => !selection.has(it.id)), ...items.filter(it => selection.has(it.id))]);
     }));
     $('#sel-edit').addEventListener('click', () => { const it = selectedItems()[0]; if (it) editText(it); });
-    $('#sel-props').addEventListener('click', openShapeProps);
+    $('#sel-face').addEventListener('click', () => {
+      const s = selectedShape(); if (!s) return;
+      faceMode = !faceMode;
+      toast(faceMode ? 'Üz rəngləmə: fiqurun üzünə toxun (rəng: cari qələm rəngi)' : 'Üz rəngləmə bağlandı');
+      updateUI(); render();
+    });
+    $('#sel-fill').addEventListener('click', () => { const s = selectedShape(); if (s) mutate(() => setItems(page().items.map(it => it.id === s.id ? { ...it, fill: !it.fill } : it))); });
+    $('#sel-flip').addEventListener('click', () => { const s = selectedShape(); if (s) mutate(() => setItems(page().items.map(it => it.id === s.id ? { ...it, flipX: !it.flipX } : it))); });
+    $('#sel-marks').addEventListener('click', openMarksPop);
 
     $('#m-addpage').addEventListener('click', () => { closeSheets(); addPage(); });
     $('#m-delpage').addEventListener('click', () => { closeSheets(); deletePage(); });
