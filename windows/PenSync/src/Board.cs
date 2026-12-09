@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Ink;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -127,9 +128,9 @@ namespace PenSync
 
             Ink.SelectionMoving += (s, e) => BeginSelectionTransform();
             Ink.SelectionResizing += (s, e) => BeginSelectionTransform();
-            Ink.SelectionMoved += (s, e) => EndSelectionTransform();
-            Ink.SelectionResized += (s, e) => EndSelectionTransform();
-            Ink.SelectionChanged += (s, e) => SelectionChanged?.Invoke();
+            Ink.SelectionMoved += (s, e) => { EndSelectionTransform(); _shapeAdorner?.InvalidateVisual(); };
+            Ink.SelectionResized += (s, e) => { EndSelectionTransform(); _shapeAdorner?.InvalidateVisual(); };
+            Ink.SelectionChanged += (s, e) => { UpdateShapeAdorner(); SelectionChanged?.Invoke(); };
 
             AddPage();
             SetTool(Tool.Pen);
@@ -614,6 +615,27 @@ namespace PenSync
             change(sh);
             var after = sh.GetState();
             Cur.Undo.Push(new UndoAction(() => sh.SetState(before), () => sh.SetState(after), mergeKey: (sh, what)));
+        }
+
+        // ---- Lövhədə fırlatma tutacağı (adorner) ----
+        private ShapeAdorner _shapeAdorner;
+        private void UpdateShapeAdorner()
+        {
+            var layer = AdornerLayer.GetAdornerLayer(Ink);
+            if (_shapeAdorner != null) { _shapeAdorner.Detach(); layer?.Remove(_shapeAdorner); _shapeAdorner = null; }
+            if (layer == null) return;
+            var sel = Ink.GetSelectedElements();
+            if (sel.Count == 1 && sel[0] is ShapeElement sh)
+            {
+                _shapeAdorner = new ShapeAdorner(sh, this);
+                layer.Add(_shapeAdorner);
+            }
+        }
+        /// <summary>Fiqurun əvvəl/sonra vəziyyətini geri-al yığınına yazır (adorner üçün).</summary>
+        public void PushShapeUndo(ShapeElement sh, ShapeState before, ShapeState after)
+        {
+            Cur.Undo.Push(new UndoAction(() => sh.SetState(before), () => sh.SetState(after)));
+            StateChanged?.Invoke();
         }
 
         // ==================================================================

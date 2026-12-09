@@ -4,6 +4,12 @@ Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
   Versiya tək yerdə — VERSION faylında saxlanır: node scripts/bump-version.js 9.4.1
   main-ə düşən hər yeni versiya avtomatik GitHub Releases səhifəsində yayımlanır.
 
+v9.8.2  (2026-12) — Windows: fiquru lövhədə əllə fırlatmaq (↻ tutacağı)
+  • Seçilmiş fiqurun üstündə sarı ↻ tutacağı çıxır — mausla/qələmlə tutub
+    fiquru fəza fiquru kimi 360° (sağa/sola/yuxarı/aşağı) sərbəst fırlat.
+  • Ölçünü dəyişmək InkCanvas-ın künc tutacaqları ilə (çevrələrdə radius kimi).
+  • Panel daha da yığcam: Dönmə sürgüsü də çıxarıldı (fırlatma artıq əllə).
+
 v9.8.1  (2026-12) — Windows: fiqurları lövhədə əllə tənzimləmək
   Web versiyasındakı dəyişiklik Windows-a da gətirildi:
   • Fiqur ayar paneli yığcamlaşdı — eni/hündürlük/əyilim sürgüləri çıxarıldı,
