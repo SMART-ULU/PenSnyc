@@ -677,6 +677,7 @@ namespace PenSync
         private TextBlock _vW, _vH, _vD, _vR, _vK, _vT, _vFont;
         private StackPanel _depthGroup;
         private CheckBox _fill;
+        private Button _faceBtn, _marksBtn;
         private bool _loading;
         private StackPanel _extraGroup;
         private TextBlock _extraLabel;
@@ -744,13 +745,16 @@ namespace PenSync
             var wrap = new WrapPanel { Orientation = Orientation.Horizontal, MaxWidth = 470 };
             _shapeTitle = new TextBlock { Foreground = Res.Hex("#4FC1FF"), FontWeight = FontWeights.Bold, FontSize = 12, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
             wrap.Children.Add(_shapeTitle);
-            wrap.Children.Add(SliderGroup("Eni:", 10, 1600, out _sW, out _vW, v => Shape(s => s.Width = v, "w")));
-            wrap.Children.Add(SliderGroup("Hünd.:", 2, 1200, out _sH, out _vH, v => Shape(s => s.Height = v, "h")));
+            // Ölçü lövhədə künclərdən dartılaraq dəyişdirilir (eni/hünd./əyilim sürgüləri gizlədildi — panel yığcam).
+            // Fiqur fəza fiquru kimi əllə fırladılır: Dönmə sürgüsü.
+            wrap.Children.Add(SliderGroup("Dönmə ↻:", -180, 180, out _sR, out _vR, v => Shape(s => s.Rotate = v, "r")));
             _depthGroup = SliderGroup("Dərin.:", 5, 400, out _sD, out _vD, v => Shape(s => s.Depth = v, "d"), 48);
             wrap.Children.Add(_depthGroup);
-            wrap.Children.Add(SliderGroup("Dönmə ↻:", -180, 180, out _sR, out _vR, v => Shape(s => s.Rotate = v, "r")));
-            wrap.Children.Add(SliderGroup("Əyilim ∠:", -60, 60, out _sK, out _vK, v => Shape(s => s.Skew = v, "k"), 48));
             wrap.Children.Add(SliderGroup("Qalınlıq:", 1, 30, out _sT, out _vT, v => Shape(s => s.Thickness = v, "t"), 44));
+            // Gizli (sahələr saxlanılır): ölçü lövhədə dartmaqla
+            SliderGroup("Eni:", 10, 1600, out _sW, out _vW, v => Shape(s => s.Width = v, "w"));
+            SliderGroup("Hünd.:", 2, 1200, out _sH, out _vH, v => Shape(s => s.Height = v, "h"));
+            SliderGroup("Əyilim ∠:", -60, 60, out _sK, out _vK, v => Shape(s => s.Skew = v, "k"), 48);
             _extraGroup = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 5, 1) };
             _extraLabel = new TextBlock { Foreground = Brushes.White, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 3, 0) };
             _extraBox = new TextBox { MinWidth = 90, FontSize = 12, VerticalContentAlignment = VerticalAlignment.Center };
@@ -762,6 +766,11 @@ namespace PenSync
             _fill = new CheckBox { Content = "Dolğu", Foreground = Brushes.White, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0), Focusable = false };
             _fill.Click += (s, e) => Shape(sh => sh.Filled = _fill.IsChecked == true, "f");
             wrap.Children.Add(_fill);
+            _faceBtn = Btn(new TextBlock { Text = "🎨 Üz", Foreground = Brushes.White }, "3D üzü rənglə: üzə toxun (cari qələm rəngi)", ToggleFaceMode);
+            wrap.Children.Add(_faceBtn);
+            _marksBtn = Btn(new TextBlock { Text = "📐 Xətt", Foreground = Brushes.White }, "Xətt əlavə et: radius, hündürlük, median, tənbölən, diaqonal", ShowMarksMenu);
+            wrap.Children.Add(_marksBtn);
+            wrap.Children.Add(Btn(new TextBlock { Text = "🔄 Çevir", Foreground = Brushes.White }, "Çevir (güzgü)", () => Shape(s => s.FlipX = !s.FlipX, "flip")));
             wrap.Children.Add(Btn(new TextBlock { Text = "0°", Foreground = Brushes.White }, "Dönmə və əyilimi sıfırla", () =>
             {
                 Shape(s => { s.Rotate = 0; s.Skew = 0; }, "reset");
@@ -796,11 +805,47 @@ namespace PenSync
             _sR.Value = sh.Rotate; _sK.Value = sh.Skew; _sT.Value = sh.Thickness;
             _fill.IsChecked = sh.Filled;
             _depthGroup.Visibility = sh.Is3D ? Visibility.Visible : Visibility.Collapsed;
+            _faceBtn.Visibility = sh.Is3D ? Visibility.Visible : Visibility.Collapsed;
+            _marksBtn.Visibility = ShapeElement.MarkOptions(sh.Kind).Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (!sh.Is3D) B.FaceColorMode = false;
+            UpdateFaceBtn();
             bool graph = sh.Kind == "Funksiya qrafiki", clock = sh.Kind == "Saat siferblatı";
             _extraGroup.Visibility = graph || clock ? Visibility.Visible : Visibility.Collapsed;
             _extraLabel.Text = graph ? "y =" : Lang.T("Vaxt:");
             if (!_extraBox.IsKeyboardFocused) _extraBox.Text = graph ? sh.Expr : sh.Time;
             _loading = false;
+        }
+
+        private void UpdateFaceBtn()
+        {
+            if (_faceBtn != null) _faceBtn.Background = B.FaceColorMode ? Res.Hex("#007ACC") : null;
+        }
+
+        private void ToggleFaceMode()
+        {
+            var sh = SelectedShape;
+            if (sh == null || !sh.Is3D) { B.FaceColorMode = false; UpdateFaceBtn(); return; }
+            B.FaceColorMode = !B.FaceColorMode;
+            UpdateFaceBtn();
+            C.Toast(B.FaceColorMode ? "Üz rəngləmə: fiqurun üzünə toxun (rəng: cari qələm rəngi)" : "Üz rəngləmə bağlandı");
+        }
+
+        private void ShowMarksMenu()
+        {
+            var sh = SelectedShape;
+            if (sh == null) return;
+            var opts = ShapeElement.MarkOptions(sh.Kind);
+            if (opts.Length == 0) return;
+            var menu = new ContextMenu();
+            foreach (var (id, label) in opts)
+            {
+                string capId = id;
+                var mi = new MenuItem { Header = Lang.T(label), IsCheckable = true, IsChecked = sh.HasMark(capId) };
+                mi.Click += (s, e) => Shape(x => x.ToggleMark(capId), "mark" + capId);
+                menu.Items.Add(mi);
+            }
+            menu.PlacementTarget = _marksBtn;
+            menu.IsOpen = true;
         }
 
         private void BuildTextPanel()
@@ -834,6 +879,7 @@ namespace PenSync
             var sh = SelectedShape;
             _shapePanel.Visibility = sh != null ? Visibility.Visible : Visibility.Collapsed;
             if (sh != null) LoadShapePanel();
+            else { B.FaceColorMode = false; }
             var tb = SelectedText;
             _textPanel.Visibility = tb != null ? Visibility.Visible : Visibility.Collapsed;
             if (tb != null) { _loading = true; _sFont.Value = Math.Min(160, Math.Max(8, tb.FontSize)); _loading = false; }

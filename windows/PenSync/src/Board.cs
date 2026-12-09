@@ -52,6 +52,8 @@ namespace PenSync
         public double BgScale { get; set; } = 1.0;
         public Color? BgColor { get; set; } = null;
         public Color Color { get; private set; } = Colors.Red;
+        /// <summary>3D üzü lövhədə toxunub rəngləmə rejimi (Toolbar-dan idarə olunur).</summary>
+        public bool FaceColorMode;
         public double Thickness { get; private set; } = 4;
         public bool PenOnly { get; set; }
         public string Brush { get; private set; } = "pen";
@@ -860,6 +862,17 @@ namespace PenSync
         {
             if (PenOnly && e.StylusDevice?.TabletDevice?.Type == TabletDeviceType.Touch) { e.Handled = true; return; }
             var pt = e.GetPosition(Ink);
+
+            // Üz rəngləmə rejimi: 3D fiqurun üzünə toxun → cari rəng
+            if (FaceColorMode && Tool == Tool.Select)
+            {
+                var fsh = FindChild<ShapeElement>(e.OriginalSource as DependencyObject);
+                if (fsh != null && fsh.Is3D)
+                {
+                    var fid = fsh.FaceAtLocal(e.GetPosition(fsh));
+                    if (fid != null) { ChangeShape(fsh, s => s.SetFace(fid, Color), "face" + fid); StateChanged?.Invoke(); e.Handled = true; return; }
+                }
+            }
 
             // Seçmə rejimində mətnə iki dəfə klik → redaktə
             if (Tool == Tool.Select && e.ClickCount == 2)

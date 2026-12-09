@@ -4,6 +4,16 @@ Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
   Versiya tək yerdə — VERSION faylında saxlanır: node scripts/bump-version.js 9.4.1
   main-ə düşən hər yeni versiya avtomatik GitHub Releases səhifəsində yayımlanır.
 
+v9.8.1  (2026-12) — Windows: fiqurları lövhədə əllə tənzimləmək
+  Web versiyasındakı dəyişiklik Windows-a da gətirildi:
+  • Fiqur ayar paneli yığcamlaşdı — eni/hündürlük/əyilim sürgüləri çıxarıldı,
+    ölçü artıq lövhədə künclərdən dartmaqla dəyişdirilir (fəzada əllə).
+  • 🎨 "Üz" düyməsi: 3D fiqurun üzünə toxunub cari qələm rəngini vermək
+    (hər üz ayrı rəng; eyni rənglə yenidən toxunsan təmizlənir).
+  • 📐 "Xətt" düyməsi: fiqura sonradan radius/diametr (çevrə),
+    hündürlük/median/tənbölən (üçbucaq) və ya diaqonal xətləri çəkmək.
+  • 🔄 "Çevir" düyməsi panelə əlavə olundu.
+
 v9.8.0  (2026-12) — Fiqurları lövhədə əllə tənzimləmək (Web/Android)
   Fiqur seçiləndə artıq böyük ayarlar paneli açılmır — hər şey birbaşa lövhədə:
   • Künc tutacağı ilə ölçünü böyüt/kiçilt, ↻ tutacağı ilə 360° əllə fırlat.
