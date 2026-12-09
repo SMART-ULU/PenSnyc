@@ -108,10 +108,10 @@ namespace PenSync
   <Setter Property='Foreground' Value='White'/>
   <Setter Property='BorderBrush' Value='#45454A'/>
   <Setter Property='BorderThickness' Value='1'/>
-  <Setter Property='Padding' Value='5,3'/>
-  <Setter Property='Margin' Value='1.5'/>
-  <Setter Property='MinWidth' Value='32'/>
-  <Setter Property='MinHeight' Value='32'/>
+  <Setter Property='Padding' Value='3,2'/>
+  <Setter Property='Margin' Value='1'/>
+  <Setter Property='MinWidth' Value='28'/>
+  <Setter Property='MinHeight' Value='28'/>
   <Setter Property='Cursor' Value='Hand'/>
   <Setter Property='Focusable' Value='False'/>
   <Setter Property='FontSize' Value='12'/>
@@ -385,6 +385,7 @@ namespace PenSync
                     foreach (var k in seq) { var b = map[k]; _main.Children.Remove(b); _main.Children.Add(b); }
                 }
                 else foreach (var sep in _separators) sep.Visibility = Visibility.Visible;
+                UpdateMaxSize();
             }
             catch (Exception ex) { Log.Error("ApplyToolbarLayout", ex); }
         }
@@ -923,7 +924,14 @@ namespace PenSync
             if (m == null) return;
             double wDip = m.Work.Width / m.Scale, hDip = m.Work.Height / m.Scale;
             double k = C.Settings.LargeButtons ? 1.35 : 1.0;
-            if (C.Settings.ToolbarVertical) { _main.MaxHeight = hDip / k - 40; _main.MaxWidth = double.PositiveInfinity; }
+            if (C.Settings.ToolbarVertical)
+            {
+                // Şaquli rejimdə yığcam 2 sütunlu şəbəkə: hündürlüyü düymələrin yarısına görə məhdudlaşdırırıq
+                int n = ToolButtons().Count(b => b.Visibility == Visibility.Visible);
+                double twoCol = Math.Ceiling(Math.Max(2, n) / 2.0) * 32 + 16;
+                _main.MaxHeight = Math.Min(hDip / k - 40, twoCol);
+                _main.MaxWidth = double.PositiveInfinity;
+            }
             else { _main.MaxWidth = wDip / k - 40; _main.MaxHeight = double.PositiveInfinity; }
         }
 

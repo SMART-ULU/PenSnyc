@@ -4,6 +4,11 @@ Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
   Versiya tək yerdə — VERSION faylında saxlanır: node scripts/bump-version.js 9.4.1
   main-ə düşən hər yeni versiya avtomatik GitHub Releases səhifəsində yayımlanır.
 
+v9.7.8  (2026-12) — Windows: alət paneli daha yığcam
+  • Panel düymələri kiçildildi (daha az yer tutur, mausla rahat).
+  • Şaquli rejimdə (🔁) düymələr artıq səliqəli 2 sütunlu şəbəkə kimi düzülür —
+    uzun bir sütun əvəzinə yığcam və hündürlüyü az panel.
+
 v9.7.7  (2026-12) — Windows: fiqur ayarları paneli yığcamlaşdı
   • Fiqur seçiləndə açılan ölçü/ayar paneli (sürgülər) artıq ekranda çox yer tutmur:
     sürgülər, yazılar və boşluqlar kiçildildi, panel daha dar və alçaqdır.
