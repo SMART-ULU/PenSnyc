@@ -109,7 +109,7 @@ namespace PenSync
                     }
                     int apex = cone ? m.Add(0, h / 2, 0) : -1;
                     m.Face(cone ? "base" : "base", false, bot);
-                    if (!cone) m.Face("top", false, top.Reverse().ToArray());
+                    if (!cone) m.Face("top", false, Enumerable.Reverse(top).ToArray());
                     for (int i = 0; i < Seg; i++)
                     {
                         int j = (i + 1) % Seg;
