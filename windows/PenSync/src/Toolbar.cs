@@ -737,7 +737,11 @@ namespace PenSync
             Padding = new Thickness(5, 3, 5, 3),
             Child = content,
             Visibility = Visibility.Collapsed,
-            MaxWidth = 900
+            MaxWidth = 900,
+            // Panel yalnız öz məzmunu qədər yer tutsun: şaquli paneldə alətlər
+            // zolağının bütün hündürlüyünə qədər uzanmasın (boş böyük sahə qalırdı)
+            VerticalAlignment = VerticalAlignment.Top,
+            HorizontalAlignment = HorizontalAlignment.Left
         };
 
         private void BuildShapePanel()
