@@ -10,23 +10,23 @@
 
 const ICON_LIB = {
   kimya: [
-    { id: 'menzurka', name: 'Menzurka', vb: [100, 100], p: [
+    { id: 'menzurka', name: 'Menzurka', vb: [100, 100],
+      liquid: { d: 'M30 24 L30 78 Q30 86 40 86 L60 86 Q70 86 70 78 L70 24 Z', top: 24, bottom: 86, level: 0.55, color: '#4FC3F7' }, p: [
       { d: 'M28 20 L28 78 Q28 88 40 88 L60 88 Q72 88 72 78 L72 20', s: '#37474F', w: 4 },
-      { d: 'M30 55 L70 55 L70 78 Q70 84 62 84 L38 84 Q30 84 30 78 Z', f: '#4FC3F7' },
       { d: 'M24 20 L76 20', s: '#37474F', w: 5 },
       { d: 'M62 30 L70 30 M62 42 L70 42 M62 55 L70 55', s: '#90A4AE', w: 2 } ] },
-    { id: 'kolba', name: 'Konus kolba', vb: [100, 100], p: [
+    { id: 'kolba', name: 'Konus kolba', vb: [100, 100],
+      liquid: { d: 'M43 40 L24 82 Q22 88 30 88 L70 88 Q78 88 76 82 L57 40 Z', top: 42, bottom: 88, level: 0.5, color: '#CE93D8' }, p: [
       { d: 'M42 16 L42 40 L22 82 Q20 90 30 90 L70 90 Q80 90 78 82 L58 40 L58 16', s: '#37474F', w: 4 },
-      { d: 'M33 64 L67 64 L75 82 Q76 88 70 88 L30 88 Q24 88 25 82 Z', f: '#CE93D8' },
       { d: 'M38 16 L62 16', s: '#37474F', w: 5 } ] },
-    { id: 'sinaq', name: 'Sınaq şüşəsi', vb: [100, 100], p: [
+    { id: 'sinaq', name: 'Sınaq şüşəsi', vb: [100, 100],
+      liquid: { d: 'M42 16 L42 76 Q42 86 50 86 Q58 86 58 76 L58 16 Z', top: 16, bottom: 86, level: 0.55, color: '#81C784' }, p: [
       { d: 'M40 12 L40 76 Q40 90 50 90 Q60 90 60 76 L60 12', s: '#37474F', w: 4 },
-      { d: 'M40 55 L60 55 L60 76 Q60 86 50 86 Q40 86 40 76 Z', f: '#81C784' },
       { d: 'M36 12 L64 12', s: '#37474F', w: 5 } ] },
-    { id: 'yumru-kolba', name: 'Yumru kolba', vb: [100, 100], p: [
+    { id: 'yumru-kolba', name: 'Yumru kolba', vb: [100, 100],
+      liquid: { d: 'M50 68 m-26 0 a26 26 0 1 0 52 0 a26 26 0 1 0 -52 0 Z', top: 44, bottom: 92, level: 0.5, color: '#FFB74D' }, p: [
       { d: 'M44 14 L44 44 M56 14 L56 44', s: '#37474F', w: 4 },
       { d: 'M50 44 m-28 24 a28 28 0 1 0 56 0 a28 28 0 1 0 -56 0', s: '#37474F', w: 4 },
-      { d: 'M28 78 Q50 96 72 78 Q68 86 50 86 Q32 86 28 78 Z', f: '#FFB74D' },
       { d: 'M40 14 L60 14', s: '#37474F', w: 5 } ] },
     { id: 'qif', name: 'Qıf', vb: [100, 100], p: [
       { d: 'M18 20 L82 20 L56 56 L56 86 L44 86 L44 56 Z', f: '#B3E5FC', s: '#37474F', w: 4 } ] },
@@ -35,9 +35,9 @@ const ICON_LIB = {
       { d: 'M46 50 L54 50 L54 30 L46 30 Z', s: '#37474F', w: 3 },
       { d: 'M50 8 Q40 24 50 32 Q60 24 50 8 Z', f: '#FF7043' },
       { d: 'M50 16 Q44 26 50 30 Q56 26 50 16 Z', f: '#FFEE58' } ] },
-    { id: 'silindr', name: 'Ölçü silindri', vb: [100, 100], p: [
+    { id: 'silindr', name: 'Ölçü silindri', vb: [100, 100],
+      liquid: { d: 'M42 14 L42 84 Q42 87 50 87 Q58 87 58 84 L58 14 Z', top: 14, bottom: 87, level: 0.6, color: '#4DD0E1' }, p: [
       { d: 'M40 10 L40 84 Q40 90 50 90 Q60 90 60 84 L60 10', s: '#37474F', w: 4 },
-      { d: 'M40 50 L60 50 L60 84 Q60 86 50 86 Q40 86 40 84 Z', f: '#4DD0E1' },
       { d: 'M34 90 L66 90', s: '#37474F', w: 5 },
       { d: 'M52 24 L60 24 M52 36 L60 36 M52 50 L60 50 M52 64 L60 64', s: '#90A4AE', w: 2 } ] },
     { id: 'mol-h2o', name: 'Su molekulu H₂O', vb: [100, 100], p: [
@@ -206,14 +206,32 @@ const ICON_SUBJECTS = [
 const ICON_BY_ID = {};
 for (const sub of ICON_SUBJECTS) for (const ic of (ICON_LIB[sub.key] || [])) ICON_BY_ID[ic.id] = ic;
 
-// Bir ikonu verilmiş ölçüdə (W×H) çəkir. color = fiqurun öz rəngi (c:true yollar üçün).
-function drawIcon(ctx, iconId, W, H, color) {
+// Bir qabın maye səviyyəsi (0..1). Fiqur öz dəyərini (s.liqLevel) saxlamırsa bu götürülür.
+function iconLiquidLevel(s, ic) {
+  if (s.liqLevel != null) return Math.max(0, Math.min(1, s.liqLevel));
+  return (ic.liquid && ic.liquid.level != null) ? ic.liquid.level : 0.5;
+}
+
+// Bir ikonu verilmiş ölçüdə (W×H) çəkir. s = fiqur (s.color, s.liqLevel, s.liqColor).
+function drawIcon(ctx, s, W, H) {
+  const iconId = s.icon, color = s.color;
   const ic = ICON_BY_ID[iconId];
   ctx.save();
   if (!ic) { ctx.strokeStyle = color || '#999'; ctx.strokeRect(2, 2, W - 4, H - 4); ctx.restore(); return; }
   const sx = W / ic.vb[0], sy = H / ic.vb[1], sAvg = (sx + sy) / 2;
   ctx.scale(sx, sy);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // Dinamik maye — konturlardan əvvəl, səviyyə xəttinə qədər kəsilmiş halda
+  if (ic.liquid) {
+    const lvl = iconLiquidLevel(s, ic), lq = ic.liquid;
+    if (lvl > 0.001) {
+      const clipY = lq.bottom - lvl * (lq.bottom - lq.top);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, clipY, ic.vb[0], ic.vb[1] - clipY); ctx.clip();
+      ctx.fillStyle = s.liqColor || lq.color; ctx.fill(new Path2D(lq.d));
+      ctx.restore();
+    }
+  }
   for (const pa of ic.p) {
     const path = new Path2D(pa.d);
     if (pa.f) { ctx.fillStyle = pa.c ? color : pa.f; ctx.fill(path); }

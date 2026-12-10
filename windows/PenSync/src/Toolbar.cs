@@ -691,7 +691,7 @@ namespace PenSync
         private StackPanel _depthGroup, _rot3dGroup;
         private TextBlock _rot3dTxt;
         private CheckBox _fill;
-        private Button _faceBtn, _marksBtn;
+        private Button _faceBtn, _marksBtn, _liquidBtn;
         private bool _loading;
         private StackPanel _extraGroup;
         private TextBlock _extraLabel;
@@ -803,6 +803,8 @@ namespace PenSync
             wrap.Children.Add(_faceBtn);
             _marksBtn = Btn(new TextBlock { Text = "📐 Xətt", Foreground = Brushes.White }, "Xətt əlavə et: radius, hündürlük, median, tənbölən, diaqonal", ShowMarksMenu);
             wrap.Children.Add(_marksBtn);
+            _liquidBtn = Btn(new TextBlock { Text = "🧪 Maye", Foreground = Brushes.White }, "Maye: səviyyə və rəng", ShowLiquidMenu);
+            wrap.Children.Add(_liquidBtn);
             wrap.Children.Add(Btn(new TextBlock { Text = "🔄 Çevir", Foreground = Brushes.White }, "Çevir (güzgü)", () => Shape(s => s.FlipX = !s.FlipX, "flip")));
             wrap.Children.Add(Btn(new TextBlock { Text = "0°", Foreground = Brushes.White }, "Dönmə və əyilimi sıfırla (3D fırlatma da)", () =>
             {
@@ -842,6 +844,8 @@ namespace PenSync
             _rot3dGroup.Visibility = sh.Is3D ? Visibility.Visible : Visibility.Collapsed;
             UpdateRot3d();
             _marksBtn.Visibility = ShapeElement.MarkOptions(sh.Kind).Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            bool hasLiq = sh.Kind == "İkon" && sh.Icon != null && Icons.ById.TryGetValue(sh.Icon, out var licd) && licd.Liquid.Has;
+            _liquidBtn.Visibility = hasLiq ? Visibility.Visible : Visibility.Collapsed;
             if (!sh.Is3D) B.FaceColorMode = false;
             UpdateFaceBtn();
             bool graph = sh.Kind == "Funksiya qrafiki", clock = sh.Kind == "Saat siferblatı";
@@ -890,6 +894,42 @@ namespace PenSync
                 menu.Items.Add(mi);
             }
             menu.PlacementTarget = _marksBtn;
+            menu.IsOpen = true;
+        }
+
+        private static readonly (string Name, string Hex)[] LiquidColors =
+        {
+            ("Mavi", "#4FC3F7"), ("Firuzəyi", "#4DD0E1"), ("Yaşıl", "#81C784"), ("Açıq yaşıl", "#AED581"),
+            ("Sarı", "#FFF176"), ("Narıncı", "#FFB74D"), ("Tünd narıncı", "#FF8A65"), ("Qırmızı", "#E57373"),
+            ("Çəhrayı", "#F06292"), ("Bənövşəyi", "#BA68C8"), ("Lavanda", "#9575CD"), ("Boz", "#90A4AE")
+        };
+
+        private void ShowLiquidMenu()
+        {
+            var sh = SelectedShape;
+            if (sh == null || sh.Icon == null || !Icons.ById.TryGetValue(sh.Icon, out var ic) || !ic.Liquid.Has) return;
+            double curLvl = sh.LiqLevel ?? ic.Liquid.Level;
+            string curC = sh.LiqColor ?? ic.Liquid.Color;
+            var menu = new ContextMenu();
+            menu.Items.Add(new MenuItem { Header = Lang.T("Maye səviyyəsi"), IsEnabled = false, FontWeight = FontWeights.Bold });
+            foreach (var (lab, v) in new[] { ("Boş", 0.0), ("25%", 0.25), ("50%", 0.5), ("75%", 0.75), ("Dolu", 1.0) })
+            {
+                double vv = v;
+                var mi = new MenuItem { Header = "   " + Lang.T(lab), IsChecked = Math.Abs(curLvl - vv) < 0.01 };
+                mi.Click += (s, e) => Shape(x => x.LiqLevel = vv, "liqlvl");
+                menu.Items.Add(mi);
+            }
+            menu.Items.Add(new Separator());
+            menu.Items.Add(new MenuItem { Header = Lang.T("Maye rəngi"), IsEnabled = false, FontWeight = FontWeights.Bold });
+            foreach (var (name, hex) in LiquidColors)
+            {
+                string h = hex;
+                var mi = new MenuItem { Header = "   " + Lang.T(name), IsChecked = string.Equals(curC, hex, StringComparison.OrdinalIgnoreCase) };
+                try { mi.Icon = new System.Windows.Shapes.Rectangle { Width = 14, Height = 14, Fill = (Brush)new BrushConverter().ConvertFromString(hex) }; } catch { }
+                mi.Click += (s, e) => Shape(x => x.LiqColor = h, "liqcol");
+                menu.Items.Add(mi);
+            }
+            menu.PlacementTarget = _liquidBtn;
             menu.IsOpen = true;
         }
 

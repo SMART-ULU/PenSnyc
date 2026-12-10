@@ -4,6 +4,12 @@ Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
   Versiya tək yerdə — VERSION faylında saxlanır: node scripts/bump-version.js 9.4.1
   main-ə düşən hər yeni versiya avtomatik GitHub Releases səhifəsində yayımlanır.
 
+v9.8.6  (2026-12) — Qablardakı mayenin rəngi və səviyyəsi (Web + Windows)
+  • Menzurka, kolba, sınaq şüşəsi, yumru kolba, ölçü silindri ikonlarında
+    MAYENİN SƏVİYYƏSİNİ (0–100%) və RƏNGİNİ (12 hazır rəng) dəyişmək olar.
+  • Fiquru seçib "🧪 Maye" düyməsindən tənzimlənir; .pensync-də saxlanılır.
+  • Hər iki platformada eyni işləyir (Web sürüşdürücü + rəng, Windows menyu).
+
 v9.8.5  (2026-12) — Fənlərə görə şəkil ikonları paneli (Web + Windows)
   • Fiqurlar panelinə "📚 Fən ikonları" bölməsi əlavə olundu — 6 fən, 40 ikon:
       Kimya (menzurka, kolba, sınaq şüşəsi, qıf, Bunsen, molekullar, ...),

@@ -30,6 +30,8 @@ namespace PenSync
         public double Yaw { get; set; }
         public double Pitch { get; set; }
         public string Icon { get; set; }
+        public double? LiqLevel { get; set; }
+        public string LiqColor { get; set; }
     }
 
     /// <summary>
@@ -60,8 +62,12 @@ namespace PenSync
         private double[] _poly;
         private string _expr = "x^2 - 3", _time = "10:10";
         private string _icon;
+        private double? _liqLevel;
+        private string _liqColor;
         private double _xRange = 10;
         public string Icon { get => _icon; set { _icon = value; InvalidateVisual(); } }
+        public double? LiqLevel { get => _liqLevel; set { _liqLevel = value; InvalidateVisual(); } }
+        public string LiqColor { get => _liqColor; set { _liqColor = value; InvalidateVisual(); } }
         public double[] Poly { get => _poly; set { _poly = value; InvalidateVisual(); } }
         public string Expr { get => _expr; set { _expr = value; InvalidateVisual(); } }
         public string Time { get => _time; set { _time = value; InvalidateVisual(); } }
@@ -108,7 +114,7 @@ namespace PenSync
             Poly = _poly, Expr = _expr, Time = _time, XRange = _xRange,
             Faces = _faces.Count == 0 ? null : _faces.ToDictionary(kv => kv.Key, kv => kv.Value.ToString(CultureInfo.InvariantCulture)),
             Marks = _marks.Count == 0 ? null : _marks.ToArray(),
-            Yaw = _yaw, Pitch = _pitch, Icon = _icon
+            Yaw = _yaw, Pitch = _pitch, Icon = _icon, LiqLevel = _liqLevel, LiqColor = _liqColor
         };
 
         public void SetState(ShapeState s)
@@ -120,7 +126,7 @@ namespace PenSync
             _faces = new Dictionary<string, Color>();
             if (s.Faces != null) foreach (var kv in s.Faces) { try { _faces[kv.Key] = (Color)ColorConverter.ConvertFromString(kv.Value); } catch { } }
             _marks = s.Marks != null ? new List<string>(s.Marks) : new List<string>();
-            _yaw = Norm(s.Yaw); _pitch = Norm(s.Pitch); _icon = s.Icon;
+            _yaw = Norm(s.Yaw); _pitch = Norm(s.Pitch); _icon = s.Icon; _liqLevel = s.LiqLevel; _liqColor = s.LiqColor;
             InvalidateVisual();
         }
 
@@ -644,6 +650,25 @@ namespace PenSync
             if (def == null) { _dc.DrawRectangle(null, new Pen(ownBrush, 2), new Rect(1, 1, Math.Max(2, W - 2), Math.Max(2, H - 2))); return; }
             var scale = new ScaleTransform(W / def.VbW, H / def.VbH);
             scale.Freeze();
+            // Dinamik maye — konturlardan əvvəl, səviyyə xəttinə qədər kəsilmiş halda
+            if (def.Liquid.Has)
+            {
+                var lq = def.Liquid;
+                double lvl = _liqLevel.HasValue ? Math.Max(0, Math.Min(1, _liqLevel.Value)) : lq.Level;
+                if (lvl > 0.001)
+                {
+                    double clipY = lq.Bottom - lvl * (lq.Bottom - lq.Top);
+                    Geometry lg = null;
+                    try { lg = Geometry.Parse(lq.D); } catch { }
+                    if (lg != null)
+                    {
+                        lg.Transform = scale;
+                        _dc.PushClip(new RectangleGeometry(new Rect(0, clipY * (H / def.VbH), W, H)));
+                        _dc.DrawGeometry(HexBrush(_liqColor ?? lq.Color), null, lg);
+                        _dc.Pop();
+                    }
+                }
+            }
             foreach (var pa in def.Paths)
             {
                 Geometry g;

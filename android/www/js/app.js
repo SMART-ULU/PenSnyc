@@ -1,7 +1,7 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.8.5';
+  const VERSION = '9.8.6';
   // GitHub Actions yığım zamanı bu yeri reponun adı ilə əvəz edir (owner/repo)
   const UPDATE_REPO = '__PENSYNC_REPO__';
   // Play Store yığımında CI bu yeri 'play' ilə əvəz edir: GitHub yeniləmə yoxlaması sönür, "Qiymətləndir" görünür
@@ -743,7 +743,11 @@
         w.x = g.x; w.y = g.y;
         live = { type: 'shape', id: nextId++, kind: pendingShape, x: w.x, y: w.y, w: 1, h: 1, depth: 70, rot: 0, skew: 0, color: S.color, size: S.size, flipX: false, flipY: false, fill: false };
         if (pendingShape === 'Saat siferblatı') live.time = '10:10';
-        if (pendingShape === 'İkon') live.icon = pendingIcon;
+        if (pendingShape === 'İkon') {
+          live.icon = pendingIcon;
+          const lq = ICON_BY_ID[pendingIcon] && ICON_BY_ID[pendingIcon].liquid;
+          if (lq) { live.liqLevel = lq.level != null ? lq.level : 0.5; live.liqColor = lq.color; }
+        }
         action = { kind: 'shape', id: e.pointerId, start: w };
         break;
       }
@@ -1557,6 +1561,7 @@
     $('#sel-face').hidden = !(shp && is3D(shp.kind));
     $('#sel-3d').hidden = !(shp && is3D(shp.kind));
     $('#sel-marks').hidden = !(shp && markOptions(shp.kind).length);
+    $('#sel-liquid').hidden = !(shp && shp.kind === 'İkon' && ICON_BY_ID[shp.icon] && ICON_BY_ID[shp.icon].liquid);
     $('#sel-fill').hidden = !shp;
     $('#sel-flip').hidden = !shp;
     $('#sel-face').classList.toggle('on', faceMode && !!shp);
@@ -1699,6 +1704,22 @@
     }
     $('#sp-d-row').hidden = !is3D(s.kind);
     $('#sp-fill').checked = !!s.fill;
+    // Maye idarəetməsi — yalnız mayesi olan qab ikonlarında
+    const lq = s.kind === 'İkon' && ICON_BY_ID[s.icon] ? ICON_BY_ID[s.icon].liquid : null;
+    $('#sp-liquid').hidden = !lq;
+    if (lq) {
+      const lvl = Math.round((s.liqLevel != null ? s.liqLevel : (lq.level != null ? lq.level : 0.5)) * 100);
+      $('#sp-liq').value = lvl; $('#sp-liq').nextElementSibling.value = lvl + '%';
+      const cur = s.liqColor || lq.color, box = $('#sp-liq-colors');
+      box.innerHTML = '';
+      for (const c of LIQUID_COLORS) {
+        const b = document.createElement('button');
+        b.className = 'sw' + (c.toLowerCase() === cur.toLowerCase() ? ' active' : '');
+        b.style.background = c; b.dataset.c = c; b.title = c;
+        b.addEventListener('click', () => { patchShape({ liqColor: c }, true); loadShapeProps(); });
+        box.appendChild(b);
+      }
+    }
   }
   function patchShape(patch, final) {
     const s = selectedShape();
@@ -1718,6 +1739,12 @@
     el.addEventListener('change', () => patchShape({}, true));
   }
   $('#sp-fill').addEventListener('change', e => patchShape({ fill: e.target.checked }, true));
+  const LIQUID_COLORS = ['#4FC3F7', '#4DD0E1', '#81C784', '#AED581', '#FFF176', '#FFB74D', '#FF8A65', '#E57373', '#F06292', '#BA68C8', '#9575CD', '#90A4AE'];
+  $('#sp-liq').addEventListener('input', e => {
+    const v = +e.target.value; e.target.nextElementSibling.value = v + '%';
+    patchShape({ liqLevel: v / 100 }, false);
+  });
+  $('#sp-liq').addEventListener('change', () => patchShape({}, true));
   $('#sp-reset').addEventListener('click', () => { patchShape({ rot: 0, skew: 0 }, true); loadShapeProps(); });
   $('#sp-done').addEventListener('click', () => { selection.clear(); $('#sheet-shape-props').hidden = true; updateUI(); render(); });
 
@@ -1789,6 +1816,11 @@
     // Fən ikonları paneli — hər fən öz bölməsində, kiçik SVG önizləmə ilə
     const iconSVG = (ic) => {
       let s = `<svg viewBox="0 0 ${ic.vb[0]} ${ic.vb[1]}" width="30" height="30" style="pointer-events:none">`;
+      if (ic.liquid) {
+        const lq = ic.liquid, lvl = lq.level != null ? lq.level : 0.5, clipY = lq.bottom - lvl * (lq.bottom - lq.top);
+        s += `<clipPath id="lq-${ic.id}"><rect x="0" y="${clipY}" width="${ic.vb[0]}" height="${ic.vb[1]}"/></clipPath>`;
+        s += `<path d="${lq.d}" fill="${lq.color}" clip-path="url(#lq-${ic.id})"/>`;
+      }
       for (const pa of ic.p) {
         s += `<path d="${pa.d}"`;
         s += ` fill="${pa.f || 'none'}"`;
@@ -1892,6 +1924,7 @@
     $('#sel-fill').addEventListener('click', () => { const s = selectedShape(); if (s) mutate(() => setItems(page().items.map(it => it.id === s.id ? { ...it, fill: !it.fill } : it))); });
     $('#sel-flip').addEventListener('click', () => { const s = selectedShape(); if (s) mutate(() => setItems(page().items.map(it => it.id === s.id ? { ...it, flipX: !it.flipX } : it))); });
     $('#sel-marks').addEventListener('click', openMarksPop);
+    $('#sel-liquid').addEventListener('click', openShapeProps);
     $('#sel-3d').addEventListener('click', () => { const p = $('#marks-pop'); if (!p.hidden && p.querySelector('.rot3d-info')) hideMarksPop(); else openRot3dPop(); });
 
     $('#m-addpage').addEventListener('click', () => { closeSheets(); addPage(); });

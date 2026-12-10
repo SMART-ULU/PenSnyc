@@ -942,6 +942,11 @@ namespace PenSync
                         Height = 1,
                         Depth = 70,
                     };
+                    if (PendingShape == "İkon" && PendingIcon != null && Icons.ById.TryGetValue(PendingIcon, out var icd) && icd.Liquid.Has)
+                    {
+                        _drawingShape.LiqLevel = icd.Liquid.Level;
+                        _drawingShape.LiqColor = icd.Liquid.Color;
+                    }
                     InkCanvas.SetLeft(_drawingShape, pt.X);
                     InkCanvas.SetTop(_drawingShape, pt.Y);
                     Ink.Children.Add(_drawingShape);

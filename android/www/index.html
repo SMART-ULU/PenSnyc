@@ -83,6 +83,7 @@
     <button id="sel-3d" title="3D fırlat: sola/sağa, yuxarı/aşağı, saat əqrəbi üzrə">🧊</button>
     <button id="sel-face" title="3D üzü rənglə (üzə toxun)">🎨</button>
     <button id="sel-marks" title="Xətt əlavə et (radius, hündürlük, median, tənbölən, diaqonal)">📐</button>
+    <button id="sel-liquid" title="Maye: rəng və səviyyə">🧪</button>
     <button id="sel-fill" title="Daxilini doldur / boşalt">◪</button>
     <button id="sel-flip" title="Çevir (güzgü)">🔄</button>
     <button id="sel-dup" title="Kopyala">⧉</button>
@@ -154,6 +155,11 @@
     <label class="row">Dönmə ↻ <input type="range" id="sp-r" min="-180" max="180" /><output></output></label>
     <label class="row">Əyilim ∠ <input type="range" id="sp-k" min="-60" max="60" /><output></output></label>
     <label class="row">Qalınlıq <input type="range" id="sp-t" min="1" max="30" /><output></output></label>
+    <div id="sp-liquid" hidden>
+      <label class="row">🧪 Maye səviyyəsi <input type="range" id="sp-liq" min="0" max="100" /><output></output></label>
+      <div class="row">Maye rəngi</div>
+      <div id="sp-liq-colors" class="swatches"></div>
+    </div>
     <div class="row buttons">
       <label class="check"><input type="checkbox" id="sp-fill" /> Dolğu</label>
       <button id="sp-reset">0°</button>
