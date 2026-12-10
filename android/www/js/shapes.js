@@ -72,8 +72,107 @@ function pointInPoly(px, py, pts) {
   return inside;
 }
 
+
+// ------------------------------------------------------------------ 3D fırlatma
+// 3D fiqur sola/sağa (yaw) və yuxarı/aşağı (pitch) 360° fırlanır; müstəvidə dönmə (rot) ayrıca.
+// Windows versiyası (Shape3D.cs) ilə eyni riyaziyyat.
+function is3DView(s) { return is3D(s.kind) && ((s.yaw || 0) !== 0 || (s.pitch || 0) !== 0); }
+function norm180(a) { a %= 360; if (a > 180) a -= 360; if (a <= -180) a += 360; return Math.abs(a) < 0.01 ? 0 : a; }
+const SEG3D = 48;
+
+function buildMesh3D(s) {
+  const W = Math.max(2, s.w), H = Math.max(2, s.h), d = s.depth || 70;
+  const dx = Math.min(d * 0.707, W * 0.6), dy = Math.min(d * 0.5, H * 0.6);
+  const V = [], F = [];
+  const add = (x, y, z) => { V.push([x, y, z]); return V.length - 1; };
+  const face = (id, smooth, idx) => F.push({ id, smooth, idx });
+  switch (s.kind) {
+    case '3D Kub / Paralelepiped': {
+      const a = Math.max(10, W - dx) / 2, b = Math.max(10, H - dy) / 2, c = Math.max(5, d) / 2;
+      const v = [add(-a, -b, c), add(a, -b, c), add(a, b, c), add(-a, b, c), add(-a, -b, -c), add(a, -b, -c), add(a, b, -c), add(-a, b, -c)];
+      face('front', false, [v[0], v[1], v[2], v[3]]); face('back', false, [v[5], v[4], v[7], v[6]]);
+      face('top', false, [v[3], v[2], v[6], v[7]]); face('bottom', false, [v[4], v[5], v[1], v[0]]);
+      face('right', false, [v[1], v[5], v[6], v[2]]); face('left', false, [v[4], v[0], v[3], v[7]]);
+      break;
+    }
+    case '3D Piramida': {
+      const a = Math.max(10, W - dx) / 2, c = Math.max(5, d) / 2, h = Math.max(10, H - dy), yb = -h / 2;
+      const b0 = add(-a, yb, c), b1 = add(a, yb, c), b2 = add(a, yb, -c), b3 = add(-a, yb, -c), ap = add(0, h / 2, 0);
+      face('base', false, [b3, b2, b1, b0]); face('front', false, [b0, b1, ap]); face('right', false, [b1, b2, ap]);
+      face('back', false, [b2, b3, ap]); face('left', false, [b3, b0, ap]);
+      break;
+    }
+    case '3D Üçbucaqlı prizma': {
+      const a = Math.max(10, W - dx) / 2, b = Math.max(10, H - dy) / 2, c = Math.max(5, d) / 2;
+      const fL = add(-a, -b, c), fR = add(a, -b, c), fT = add(0, b, c), bL = add(-a, -b, -c), bR = add(a, -b, -c), bT = add(0, b, -c);
+      face('front', false, [fL, fR, fT]); face('back', false, [bR, bL, bT]); face('base', false, [bL, bR, fR, fL]);
+      face('right', false, [fR, bR, bT, fT]); face('left', false, [bL, fL, fT, bT]);
+      break;
+    }
+    case '3D Silindr': case '3D Konus': {
+      const cone = s.kind === '3D Konus';
+      const ry = Math.min(Math.max(8, d * 0.28), H / 3);
+      const r = Math.max(5, W / 2), h = Math.max(10, cone ? H - ry : H - 2 * ry);
+      const bot = [], top = [];
+      for (let i = 0; i < SEG3D; i++) {
+        const t = 2 * Math.PI * i / SEG3D, x = r * Math.cos(t), z = r * Math.sin(t);
+        bot.push(add(x, -h / 2, z)); if (!cone) top.push(add(x, h / 2, z));
+      }
+      const apex = cone ? add(0, h / 2, 0) : -1;
+      face('base', false, bot);
+      if (!cone) face('top', false, top.slice().reverse());
+      for (let i = 0; i < SEG3D; i++) {
+        const j = (i + 1) % SEG3D;
+        face('body', true, cone ? [bot[j], bot[i], apex] : [bot[j], bot[i], top[i], top[j]]);
+      }
+      break;
+    }
+  }
+  return { V, F };
+}
+
+function trig3D(s) {
+  const round = s.kind === '3D Silindr' || s.kind === '3D Konus' || s.kind === '3D Sfera';
+  const ya = ((round ? 0 : -30) + (s.yaw || 0)) * Math.PI / 180, pa = (20 + (s.pitch || 0)) * Math.PI / 180;
+  return [Math.cos(ya), Math.sin(ya), Math.cos(pa), Math.sin(pa)];
+}
+function rot3D(p, t) {
+  const [cy, sy, cp, sp] = t;
+  const x = p[0] * cy + p[2] * sy, z = -p[0] * sy + p[2] * cy;
+  return [x, p[1] * cp - z * sp, p[1] * sp + z * cp];
+}
+
+/** Modeli fırladıb lokal ekran koordinatlarına proyeksiya edir; hər üzün görünməsini hesablayır. */
+function project3D(s, P) {
+  const W = Math.max(2, s.w), H = Math.max(2, s.h);
+  const m = buildMesh3D(s), t = trig3D(s);
+  const rv = m.V.map(v => rot3D(v, t));
+  const scr = rv.map(v => P(W / 2 + (s.flipX ? -v[0] : v[0]), H / 2 - v[1]));
+  const n0 = rv.length || 1;
+  const mc = [0, 1, 2].map(k => rv.reduce((a, v) => a + v[k], 0) / n0);
+  for (const f of m.F) {
+    const a = rv[f.idx[0]], b = rv[f.idx[1]], c = rv[f.idx[2]];
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    const fc = [0, 1, 2].map(k => f.idx.reduce((acc, i) => acc + rv[i][k], 0) / f.idx.length);
+    if (n[0] * (fc[0] - mc[0]) + n[1] * (fc[1] - mc[1]) + n[2] * (fc[2] - mc[2]) < 0) n = n.map(q => -q);
+    f.vis = n[2] > 1e-6; f.zc = fc[2]; f.pts = f.idx.map(i => scr[i]);
+  }
+  return { mesh: m, scr };
+}
+
+function faceAt3D(s, lx, ly) {
+  const W = Math.max(2, s.w), H = Math.max(2, s.h);
+  if (s.kind === '3D Sfera') return Math.hypot(lx - W / 2, ly - H / 2) <= Math.min(W, H) / 2 ? 'body' : null;
+  const { mesh } = project3D(s, (x, y) => ({ x, y }));
+  const vis = mesh.F.filter(f => f.vis).sort((a, b) => b.zc - a.zc);
+  for (const f of vis) if (pointInPoly(lx, ly, f.pts)) return f.id;
+  return null;
+}
+
 // Lokal nöqtə (lx,ly) hansı üzə düşür? Ön üzlər öndə olduğu üçün sıra ilə yoxlanır.
 function faceAtLocal(s, lx, ly) {
+  if (is3DView(s)) return faceAt3D(s, lx, ly);
   const faces = shapeFaces(s);
   for (const f of faces) {
     if (f.ell) {
@@ -281,6 +380,57 @@ function drawShape(ctx, s, showAngles) {
   const d = s.depth || 70;
   const dx = Math.min(d * 0.707, W * 0.6), dy = Math.min(d * 0.5, H * 0.6);
 
+  // 3D fiqur fəzada fırladılıbsa — həqiqi 3D model ilə çəkilir
+  if (is3DView(s)) {
+    const faceFill = id => (s.faces && s.faces[id]) ? rgba(s.faces[id], 0.5) : fill;
+    if (s.kind === '3D Sfera') {
+      const R = Math.max(5, Math.min(W, H) / 2), t = trig3D(s);
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      const ff = faceFill('body'); if (ff) { ctx.fillStyle = ff; ctx.fill(); }
+      ctx.stroke();
+      for (let ring = 0; ring < 2; ring++) {
+        let prev = null, prevFront = false;
+        for (let i = 0; i <= SEG3D; i++) {
+          const a = 2 * Math.PI * i / SEG3D;
+          const v = ring === 0 ? [R * Math.cos(a), 0, R * Math.sin(a)] : [0, R * Math.cos(a), R * Math.sin(a)];
+          const r = rot3D(v, t), p = { x: cx + (s.flipX ? -r[0] : r[0]), y: cy - r[1] }, front = r[2] >= 0;
+          if (prev) {
+            if (front && prevFront) { ctx.save(); ctx.lineWidth = ring === 0 ? Math.max(1.2, lw * 0.65) : 1.5; if (ring) ctx.strokeStyle = markColor; ctx.beginPath(); ctx.moveTo(prev.x, prev.y); ctx.lineTo(p.x, p.y); ctx.stroke(); ctx.restore(); }
+            else thinDash(prev, p);
+          }
+          prev = p; prevFront = front;
+        }
+      }
+      ctx.fillStyle = color; ctx.beginPath(); ctx.arc(cx, cy, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
+    const { mesh, scr } = project3D(s, P);
+    const groups = new Map();
+    for (const f of mesh.F) if (f.vis) { if (!groups.has(f.id)) groups.set(f.id, []); groups.get(f.id).push(f); }
+    for (const [id, fs] of groups) {
+      const fc = faceFill(id); if (!fc) continue;
+      ctx.save(); ctx.fillStyle = fc; ctx.strokeStyle = fc; ctx.lineWidth = 0.8; ctx.beginPath();
+      for (const f of fs) { ctx.moveTo(f.pts[0].x, f.pts[0].y); for (let i = 1; i < f.pts.length; i++) ctx.lineTo(f.pts[i].x, f.pts[i].y); ctx.closePath(); }
+      ctx.fill('nonzero'); ctx.stroke(); ctx.restore();
+    }
+    const edges = new Map();
+    for (const f of mesh.F) for (let i = 0; i < f.idx.length; i++) {
+      const a = f.idx[i], b = f.idx[(i + 1) % f.idx.length], key = Math.min(a, b) * 100000 + Math.max(a, b);
+      if (!edges.has(key)) edges.set(key, []); edges.get(key).push(f);
+    }
+    const solid = [], hidden = [];
+    for (const [key, fs] of edges) {
+      const a = Math.floor(key / 100000), b = key % 100000;
+      const smooth = fs.length === 2 && fs[0].smooth && fs[1].smooth;
+      if (smooth) { if (fs[0].vis !== fs[1].vis) solid.push([scr[a], scr[b]]); }
+      else (fs.some(f => f.vis) ? solid : hidden).push([scr[a], scr[b]]);
+    }
+    for (const [p, q] of hidden) line(p, q, true);
+    for (const [p, q] of solid) line(p, q);
+    ctx.restore();
+    return;
+  }
   switch (s.kind) {
     case 'Düz xətt': case 'Ox (vektor)': case 'İkitərəfli ox': {
       const a = P(s.flipX ? W : 0, s.flipY ? H : 0), b = P(s.flipX ? 0 : W, s.flipY ? 0 : H);

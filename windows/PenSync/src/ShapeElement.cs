@@ -27,13 +27,15 @@ namespace PenSync
         public double XRange { get; set; }
         public Dictionary<string, string> Faces { get; set; }
         public string[] Marks { get; set; }
+        public double Yaw { get; set; }
+        public double Pitch { get; set; }
     }
 
     /// <summary>
     /// Parametrik 2D / 3D həndəsi fiqur. Ölçüsü elementin Width/Height-i ilə idarə olunur,
     /// ona görə lövhədə seçib künclərindən dartmaq birbaşa işləyir. Daxili bucaqlar avtomatik hesablanır.
     /// </summary>
-    public sealed class ShapeElement : FrameworkElement
+    public sealed partial class ShapeElement : FrameworkElement
     {
         public static readonly string[] Kinds2D =
         {
@@ -102,7 +104,8 @@ namespace PenSync
             Color = _color.ToString(CultureInfo.InvariantCulture), Thickness = _thickness, FlipX = _flipX, FlipY = _flipY, Filled = _filled,
             Poly = _poly, Expr = _expr, Time = _time, XRange = _xRange,
             Faces = _faces.Count == 0 ? null : _faces.ToDictionary(kv => kv.Key, kv => kv.Value.ToString(CultureInfo.InvariantCulture)),
-            Marks = _marks.Count == 0 ? null : _marks.ToArray()
+            Marks = _marks.Count == 0 ? null : _marks.ToArray(),
+            Yaw = _yaw, Pitch = _pitch
         };
 
         public void SetState(ShapeState s)
@@ -114,6 +117,7 @@ namespace PenSync
             _faces = new Dictionary<string, Color>();
             if (s.Faces != null) foreach (var kv in s.Faces) { try { _faces[kv.Key] = (Color)ColorConverter.ConvertFromString(kv.Value); } catch { } }
             _marks = s.Marks != null ? new List<string>(s.Marks) : new List<string>();
+            _yaw = Norm(s.Yaw); _pitch = Norm(s.Pitch);
             InvalidateVisual();
         }
 
@@ -178,6 +182,8 @@ namespace PenSync
         private void Draw(double W, double H, bool suppressAngles)
         {
             bool angles = AnglesVisible && !suppressAngles;
+            // 3D fiqur fəzada fırladılıbsa — həqiqi 3D model ilə çəkilir
+            if (Is3DView) { Draw3D(W, H); return; }
             double d = _depth;
             double dx = Math.Min(d * 0.707, W * 0.6), dy = Math.Min(d * 0.5, H * 0.6);
 
@@ -554,6 +560,7 @@ namespace PenSync
         {
             double W = Math.Max(4, ActualWidth), H = Math.Max(4, ActualHeight);
             if (Math.Abs(_rotate) > 0.01) { var m = new Matrix(); m.RotateAt(-_rotate, W / 2, H / 2); p = m.Transform(p); }
+            if (Is3DView) return FaceAt3D(p, W, H);
             foreach (var f in FaceGeom(W, H, _depth))
             {
                 if (f.Ell) { double nx = (p.X - f.Ecx) / f.Erx, ny = (p.Y - f.Ecy) / f.Ery; if (nx * nx + ny * ny <= 1) return f.Id; }

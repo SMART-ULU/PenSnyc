@@ -264,3 +264,4 @@ body.strip-open.tb-bottom #toast { top: calc(12px + var(--safe-top)); }
 
 /* v9.7: timer vaxt göstəricisi sürüşdürmə üçün */
 #timer-display { cursor: move; touch-action: none; }
+#marks-pop .rot3d-info { align-self: center; font-size: 11px; opacity: .8; padding: 0 4px; white-space: nowrap; }

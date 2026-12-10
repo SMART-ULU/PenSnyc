@@ -1,7 +1,7 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.8.2';
+  const VERSION = '9.8.3';
   // GitHub Actions yığım zamanı bu yeri reponun adı ilə əvəz edir (owner/repo)
   const UPDATE_REPO = '__PENSYNC_REPO__';
   // Play Store yığımında CI bu yeri 'play' ilə əvəz edir: GitHub yeniləmə yoxlaması sönür, "Qiymətləndir" görünür
@@ -303,6 +303,14 @@
         ctx.fillStyle = '#000'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText('↻', hs.rotate.x, hs.rotate.y + 1); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
       }
+      if (hs.rot3d) {
+        ctx.strokeStyle = '#1E90FF'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(a.x + w / 2, a.y + h + 4); ctx.lineTo(hs.rot3d.x, hs.rot3d.y); ctx.stroke();
+        ctx.fillStyle = '#00BFFF'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(hs.rot3d.x, hs.rot3d.y, 14, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#000'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('3D', hs.rot3d.x, hs.rot3d.y + 1); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      }
     }
     if (lasers.length) {
       const now = performance.now();
@@ -501,7 +509,9 @@
     const one = selection.size === 1 ? selectedItems()[0] : null;
     return {
       resize: { x: a.x + w + 4, y: a.y + h + 4 },
-      rotate: one && one.type === 'shape' ? { x: a.x + w / 2, y: a.y - 34 } : null
+      rotate: one && one.type === 'shape' ? { x: a.x + w / 2, y: a.y - 34 } : null,
+      // 3D tutacaq: fiqurun altında — dartdıqca fiqur fəzada (sola/sağa, yuxarı/aşağı) fırlanır
+      rot3d: one && one.type === 'shape' && is3D(one.kind) ? { x: a.x + w / 2, y: a.y + h + 34 } : null
     };
   }
 
@@ -692,6 +702,11 @@
             action = { kind: 'resize', id: e.pointerId, b: sb, orig: selectedItems() };
             break;
           }
+          if (hs.rot3d && Math.hypot(e.clientX - hs.rot3d.x, e.clientY - hs.rot3d.y) < 30) {
+            const it = selectedItems()[0];
+            action = { kind: 'rot3d', id: e.pointerId, item: it, sx: e.clientX, sy: e.clientY, yaw0: it.yaw || 0, pitch0: it.pitch || 0 };
+            break;
+          }
           if (hs.rotate && Math.hypot(e.clientX - hs.rotate.x, e.clientY - hs.rotate.y) < 30) {
             action = { kind: 'rotate', id: e.pointerId, item: selectedItems()[0] };
             break;
@@ -809,6 +824,16 @@
         if (one && (one.type === 'image' || (one.type === 'text' && !one.note)) || e.shiftKey) { const k = Math.max(sx, sy); sx = sy = k; }
         const scaled = new Map(action.orig.map(it => [it.id, scaleItem(it, b.x, b.y, sx, sy)]));
         setItems(actionSnap.items.map(it => scaled.get(it.id) || it));
+        cacheDirty = true;
+        break;
+      }
+      case 'rot3d': {
+        // Sağa-sola dartmaq — sola/sağa, yuxarı-aşağı — yuxarı/aşağı fırlanma (360°)
+        const snap = a => { a = Math.round(a); const m = ((a % 15) + 15) % 15; return (m < 2 || m > 13) ? Math.round(a / 15) * 15 : a; };
+        const it = action.item;
+        const yaw = norm180(snap(action.yaw0 + (e.clientX - action.sx) * 0.6));
+        const pitch = norm180(snap(action.pitch0 + (e.clientY - action.sy) * 0.6));
+        setItems(actionSnap.items.map(x => x.id === it.id ? { ...x, yaw, pitch } : x));
         cacheDirty = true;
         break;
       }
@@ -1529,6 +1554,7 @@
     const shp = one && one.type === 'shape' ? one : null;
     $('#sel-edit').hidden = !(one && (one.type === 'text' || one.kind === 'Funksiya qrafiki' || one.kind === 'Saat siferblatı'));
     $('#sel-face').hidden = !(shp && is3D(shp.kind));
+    $('#sel-3d').hidden = !(shp && is3D(shp.kind));
     $('#sel-marks').hidden = !(shp && markOptions(shp.kind).length);
     $('#sel-fill').hidden = !shp;
     $('#sel-flip').hidden = !shp;
@@ -1622,6 +1648,42 @@
     pop.hidden = false;
     pop.style.left = Math.max(6, Math.min(W - (pop.offsetWidth || 150) - 6, br.left)) + 'px';
     pop.style.top = (br.bottom + 6) + 'px';
+  }
+  /** 3D fırlatma düymələri: 6 istiqamət (hər basış 15°) + sıfırla. */
+  function openRot3dPop() {
+    const s = selectedShape(); if (!s || !is3D(s.kind)) return;
+    const pop = $('#marks-pop');
+    pop.innerHTML = '';
+    const step = (fn) => {
+      const cur = selectedShape(); if (!cur) return;
+      mutate(() => setItems(page().items.map(it => it.id === cur.id ? fn({ ...it }) : it)));
+      openRot3dPop();
+    };
+    const btns = [
+      ['⬅', 'Sola fırlat (15°)', it => { it.yaw = norm180((it.yaw || 0) - 15); return it; }],
+      ['➡', 'Sağa fırlat (15°)', it => { it.yaw = norm180((it.yaw || 0) + 15); return it; }],
+      ['⬆', 'Yuxarı fırlat (15°)', it => { it.pitch = norm180((it.pitch || 0) - 15); return it; }],
+      ['⬇', 'Aşağı fırlat (15°)', it => { it.pitch = norm180((it.pitch || 0) + 15); return it; }],
+      ['⟲', 'Saat əqrəbinin əksinə (15°)', it => { it.rot = norm180((it.rot || 0) - 15); return it; }],
+      ['⟳', 'Saat əqrəbi istiqamətində (15°)', it => { it.rot = norm180((it.rot || 0) + 15); return it; }],
+      ['0°', 'Fırlatmanı sıfırla', it => { it.yaw = 0; it.pitch = 0; it.rot = 0; return it; }],
+    ];
+    for (const [g, tip, fn] of btns) {
+      const b = document.createElement('button');
+      b.textContent = g; b.title = T(tip); b.setAttribute('aria-label', T(tip));
+      b.addEventListener('click', () => step(fn));
+      pop.appendChild(b);
+    }
+    const info = document.createElement('span');
+    info.className = 'rot3d-info';
+    info.textContent = `↔${Math.round(s.yaw || 0)}° ↕${Math.round(s.pitch || 0)}° ↻${Math.round(s.rot || 0)}°`;
+    pop.appendChild(info);
+    const bar = $('#selbar'), br = bar.getBoundingClientRect();
+    pop.hidden = false;
+    pop.style.left = Math.max(6, Math.min(W - (pop.offsetWidth || 300) - 6, br.left)) + 'px';
+    // Fiquru örtməsin: yer varsa seçim panelinin üstündə, yoxsa altında
+    const ph = pop.offsetHeight || 80;
+    pop.style.top = (br.top - ph - 6 > 60 ? br.top - ph - 6 : br.bottom + 6) + 'px';
   }
   function hideMarksPop() { const p = $('#marks-pop'); if (p) p.hidden = true; }
   function openShapeProps() { if (!selectedShape()) return; closeSheets(); $('#sheet-shape-props').hidden = false; loadShapeProps(); }
@@ -1798,6 +1860,7 @@
     $('#sel-fill').addEventListener('click', () => { const s = selectedShape(); if (s) mutate(() => setItems(page().items.map(it => it.id === s.id ? { ...it, fill: !it.fill } : it))); });
     $('#sel-flip').addEventListener('click', () => { const s = selectedShape(); if (s) mutate(() => setItems(page().items.map(it => it.id === s.id ? { ...it, flipX: !it.flipX } : it))); });
     $('#sel-marks').addEventListener('click', openMarksPop);
+    $('#sel-3d').addEventListener('click', () => { const p = $('#marks-pop'); if (!p.hidden && p.querySelector('.rot3d-info')) hideMarksPop(); else openRot3dPop(); });
 
     $('#m-addpage').addEventListener('click', () => { closeSheets(); addPage(); });
     $('#m-delpage').addEventListener('click', () => { closeSheets(); deletePage(); });

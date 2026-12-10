@@ -675,7 +675,8 @@ namespace PenSync
         private TextBlock _shapeTitle;
         private Slider _sW, _sH, _sD, _sR, _sK, _sT, _sFont;
         private TextBlock _vW, _vH, _vD, _vR, _vK, _vT, _vFont;
-        private StackPanel _depthGroup;
+        private StackPanel _depthGroup, _rot3dGroup;
+        private TextBlock _rot3dTxt;
         private CheckBox _fill;
         private Button _faceBtn, _marksBtn;
         private bool _loading;
@@ -749,6 +750,25 @@ namespace PenSync
             // (Eni/hünd./dönmə/əyilim sürgüləri gizlədildi — panel yığcam.)
             _depthGroup = SliderGroup("Dərin.:", 5, 400, out _sD, out _vD, v => Shape(s => s.Depth = v, "d"), 48);
             wrap.Children.Add(_depthGroup);
+            // 3D fırlatma: 6 istiqamət (sola/sağa, yuxarı/aşağı, saat əqrəbi üzrə / əksinə), hər basış 15°
+            _rot3dGroup = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 5, 1) };
+            _rot3dGroup.Children.Add(new TextBlock { Text = "3D:", Foreground = Brushes.White, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 2, 0) });
+            void R3(string g, string tip, Action<ShapeElement> f, string key)
+            {
+                var b = Btn(new TextBlock { Text = g, Foreground = Brushes.White, FontSize = 13 }, tip, () => { Shape(f, key); UpdateRot3d(); });
+                b.MinWidth = 26; b.Padding = new Thickness(3, 0, 3, 0);
+                _rot3dGroup.Children.Add(b);
+            }
+            R3("⬅", "Sola fırlat (15°)", s => s.Yaw -= 15, "yaw");
+            R3("➡", "Sağa fırlat (15°)", s => s.Yaw += 15, "yaw");
+            R3("⬆", "Yuxarı fırlat (15°)", s => s.Pitch -= 15, "pitch");
+            R3("⬇", "Aşağı fırlat (15°)", s => s.Pitch += 15, "pitch");
+            R3("⟲", "Saat əqrəbinin əksinə (15°)", s => s.Rotate = Rot180(s.Rotate - 15), "r");
+            R3("⟳", "Saat əqrəbi istiqamətində (15°)", s => s.Rotate = Rot180(s.Rotate + 15), "r");
+            _rot3dTxt = new TextBlock { Foreground = Res.Hex("#9CDCFE"), FontSize = 10, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 0, 0), ToolTip = "Sola-sağa / yuxarı-aşağı / müstəvidə dönmə" };
+            _rot3dGroup.Children.Add(_rot3dTxt);
+            ShapeAdorner.Rotated += () => { if (_rot3dGroup.Visibility == Visibility.Visible) UpdateRot3d(); };
+            wrap.Children.Add(_rot3dGroup);
             wrap.Children.Add(SliderGroup("Qalınlıq:", 1, 30, out _sT, out _vT, v => Shape(s => s.Thickness = v, "t"), 44));
             // Gizli (sahələr saxlanılır): ölçü/dönmə/əyilim lövhədə tutacaqlarla
             SliderGroup("Eni:", 10, 1600, out _sW, out _vW, v => Shape(s => s.Width = v, "w"));
@@ -771,9 +791,9 @@ namespace PenSync
             _marksBtn = Btn(new TextBlock { Text = "📐 Xətt", Foreground = Brushes.White }, "Xətt əlavə et: radius, hündürlük, median, tənbölən, diaqonal", ShowMarksMenu);
             wrap.Children.Add(_marksBtn);
             wrap.Children.Add(Btn(new TextBlock { Text = "🔄 Çevir", Foreground = Brushes.White }, "Çevir (güzgü)", () => Shape(s => s.FlipX = !s.FlipX, "flip")));
-            wrap.Children.Add(Btn(new TextBlock { Text = "0°", Foreground = Brushes.White }, "Dönmə və əyilimi sıfırla", () =>
+            wrap.Children.Add(Btn(new TextBlock { Text = "0°", Foreground = Brushes.White }, "Dönmə və əyilimi sıfırla (3D fırlatma da)", () =>
             {
-                Shape(s => { s.Rotate = 0; s.Skew = 0; }, "reset");
+                Shape(s => { s.Rotate = 0; s.Skew = 0; s.Yaw = 0; s.Pitch = 0; }, "reset");
                 LoadShapePanel();
             }));
             wrap.Children.Add(Btn(new TextBlock { Text = "⧉ Kopyala", Foreground = Brushes.White }, "Fiquru kopyala", C.DuplicateSelection));
@@ -806,6 +826,8 @@ namespace PenSync
             _fill.IsChecked = sh.Filled;
             _depthGroup.Visibility = sh.Is3D ? Visibility.Visible : Visibility.Collapsed;
             _faceBtn.Visibility = sh.Is3D ? Visibility.Visible : Visibility.Collapsed;
+            _rot3dGroup.Visibility = sh.Is3D ? Visibility.Visible : Visibility.Collapsed;
+            UpdateRot3d();
             _marksBtn.Visibility = ShapeElement.MarkOptions(sh.Kind).Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (!sh.Is3D) B.FaceColorMode = false;
             UpdateFaceBtn();
@@ -814,6 +836,16 @@ namespace PenSync
             _extraLabel.Text = graph ? "y =" : Lang.T("Vaxt:");
             if (!_extraBox.IsKeyboardFocused) _extraBox.Text = graph ? sh.Expr : sh.Time;
             _loading = false;
+        }
+
+        private static double Rot180(double a) { a %= 360; if (a > 180) a -= 360; if (a <= -180) a += 360; return a; }
+
+        /// <summary>3D bucaqları panelda göstərir: ↔ sola-sağa, ↕ yuxarı-aşağı, ↻ müstəvidə.</summary>
+        public void UpdateRot3d()
+        {
+            var sh = SelectedShape;
+            if (_rot3dTxt == null || sh == null) return;
+            _rot3dTxt.Text = $"↔{sh.Yaw:0}° ↕{sh.Pitch:0}° ↻{sh.Rotate:0}°";
         }
 
         private void UpdateFaceBtn()

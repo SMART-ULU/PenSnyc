@@ -4,6 +4,16 @@ Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
   Versiya tək yerdə — VERSION faylında saxlanır: node scripts/bump-version.js 9.4.1
   main-ə düşən hər yeni versiya avtomatik GitHub Releases səhifəsində yayımlanır.
 
+v9.8.3  (2026-12) — 3D fiqurları fəzada fırlatmaq (Windows + Android)
+  • 3D fiqurlar (kub, silindr, piramida, konus, sfera, prizma) artıq 6 istiqamətdə 360° fırlanır:
+    sola / sağa, yuxarı / aşağı, saat əqrəbi üzrə / əksinə.
+  • Fiqurun altındakı mavi "3D" tutacağını dartın: sağa-sola — fırlanma sağa-sola,
+    yuxarı-aşağı — yuxarı-aşağı (15°-yə yüngül yapışma). Yuxarıdakı ↻ — müstəvidə dönmə.
+  • Düymələr: Windows-da fiqur panelində ⬅ ➡ ⬆ ⬇ ⟲ ⟳ (hər basış 15°) və bucaq göstəricisi
+    (↔ ↕ ↻). Android-də seçim panelində 🧊 düyməsi. "0°" hamısını sıfırlayır.
+  • Arxada qalan tillər avtomatik qırıq xətlə çəkilir; üz rəngləmə fırlanmış fiqurda da işləyir.
+  • Fırlatma bucaqları layihə faylında (.pensync) saxlanır, Windows ↔ Android ortaqdır.
+
 v9.8.2  (2026-12) — Windows: fiquru lövhədə əllə fırlatmaq (↻ tutacağı)
   • Seçilmiş fiqurun üstündə sarı ↻ tutacağı çıxır — mausla/qələmlə tutub
     fiquru fəza fiquru kimi 360° (sağa/sola/yuxarı/aşağı) sərbəst fırlat.

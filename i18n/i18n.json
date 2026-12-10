@@ -457,7 +457,17 @@
   "🟩 Yaşıl": "🟩 Green",
   "🧹 Pozan": "🧹 Eraser",
   "🧽 Səhifəni təmizlə": "🧽 Clear page",
-  "🪟  Şəffaf (ekranın üstündə yaz)": "🪟  Transparent (write over the screen)"
+  "🪟  Şəffaf (ekranın üstündə yaz)": "🪟  Transparent (write over the screen)",
+  "Sola fırlat (15°)": "Rotate left (15°)",
+  "Sağa fırlat (15°)": "Rotate right (15°)",
+  "Yuxarı fırlat (15°)": "Rotate up (15°)",
+  "Aşağı fırlat (15°)": "Rotate down (15°)",
+  "Saat əqrəbinin əksinə (15°)": "Counter-clockwise (15°)",
+  "Saat əqrəbi istiqamətində (15°)": "Clockwise (15°)",
+  "Fırlatmanı sıfırla": "Reset rotation",
+  "3D fırlat: sola/sağa, yuxarı/aşağı, saat əqrəbi üzrə": "3D rotate: left/right, up/down, clockwise",
+  "Dönmə və əyilimi sıfırla (3D fırlatma da)": "Reset rotation and skew (incl. 3D)",
+  "Sola-sağa / yuxarı-aşağı / müstəvidə dönmə": "Left-right / up-down / in-plane rotation"
  },
  "ru": {
   "(cari)": "(текущая)",
@@ -917,6 +927,16 @@
   "🟩 Yaşıl": "🟩 Зелёная",
   "🧹 Pozan": "🧹 Ластик",
   "🧽 Səhifəni təmizlə": "🧽 Очистить страницу",
-  "🪟  Şəffaf (ekranın üstündə yaz)": "🪟  Прозрачная (писать поверх экрана)"
+  "🪟  Şəffaf (ekranın üstündə yaz)": "🪟  Прозрачная (писать поверх экрана)",
+  "Sola fırlat (15°)": "Повернуть влево (15°)",
+  "Sağa fırlat (15°)": "Повернуть вправо (15°)",
+  "Yuxarı fırlat (15°)": "Повернуть вверх (15°)",
+  "Aşağı fırlat (15°)": "Повернуть вниз (15°)",
+  "Saat əqrəbinin əksinə (15°)": "Против часовой стрелки (15°)",
+  "Saat əqrəbi istiqamətində (15°)": "По часовой стрелке (15°)",
+  "Fırlatmanı sıfırla": "Сбросить поворот",
+  "3D fırlat: sola/sağa, yuxarı/aşağı, saat əqrəbi üzrə": "3D поворот: влево/вправо, вверх/вниз, по часовой",
+  "Dönmə və əyilimi sıfırla (3D fırlatma da)": "Сбросить поворот и наклон (вкл. 3D)",
+  "Sola-sağa / yuxarı-aşağı / müstəvidə dönmə": "Влево-вправо / вверх-вниз / поворот в плоскости"
  }
 }
