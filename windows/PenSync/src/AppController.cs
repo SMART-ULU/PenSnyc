@@ -47,13 +47,18 @@ namespace PenSync
             Board.HoldToLine = Settings.HoldToLine;
             Board.Recognize = Settings.Recognize;
             Board.GridSnapEnabled = Settings.GridSnap;
+            Board.EraserSize = Settings.EraserSize;
+            Board.EraseWholeStroke = Settings.EraseMode == 1;
+            Board.BgScale = Settings.BgScale;
+            try { if (!string.IsNullOrEmpty(Settings.BgColor)) Board.BgColor = (Color)ColorConverter.ConvertFromString(Settings.BgColor); } catch { }
             Board.StrokeCollectedHook = s => { if (Settings.RulerSnap) Overlay.SnapStrokeToRuler(s); };
             Board.StateChanged += () => Toolbar?.Refresh();
             Board.OcrRegionSelected += r => _ = RunOcrAsync(r);
 
             Overlay = new OverlayWindow(Board);
             Overlay.PreviewKeyDown += (s, e) => HandleKey(e);
-            Overlay.Activated += (s, e) => { if (_dock != null) Native.BringTopmost(_dock); if (!DesktopMode) Native.SetClickThrough(Overlay, false); };
+            Overlay.Activated += (s, e) => { if (_dock != null) Native.BringTopmost(_dock); if (!DesktopMode) Native.SetClickThrough(Overlay, false); if (Settings.YieldToOtherApps) RestoreTopmost(); };
+            Overlay.Deactivated += (s, e) => YieldIfEnabled();
             // Lövhəyə toxunanda açıq rəng paneli bağlanır, amma toxunuş "udulmur" — xətt dərhal çəkilir
             Overlay.PreviewMouseDown += (s, e) => Toolbar?.CloseColorPanel();
             Overlay.PreviewStylusDown += (s, e) => Toolbar?.CloseColorPanel();
@@ -67,6 +72,8 @@ namespace PenSync
 
             Toolbar = new ToolbarWindow(this) { Owner = Overlay };
             Toolbar.SizeChanged += (s, e) => ClampToolbar();
+            Toolbar.Activated += (s, e) => { if (Settings.YieldToOtherApps) RestoreTopmost(); };
+            Toolbar.Deactivated += (s, e) => YieldIfEnabled();
             _strip = new PageStripWindow(this) { Owner = Overlay };
             Board.StateChanged += () => _strip?.ScheduleRefresh();
 
@@ -238,13 +245,42 @@ namespace PenSync
             Toolbar?.Refresh();
         }
 
+        // Başqa proqram aktiv olanda PenSync "həmişə üstdə"dən çıxır (istəyə bağlı — Settings.YieldToOtherApps)
+        private bool IsOurWindow(IntPtr h)
+        {
+            if (h == IntPtr.Zero) return false;
+            foreach (var w in new Window[] { Overlay, Toolbar, _dock, _strip, _timer })
+                if (w != null && Native.Hwnd(w) == h) return true;
+            return false;
+        }
+        private void YieldIfEnabled()
+        {
+            if (!Settings.YieldToOtherApps || Overlay == null) return;
+            // Deaktivləşmədən sonra ön plandakı pəncərə dəqiqləşsin deyə bir az gözləyirik
+            Overlay.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!Settings.YieldToOtherApps) return;
+                if (IsOurWindow(Native.GetForegroundWindow())) return;   // öz pəncərəmizə keçdiksə qalırıq
+                Native.SetNotTopmost(Overlay);
+                if (Toolbar != null) Native.SetNotTopmost(Toolbar);
+                if (_dock != null) Native.SetNotTopmost(_dock);
+            }), System.Windows.Threading.DispatcherPriority.Background);
+        }
+        private void RestoreTopmost()
+        {
+            if (Overlay != null && Overlay.IsVisible) Native.BringTopmost(Overlay);
+            if (Toolbar != null && Toolbar.IsVisible) Native.BringTopmost(Toolbar);
+            if (_dock != null && _dock.IsVisible) Native.BringTopmost(_dock);
+        }
+        public void ApplyYieldSetting() { if (!Settings.YieldToOtherApps) RestoreTopmost(); }
+
         // ==================================================================
         // Alətlər
         // ==================================================================
-        public void SetTool(Tool t, string shape = null)
+        public void SetTool(Tool t, string shape = null, string icon = null)
         {
             if (DesktopMode) SetDesktopMode(false);
-            Board.SetTool(t, shape);
+            Board.SetTool(t, shape, icon);
             Toolbar.Refresh();
             Toolbar.UpdateSelectionPanels();
         }
@@ -484,6 +520,34 @@ namespace PenSync
             Toast("Proyektor rejimi: ikinci ekranda yalnız lövhə görünür ✔");
         }
 
+        // ---- Rəy bildir: poçt proqramı açılır, versiya və sistem məlumatı avtomatik yazılır
+        public void SendFeedback()
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(AppInfo.FeedbackEmail, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
+            {
+                Info("Rəy ünvanı hələ təyin edilməyib.", "Rəy bildir");
+                return;
+            }
+            string body = string.Join("\r\n", new[]
+            {
+                "", "", "---",
+                $"PenSync v{AppInfo.Version} (Windows)",
+                $"Dil: {Lang.Current}",
+                $"Sistem: {Environment.OSVersion.VersionString} ({(Environment.Is64BitOperatingSystem ? "64" : "32")}-bit)",
+                $"Ekran: {SystemParameters.PrimaryScreenWidth}×{SystemParameters.PrimaryScreenHeight}, virtual: {SystemParameters.VirtualScreenWidth}×{SystemParameters.VirtualScreenHeight}",
+            });
+            string subject = $"PenSync v{AppInfo.Version} — {Lang.T("Rəy")}";
+            string mail = $"mailto:{AppInfo.FeedbackEmail}?subject={Uri.EscapeDataString(subject)}&body={Uri.EscapeDataString(body)}";
+            try
+            {
+                if (AppInfo.FeedbackForm.StartsWith("https://") && Confirm("Təklif formasını açmaq istəyirsiniz?\n(Xeyr — e-poçt ilə yazmaq)"))
+                    Process.Start(new ProcessStartInfo(AppInfo.FeedbackForm) { UseShellExecute = true });
+                else
+                    Process.Start(new ProcessStartInfo(mail) { UseShellExecute = true });
+            }
+            catch (Exception ex) { ShowError(ex, $"Poçt proqramı açılmadı. Rəyinizi bu ünvana yazın: {AppInfo.FeedbackEmail}"); }
+        }
+
         // ---- Yeniləmə yoxlaması (GitHub Releases)
         public async Task CheckUpdateAsync(bool manual)
         {
@@ -545,9 +609,9 @@ namespace PenSync
             catch (Exception ex) { Info("İfadədə xəta: " + ex.Message, "Funksiya qrafiki"); return; }
             if (DesktopMode) SetDesktopMode(false);
             var sh = new ShapeElement();
-            sh.SetState(new ShapeState { Kind = "Funksiya qrafiki", Width = 440, Height = 330, Depth = 70, Color = Board.Color.ToString(), Thickness = 3, Expr = expr, XRange = 10 });
+            sh.SetState(new ShapeState { Kind = "Funksiya qrafiki", Width = 560, Height = 414, Depth = 70, Color = Board.Color.ToString(), Thickness = 3, Expr = expr, XRange = 10 });
             var gc = Board.ViewCenter();
-            Board.AddElement(sh, gc.X - 220, gc.Y - 165);
+            Board.AddElement(sh, gc.X - 280, gc.Y - 207);
             Board.SetTool(Tool.Select);
             Board.Ink.Select(new UIElement[] { sh });
             Toolbar.Refresh();
@@ -572,6 +636,7 @@ namespace PenSync
 
         public void ToggleRuler()
         {
+            if (!License.Allowed) { License.ShowPanel(Lang.T("Xətkeş")); return; }
             var r = Overlay.Ruler;
             if (r.Visibility == Visibility.Visible) r.Visibility = Visibility.Collapsed;
             else
@@ -590,6 +655,14 @@ namespace PenSync
         public void SetBackground(BgMode m)
         {
             if (DesktopMode) SetDesktopMode(false);
+            // Lövhə növü seçiləndə əl ilə seçilmiş fon rəngi sıfırlanır — "Ağ lövhə" həmişə ağ olsun
+            if (!string.IsNullOrEmpty(Settings.BgColor) || Board.BgColor.HasValue)
+            {
+                Settings.BgColor = "";
+                Settings.Save();
+                Board.BgColor = null;
+                Board.RefreshBackground();
+            }
             Board.SetBackground(m);
         }
 
@@ -708,6 +781,7 @@ namespace PenSync
         // ==================================================================
         public async void Snip()
         {
+            if (!License.Allowed) { License.ShowPanel(Lang.T("Ekran kəsmə")); return; }
             try
             {
                 if (DesktopMode) SetDesktopMode(false);
@@ -965,6 +1039,7 @@ namespace PenSync
         // ==================================================================
         public void ToggleRecording()
         {
+            if (_rec == null && !License.Allowed) { License.ShowPanel(Lang.T("Video izah")); return; }
             if (_rec == null) StartRecording();
             else _ = StopRecordingAsync(true);
         }
@@ -1162,7 +1237,7 @@ namespace PenSync
                 case Key.P: SetTool(Tool.Pen); break;
                 case Key.M: SetTool(Tool.Marker); break;
                 case Key.E: SetTool(Tool.Eraser); break;
-                case Key.T: SetTool(Tool.Text); break;
+                case Key.T: if (License.Allowed) SetTool(Tool.Text); else License.ShowPanel(Lang.T("Mətn və qeydlər")); break;
                 case Key.S: SetTool(Tool.Select); break;
                 case Key.R: ToggleRuler(); break;
                 case Key.OemOpenBrackets: ChangeThickness(-1); break;

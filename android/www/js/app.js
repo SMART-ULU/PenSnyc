@@ -1,15 +1,28 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.3.2';
+  const VERSION = '9.8.6';
   // GitHub Actions yığım zamanı bu yeri reponun adı ilə əvəz edir (owner/repo)
   const UPDATE_REPO = '__PENSYNC_REPO__';
+  // Play Store yığımında CI bu yeri 'play' ilə əvəz edir: GitHub yeniləmə yoxlaması sönür, "Qiymətləndir" görünür
+  const STORE = '__PENSYNC_STORE__';
+  const IS_PLAY = STORE === 'play';
+  const APP_ID = 'az.pensync.app';
+  // Rəylər bu ünvana gəlir (boşdursa düymə xəbərdarlıq göstərir)
+  const FEEDBACK_EMAIL = 'lbagirov83@gmail.com';
+  // İstəyə görə: Google Form linki (boşdursa "Təklif forması" düyməsi gizlənir)
+  const FEEDBACK_FORM = '';
   const T = window.T || (s => s);
   const $ = s => document.querySelector(s);
   const $$ = s => Array.from(document.querySelectorAll(s));
   const cap = window.Capacitor;
   const isNative = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
   const Plug = (cap && cap.Plugins) || {};
+
+  // Lisenziya: 90 günlük sınaq bitəndə premium funksiyalar açar istəyir (license.js).
+  // gate(fn) — sınaq/lisenziya varsa fn işləyir, yoxsa lisenziya paneli açılır.
+  const LIC = window.LICENSE || { allowed: () => true, lock() { } };
+  const gate = (fn, label) => (...a) => LIC.allowed() ? fn(...a) : LIC.lock(label);
 
   const PALETTE = ['#FF3B30', '#FF9500', '#FFCC00', '#34C759', '#00C7BE', '#007AFF', '#5856D6', '#AF52DE', '#FF2D55', '#8B5A2B', '#111111', '#FFFFFF',
     '#FF8A80', '#FFD180', '#FFF59D', '#B9F6CA', '#A7FFEB', '#82B1FF', '#B388FF', '#F8BBD0', '#D7CCC8', '#8E8E93', '#3A3A3C', '#1E3A5F'];
@@ -23,7 +36,7 @@
 
   // ------------------------------------------------------------------ ayarlar
   const loadJSON = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (_) { return {}; } };
-  const S = Object.assign({ collapsed: false, color: '#FF3B30', size: 4, angles: true, penOnly: false, snap: true, online: true, mic: true, bottom: false, large: false, strip: false, brush: 'pen', opacity: 1, recent: [], hold: true, recognize: false, gridSnap: true, lang: 'az', lastUpdateCheck: 0 }, loadJSON('pensync.settings'));
+  const S = Object.assign({ collapsed: false, color: '#FF3B30', size: 4, eraserSize: 24, bgScale: 1, angles: true, penOnly: false, snap: true, online: true, mic: true, bottom: false, large: false, strip: false, brush: 'pen', opacity: 1, recent: [], hold: true, recognize: false, gridSnap: true, lang: 'az', lastUpdateCheck: 0, toolbarHidden: [], toolbarOrder: [] }, loadJSON('pensync.settings'));
   const saveSettings = () => { try { localStorage.setItem('pensync.settings', JSON.stringify(S)); } catch (_) { } };
 
   // ------------------------------------------------------------------ model
@@ -34,7 +47,8 @@
   let pi = 0;
   const page = () => pages[pi];
 
-  let tool = 'pen', pendingShape = null, eraseWhole = false, eraseArea = false;
+  let tool = 'pen', pendingShape = null, pendingIcon = null, eraseWhole = false, eraseArea = false;
+  let faceMode = false;   // 3D üzü lövhədə toxunub rəngləmə rejimi
   let lasso = null; // sahə pozanı: dünya koordinatlarında nöqtələr
   let selection = new Set();
   const view = { s: 1, x: 0, y: 0 };
@@ -59,24 +73,36 @@
   const toScreen = (wx, wy) => ({ x: wx * view.s + view.x, y: wy * view.s + view.y });
 
   // ------------------------------------------------------------------ çəkmə
-  function drawBackground(c, bg, w, h, v) {
+  // bg rəngdən xətt/nöqtə rəngi (açıq fonda tünd, tünd fonda açıq)
+  function lineColorFor(hex, alpha) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+    let lum = 1;
+    if (m) { const n = parseInt(m[1], 16); lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; }
+    return lum < 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(40,90,140,${alpha})`;
+  }
+  function drawBackground(c, bg, w, h, v, bgColor) {
     c.save();
     c.setTransform(1, 0, 0, 1, 0, 0);
     const k = c.canvas.width / w; // piksel/CSS
     c.scale(k, k);
-    if (drawTemplateBg(c, bg, w, h, v)) { c.restore(); return; }
+    const scale = S.bgScale || 1;
+    if (drawTemplateBg(c, bg, w, h, v, scale)) {
+      if (bgColor) { c.globalCompositeOperation = 'multiply'; c.fillStyle = bgColor; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'source-over'; }
+      c.restore(); return;
+    }
     const colors = { white: '#ffffff', black: '#181818', chalk: '#1E3A2F', grid: '#ffffff', lined: '#ffffff', dots: '#ffffff' };
-    c.fillStyle = colors[bg] || '#ffffff';
+    const fill = bgColor || colors[bg] || '#ffffff';
+    c.fillStyle = fill;
     c.fillRect(0, 0, w, h);
     if (bg === 'grid' || bg === 'lined' || bg === 'dots') {
-      const step = (bg === 'lined' ? 32 : 25) * v.s;
+      const step = (bg === 'lined' ? 32 : 25) * scale * v.s;
       if (step > 4) {
         const ox = ((v.x % step) + step) % step, oy = ((v.y % step) + step) % step;
         if (bg === 'dots') {
-          c.fillStyle = '#9AA5B1';
+          c.fillStyle = bgColor ? lineColorFor(fill, 0.55) : '#9AA5B1';
           for (let x = ox; x < w; x += step) for (let y = oy; y < h; y += step) { c.beginPath(); c.arc(x, y, 1.3, 0, 7); c.fill(); }
         } else {
-          c.strokeStyle = bg === 'grid' ? '#BFDBF5' : '#9CC9F0'; c.lineWidth = bg === 'grid' ? 0.8 : 1;
+          c.strokeStyle = bgColor ? lineColorFor(fill, 0.45) : (bg === 'grid' ? '#BFDBF5' : '#9CC9F0'); c.lineWidth = bg === 'grid' ? 0.8 : 1;
           c.beginPath();
           for (let y = oy; y < h; y += step) { c.moveTo(0, y + 0.5); c.lineTo(w, y + 0.5); }
           if (bg === 'grid') for (let x = ox; x < w; x += step) { c.moveTo(x + 0.5, 0); c.lineTo(x + 0.5, h); }
@@ -208,7 +234,7 @@
   }
 
   function renderPageTo(c, pg, w, h, v, scale) {
-    drawBackground(c, pg.bg, w, h, v);
+    drawBackground(c, pg.bg, w, h, v, pg.bgColor);
     c.save();
     c.setTransform(scale * v.s, 0, 0, scale * v.s, scale * v.x, scale * v.y);
     for (const it of pg.items) drawItem(c, it);
@@ -273,7 +299,17 @@
       if (hs.rotate) {
         ctx.beginPath(); ctx.moveTo(a.x + w / 2, a.y - 4); ctx.lineTo(hs.rotate.x, hs.rotate.y); ctx.stroke();
         ctx.fillStyle = '#FFD700'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.arc(hs.rotate.x, hs.rotate.y, 9, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(hs.rotate.x, hs.rotate.y, 13, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#000'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('↻', hs.rotate.x, hs.rotate.y + 1); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      }
+      if (hs.rot3d) {
+        ctx.strokeStyle = '#1E90FF'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(a.x + w / 2, a.y + h + 4); ctx.lineTo(hs.rot3d.x, hs.rot3d.y); ctx.stroke();
+        ctx.fillStyle = '#00BFFF'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(hs.rot3d.x, hs.rot3d.y, 14, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#000'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('3D', hs.rot3d.x, hs.rot3d.y + 1); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
       }
     }
     if (lasers.length) {
@@ -397,11 +433,12 @@
   }
 
   // ------------------------------------------------------------------ geri al
-  const snapshot = () => ({ items: page().items, bg: page().bg });
+  const snapshot = () => ({ items: page().items, bg: page().bg, bgColor: page().bgColor });
+  function restoreSnap(p, s) { p.items = s.items; p.bg = s.bg; if (s.bgColor) p.bgColor = s.bgColor; else delete p.bgColor; cacheDirty = true; }
 
   function pushUndo(snap) {
     const p = page();
-    if (snap.items === p.items && snap.bg === p.bg) return;
+    if (snap.items === p.items && snap.bg === p.bg && snap.bgColor === p.bgColor) return;
     p.undo.push(snap);
     if (p.undo.length > 150) p.undo.shift();
     p.redo = [];
@@ -443,7 +480,7 @@
     if (!p.undo.length) return;
     p.redo.push(snapshot());
     const s = p.undo.pop();
-    p.items = s.items; p.bg = s.bg;
+    restoreSnap(p, s);
     selection.clear();
     changed();
   }
@@ -453,7 +490,7 @@
     if (!p.redo.length) return;
     p.undo.push(snapshot());
     const s = p.redo.pop();
-    p.items = s.items; p.bg = s.bg;
+    restoreSnap(p, s);
     selection.clear();
     changed();
   }
@@ -472,12 +509,14 @@
     const one = selection.size === 1 ? selectedItems()[0] : null;
     return {
       resize: { x: a.x + w + 4, y: a.y + h + 4 },
-      rotate: one && one.type === 'shape' ? { x: a.x + w / 2, y: a.y - 34 } : null
+      rotate: one && one.type === 'shape' ? { x: a.x + w / 2, y: a.y - 34 } : null,
+      // 3D tutacaq: fiqurun altında — dartdıqca fiqur fəzada (sola/sağa, yuxarı/aşağı) fırlanır
+      rot3d: one && one.type === 'shape' && is3D(one.kind) ? { x: a.x + w / 2, y: a.y + h + 34 } : null
     };
   }
 
   // ------------------------------------------------------------------ pozan
-  const eraserRadius = () => Math.max(12, S.size * 3);
+  const eraserRadius = () => Math.max(6, S.eraserSize || 24);
 
   /** Seyrək nöqtələrin arasını doldurur ki, pozan xəttin ortasından da kəsə bilsin. */
   function resample(p, step) {
@@ -593,7 +632,7 @@
 
   function cancelAction() {
     if (!action) return;
-    if (actionSnap) { page().items = actionSnap.items; page().bg = actionSnap.bg; }
+    if (actionSnap) restoreSnap(page(), actionSnap);
     live = null; boxRect = null; action = null; actionSnap = null;
     cacheDirty = true; render();
   }
@@ -663,9 +702,21 @@
             action = { kind: 'resize', id: e.pointerId, b: sb, orig: selectedItems() };
             break;
           }
-          if (hs.rotate && Math.hypot(e.clientX - hs.rotate.x, e.clientY - hs.rotate.y) < 22) {
+          if (hs.rot3d && Math.hypot(e.clientX - hs.rot3d.x, e.clientY - hs.rot3d.y) < 30) {
+            const it = selectedItems()[0];
+            action = { kind: 'rot3d', id: e.pointerId, item: it, sx: e.clientX, sy: e.clientY, yaw0: it.yaw || 0, pitch0: it.pitch || 0 };
+            break;
+          }
+          if (hs.rotate && Math.hypot(e.clientX - hs.rotate.x, e.clientY - hs.rotate.y) < 30) {
             action = { kind: 'rotate', id: e.pointerId, item: selectedItems()[0] };
             break;
+          }
+        }
+        if (faceMode) {
+          const fs = selectedShape();
+          if (fs && is3D(fs.kind)) {
+            const fid = faceHitAt(fs, w.x, w.y);
+            if (fid) { mutate(() => setItems(page().items.map(it => it.id === fs.id ? colorFace(it, fid) : it))); break; }
           }
         }
         const hit = topItemAt(w.x, w.y, 8 / view.s);
@@ -692,6 +743,11 @@
         w.x = g.x; w.y = g.y;
         live = { type: 'shape', id: nextId++, kind: pendingShape, x: w.x, y: w.y, w: 1, h: 1, depth: 70, rot: 0, skew: 0, color: S.color, size: S.size, flipX: false, flipY: false, fill: false };
         if (pendingShape === 'Saat siferblatı') live.time = '10:10';
+        if (pendingShape === 'İkon') {
+          live.icon = pendingIcon;
+          const lq = ICON_BY_ID[pendingIcon] && ICON_BY_ID[pendingIcon].liquid;
+          if (lq) { live.liqLevel = lq.level != null ? lq.level : 0.5; live.liqColor = lq.color; }
+        }
         action = { kind: 'shape', id: e.pointerId, start: w };
         break;
       }
@@ -776,11 +832,22 @@
         cacheDirty = true;
         break;
       }
+      case 'rot3d': {
+        // Sağa-sola dartmaq — sola/sağa, yuxarı-aşağı — yuxarı/aşağı fırlanma (360°)
+        const snap = a => { a = Math.round(a); const m = ((a % 15) + 15) % 15; return (m < 2 || m > 13) ? Math.round(a / 15) * 15 : a; };
+        const it = action.item;
+        const yaw = norm180(snap(action.yaw0 + (e.clientX - action.sx) * 0.6));
+        const pitch = norm180(snap(action.pitch0 + (e.clientY - action.sy) * 0.6));
+        setItems(actionSnap.items.map(x => x.id === it.id ? { ...x, yaw, pitch } : x));
+        cacheDirty = true;
+        break;
+      }
       case 'rotate': {
         const it = action.item, cx = it.x + it.w / 2, cy = it.y + it.h / 2;
         let ang = Math.round(Math.atan2(w.y - cy, w.x - cx) * 180 / Math.PI + 90);
         if (ang > 180) ang -= 360;
-        if (Math.abs(ang % 15) < 3 || Math.abs(ang % 15) > 12) ang = Math.round(ang / 15) * 15; // 15°-yə yapışma
+        // Sərbəst 360° döndərmə; yalnız 15°-lik işarələrə çox yaxın olanda yüngül yapışma
+        const m = ((ang % 15) + 15) % 15; if (m < 2 || m > 13) ang = Math.round(ang / 15) * 15;
         setItems(actionSnap.items.map(x => x.id === it.id ? { ...x, rot: ang } : x));
         cacheDirty = true;
         break;
@@ -827,11 +894,11 @@
 
   // ---- Şəbəkəyə yapışma
   function gridStep() {
-    const bg = page().bg;
+    const bg = page().bg, sc = S.bgScale || 1;
     if (!S.gridSnap) return 0;
-    if (bg === 'grid' || bg === 'dots') return 25;
-    if (bg === 'mm') return 96 / 25.4 * 5;
-    if (bg === 'iso') return 28;
+    if (bg === 'grid' || bg === 'dots') return 25 * sc;
+    if (bg === 'mm') return 96 / 25.4 * 5 * sc;
+    if (bg === 'iso') return 28 * sc;
     return 0;
   }
   function gridSnap(pt) {
@@ -893,7 +960,9 @@
         setItems([...page().items, s]);
         setTool('select');
         selection = new Set([s.id]);
-        openShapeProps();
+        faceMode = false;
+        updateUI();
+        toast('Fiquru əllə tənzimlə: künc = ölçü, ↻ = fırlat');
         break;
       }
       case 'lasso': {
@@ -963,6 +1032,7 @@
   function setTool(t, shape) {
     tool = t;
     pendingShape = t === 'shape' ? shape : null;
+    faceMode = false; hideMarksPop();
     if (t !== 'select') selection.clear();
     if (t !== 'eraser') eraserAt = null;
     board.style.cursor = t === 'text' || t === 'note' ? 'text' : t === 'select' ? 'default' : 'crosshair';
@@ -975,7 +1045,7 @@
     S.color = c;
     if (addRecent) { S.recent = [c, ...(S.recent || []).filter(x => x !== c)].slice(0, 10); }
     saveSettings();
-    if (tool === 'select' && selection.size) {
+    if (tool === 'select' && selection.size && !faceMode) {
       mutate(() => setItems(page().items.map(it => {
         if (!selection.has(it.id) || (it.type === 'text' && it.note) || it.type === 'image') return it;
         return { ...it, color: c };
@@ -1049,7 +1119,7 @@
   }
 
   // ------------------------------------------------------------------ şəkil
-  $('#btn-image').addEventListener('click', () => $('#file-image').click());
+  $('#btn-image').addEventListener('click', gate(() => $('#file-image').click(), T('Şəkil')));
   $('#file-image').addEventListener('change', async e => {
     const f = e.target.files && e.target.files[0];
     e.target.value = '';
@@ -1246,9 +1316,9 @@
   const jsonCache = new WeakMap();
   function pageJson(p) {
     const c = jsonCache.get(p);
-    if (c && c.items === p.items && c.bg === p.bg) return c.json;
-    const json = JSON.stringify({ bg: p.bg, items: p.items.map(({ id, ...rest }) => rest) });
-    jsonCache.set(p, { items: p.items, bg: p.bg, json });
+    if (c && c.items === p.items && c.bg === p.bg && c.bgColor === p.bgColor) return c.json;
+    const json = JSON.stringify({ bg: p.bg, bgColor: p.bgColor, items: p.items.map(({ id, ...rest }) => rest) });
+    jsonCache.set(p, { items: p.items, bg: p.bg, bgColor: p.bgColor, json });
     return json;
   }
   function serialize() {
@@ -1261,7 +1331,9 @@
     const fixColor = c => (typeof c === 'string' && /^#[0-9a-f]{8}$/i.test(c)) ? '#' + c.slice(3) : c;
     const ps = j.pages.map(p => {
       const items = (p.items || []).filter(it => it && it.type).map(it => ({ ...it, id: nextId++, color: fixColor(it.color) || '#111111', size: it.size || 4 }));
-      return { ...newPage(p.bg || 'white'), items };
+      const pg = { ...newPage(p.bg || 'white'), items };
+      if (p.bgColor) pg.bgColor = p.bgColor;
+      return pg;
     });
     pages = ps.length ? ps : [newPage()];
     pi = 0; selection.clear();
@@ -1482,10 +1554,17 @@
   function positionSelbar() {
     const bar = $('#selbar');
     const sb = action && (action.kind === 'move' || action.kind === 'resize' || action.kind === 'rotate') ? null : selectionBounds();
-    if (!sb) { bar.hidden = true; return; }
+    if (!sb) { bar.hidden = true; hideMarksPop(); if (faceMode) faceMode = false; return; }
     const items = selectedItems(), one = items.length === 1 ? items[0] : null;
+    const shp = one && one.type === 'shape' ? one : null;
     $('#sel-edit').hidden = !(one && (one.type === 'text' || one.kind === 'Funksiya qrafiki' || one.kind === 'Saat siferblatı'));
-    $('#sel-props').hidden = !(one && one.type === 'shape');
+    $('#sel-face').hidden = !(shp && is3D(shp.kind));
+    $('#sel-3d').hidden = !(shp && is3D(shp.kind));
+    $('#sel-marks').hidden = !(shp && markOptions(shp.kind).length);
+    $('#sel-liquid').hidden = !(shp && shp.kind === 'İkon' && ICON_BY_ID[shp.icon] && ICON_BY_ID[shp.icon].liquid);
+    $('#sel-fill').hidden = !shp;
+    $('#sel-flip').hidden = !shp;
+    $('#sel-face').classList.toggle('on', faceMode && !!shp);
     bar.hidden = false;
     const a = toScreen(sb.x, sb.y), bw = bar.offsetWidth || 220, bh = bar.offsetHeight || 48;
     let x = a.x + sb.w * view.s / 2 - bw / 2, y = a.y - bh - (one && one.type === 'shape' ? 52 : 14);
@@ -1521,19 +1600,98 @@
     toastTimer = setTimeout(() => { t.hidden = true; }, 2800);
   }
 
-  const SHEETS = ['sheet-color', 'sheet-shapes', 'sheet-shape-props', 'sheet-symbols', 'sheet-menu'];
+  const SHEETS = ['sheet-color', 'sheet-eraser', 'sheet-shapes', 'sheet-shape-props', 'sheet-symbols', 'sheet-menu', 'sheet-panel', 'sheet-license'];
   function closeSheets(ids = SHEETS) { ids.forEach(id => { $('#' + id).hidden = true; }); }
+
+  // Lisenziya: license.js-dəki funksiyaları runtime-da çağırmaq üçün açırıq
+  window.toast = toast; window.closeSheets = closeSheets; window.updateUI = updateUI;
   function toggleSheet(id) {
     const el = $('#' + id), open = el.hidden;
     closeSheets();
     el.hidden = !open;
     if (open && id === 'sheet-color') { drawSizePreview(); syncPicker(); }
+    if (open && id === 'sheet-eraser') { $('#er-size').value = S.eraserSize; $('#er-size-out').value = S.eraserSize; drawEraserPreview(); updateEraserModeUI(); }
+    if (open && id === 'sheet-menu') { syncBgColors(); }
+    if (open && id === 'sheet-panel') { buildPanelSheet(); }
   }
 
   // Fiqur ayarları
   let sliderSnap = null;
   const SP = { 'sp-w': 'w', 'sp-h': 'h', 'sp-d': 'depth', 'sp-r': 'rot', 'sp-k': 'skew', 'sp-t': 'size' };
   function selectedShape() { const it = selection.size === 1 ? selectedItems()[0] : null; return it && it.type === 'shape' ? it : null; }
+  // Dünya nöqtəsini fiqurun lokal koordinatına çevirib hansı üzə düşdüyünü tapır
+  function faceHitAt(s, wx, wy) {
+    const cx = s.w / 2, cy = s.h / 2;
+    const vx = wx - s.x - cx, vy = wy - s.y - cy;
+    const r = -(s.rot || 0) * Math.PI / 180, co = Math.cos(r), si = Math.sin(r);
+    return faceAtLocal(s, cx + (vx * co - vy * si), cy + (vx * si + vy * co));
+  }
+  function colorFace(it, fid) {
+    const faces = { ...(it.faces || {}) };
+    if (faces[fid] === S.color) delete faces[fid]; else faces[fid] = S.color;
+    return { ...it, faces };
+  }
+  function openMarksPop() {
+    const s = selectedShape(); if (!s) return;
+    const opts = markOptions(s.kind); if (!opts.length) return;
+    const pop = $('#marks-pop');
+    const active = new Set(s.marks || []);
+    pop.innerHTML = '';
+    for (const [id, label] of opts) {
+      const b = document.createElement('button');
+      b.textContent = (active.has(id) ? '✓ ' : '') + T(label);
+      b.className = active.has(id) ? 'on' : '';
+      b.addEventListener('click', () => {
+        const cur = selectedShape(); if (!cur) return;
+        const marks = new Set(cur.marks || []);
+        marks.has(id) ? marks.delete(id) : marks.add(id);
+        mutate(() => setItems(page().items.map(it => it.id === cur.id ? { ...it, marks: [...marks] } : it)));
+        openMarksPop();
+      });
+      pop.appendChild(b);
+    }
+    const bar = $('#selbar'), br = bar.getBoundingClientRect();
+    pop.hidden = false;
+    pop.style.left = Math.max(6, Math.min(W - (pop.offsetWidth || 150) - 6, br.left)) + 'px';
+    pop.style.top = (br.bottom + 6) + 'px';
+  }
+  /** 3D fırlatma düymələri: 6 istiqamət (hər basış 15°) + sıfırla. */
+  function openRot3dPop() {
+    const s = selectedShape(); if (!s || !is3D(s.kind)) return;
+    const pop = $('#marks-pop');
+    pop.innerHTML = '';
+    const step = (fn) => {
+      const cur = selectedShape(); if (!cur) return;
+      mutate(() => setItems(page().items.map(it => it.id === cur.id ? fn({ ...it }) : it)));
+      openRot3dPop();
+    };
+    const btns = [
+      ['⬅', 'Sola fırlat (15°)', it => { it.yaw = norm180((it.yaw || 0) - 15); return it; }],
+      ['➡', 'Sağa fırlat (15°)', it => { it.yaw = norm180((it.yaw || 0) + 15); return it; }],
+      ['⬆', 'Yuxarı fırlat (15°)', it => { it.pitch = norm180((it.pitch || 0) - 15); return it; }],
+      ['⬇', 'Aşağı fırlat (15°)', it => { it.pitch = norm180((it.pitch || 0) + 15); return it; }],
+      ['⟲', 'Saat əqrəbinin əksinə (15°)', it => { it.rot = norm180((it.rot || 0) - 15); return it; }],
+      ['⟳', 'Saat əqrəbi istiqamətində (15°)', it => { it.rot = norm180((it.rot || 0) + 15); return it; }],
+      ['0°', 'Fırlatmanı sıfırla', it => { it.yaw = 0; it.pitch = 0; it.rot = 0; return it; }],
+    ];
+    for (const [g, tip, fn] of btns) {
+      const b = document.createElement('button');
+      b.textContent = g; b.title = T(tip); b.setAttribute('aria-label', T(tip));
+      b.addEventListener('click', () => step(fn));
+      pop.appendChild(b);
+    }
+    const info = document.createElement('span');
+    info.className = 'rot3d-info';
+    info.textContent = `↔${Math.round(s.yaw || 0)}° ↕${Math.round(s.pitch || 0)}° ↻${Math.round(s.rot || 0)}°`;
+    pop.appendChild(info);
+    const bar = $('#selbar'), br = bar.getBoundingClientRect();
+    pop.hidden = false;
+    pop.style.left = Math.max(6, Math.min(W - (pop.offsetWidth || 300) - 6, br.left)) + 'px';
+    // Fiquru örtməsin: yer varsa seçim panelinin üstündə, yoxsa altında
+    const ph = pop.offsetHeight || 80;
+    pop.style.top = (br.top - ph - 6 > 60 ? br.top - ph - 6 : br.bottom + 6) + 'px';
+  }
+  function hideMarksPop() { const p = $('#marks-pop'); if (p) p.hidden = true; }
   function openShapeProps() { if (!selectedShape()) return; closeSheets(); $('#sheet-shape-props').hidden = false; loadShapeProps(); }
   function loadShapeProps() {
     const s = selectedShape();
@@ -1546,6 +1704,22 @@
     }
     $('#sp-d-row').hidden = !is3D(s.kind);
     $('#sp-fill').checked = !!s.fill;
+    // Maye idarəetməsi — yalnız mayesi olan qab ikonlarında
+    const lq = s.kind === 'İkon' && ICON_BY_ID[s.icon] ? ICON_BY_ID[s.icon].liquid : null;
+    $('#sp-liquid').hidden = !lq;
+    if (lq) {
+      const lvl = Math.round((s.liqLevel != null ? s.liqLevel : (lq.level != null ? lq.level : 0.5)) * 100);
+      $('#sp-liq').value = lvl; $('#sp-liq').nextElementSibling.value = lvl + '%';
+      const cur = s.liqColor || lq.color, box = $('#sp-liq-colors');
+      box.innerHTML = '';
+      for (const c of LIQUID_COLORS) {
+        const b = document.createElement('button');
+        b.className = 'sw' + (c.toLowerCase() === cur.toLowerCase() ? ' active' : '');
+        b.style.background = c; b.dataset.c = c; b.title = c;
+        b.addEventListener('click', () => { patchShape({ liqColor: c }, true); loadShapeProps(); });
+        box.appendChild(b);
+      }
+    }
   }
   function patchShape(patch, final) {
     const s = selectedShape();
@@ -1565,6 +1739,12 @@
     el.addEventListener('change', () => patchShape({}, true));
   }
   $('#sp-fill').addEventListener('change', e => patchShape({ fill: e.target.checked }, true));
+  const LIQUID_COLORS = ['#4FC3F7', '#4DD0E1', '#81C784', '#AED581', '#FFF176', '#FFB74D', '#FF8A65', '#E57373', '#F06292', '#BA68C8', '#9575CD', '#90A4AE'];
+  $('#sp-liq').addEventListener('input', e => {
+    const v = +e.target.value; e.target.nextElementSibling.value = v + '%';
+    patchShape({ liqLevel: v / 100 }, false);
+  });
+  $('#sp-liq').addEventListener('change', () => patchShape({}, true));
   $('#sp-reset').addEventListener('click', () => { patchShape({ rot: 0, skew: 0 }, true); loadShapeProps(); });
   $('#sp-done').addEventListener('click', () => { selection.clear(); $('#sheet-shape-props').hidden = true; updateUI(); render(); });
 
@@ -1594,19 +1774,23 @@
       toast('💧 Rəngini götürmək istədiyiniz yerə toxunun');
     });
     setupPicker();
-    $('#btn-graph').addEventListener('click', () => {
+    $('#btn-graph').addEventListener('click', gate(() => {
       closeSheets();
       openPrompt('Funksiya: y =  (məs. x^2 - 3, sin(x), 2x+1, sqrt(x))', 'x^2 - 3', v => {
         try { compileExpr(v); } catch (e) { toast('İfadədə xəta: ' + e.message); return; }
-        const c = viewCenter(), w = 420, h = 320;
+        const c = viewCenter(), w = Math.min(560, W * 0.72), h = w * 0.74;
         const it = { type: 'shape', kind: 'Funksiya qrafiki', id: nextId++, x: c.x - w / 2, y: c.y - h / 2, w, h, expr: v, xr: 10, color: S.color, size: 3, rot: 0, skew: 0, depth: 0, flipX: false, flipY: false, fill: false };
         mutate(() => setItems([...page().items, it]));
         setTool('select'); selection = new Set([it.id]); updateUI(); render();
       });
-    });
-    $('#btn-spot').addEventListener('click', cycleCover);
-    $('#btn-timer').addEventListener('click', () => { $('#timer').hidden = !$('#timer').hidden; if (!$('#timer').hidden && !timer.total && timer.mode === 'down') setTimer(5); });
+    }, T('Funksiya qrafiki')));
+    $('#btn-spot').addEventListener('click', gate(cycleCover, T('Spotlight və pərdə')));
+    $('#btn-timer').addEventListener('click', gate(() => { $('#timer').hidden = !$('#timer').hidden; if (!$('#timer').hidden && !timer.total && timer.mode === 'down') setTimer(5); }, T('Taymer')));
     setupTimer();
+    setupEraserSheet();
+    setupBgControls();
+    setupPanelSheet();
+    applyToolbar();
     const sw = $('#swatches');
     for (const c of PALETTE) {
       const b = document.createElement('button');
@@ -1625,8 +1809,45 @@
     $('#size-range').addEventListener('change', () => { if (sliderSnap) { pushUndo(sliderSnap); sliderSnap = null; changed(); } });
 
     const mk = (parent, label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.addEventListener('click', fn); parent.appendChild(b); return b; };
-    for (const k of KINDS_2D) mk($('#kinds-2d'), T(k), () => { setTool('shape', k); closeSheets(); toast(`${T(k)}: ${T('lövhədə dartın')}`); });
-    for (const k of KINDS_3D) mk($('#kinds-3d'), T(k), () => { setTool('shape', k); closeSheets(); toast(`${T(k)}: ${T('lövhədə dartın')}`); });
+    const pickShape = k => { if (tool === 'shape' && pendingShape === k) { setTool('pen'); closeSheets(); return; } setTool('shape', k); closeSheets(); toast(`${T(k)}: ${T('lövhədə dartın')}`); };
+    for (const k of KINDS_2D) mk($('#kinds-2d'), T(k), () => pickShape(k));
+    for (const k of KINDS_3D) mk($('#kinds-3d'), T(k), () => pickShape(k));
+
+    // Fən ikonları paneli — hər fən öz bölməsində, kiçik SVG önizləmə ilə
+    const iconSVG = (ic) => {
+      let s = `<svg viewBox="0 0 ${ic.vb[0]} ${ic.vb[1]}" width="30" height="30" style="pointer-events:none">`;
+      if (ic.liquid) {
+        const lq = ic.liquid, lvl = lq.level != null ? lq.level : 0.5, clipY = lq.bottom - lvl * (lq.bottom - lq.top);
+        s += `<clipPath id="lq-${ic.id}"><rect x="0" y="${clipY}" width="${ic.vb[0]}" height="${ic.vb[1]}"/></clipPath>`;
+        s += `<path d="${lq.d}" fill="${lq.color}" clip-path="url(#lq-${ic.id})"/>`;
+      }
+      for (const pa of ic.p) {
+        s += `<path d="${pa.d}"`;
+        s += ` fill="${pa.f || 'none'}"`;
+        if (pa.s) s += ` stroke="${pa.s}" stroke-width="${pa.w || 3}"`;
+        s += ` stroke-linejoin="round" stroke-linecap="round"/>`;
+      }
+      return s + '</svg>';
+    };
+    const pickIcon = (id) => {
+      if (tool === 'shape' && pendingShape === 'İkon' && pendingIcon === id) { setTool('pen'); closeSheets(); return; }
+      pendingIcon = id; setTool('shape', 'İkon'); pendingIcon = id;
+      closeSheets(); toast(`${T(ICON_BY_ID[id].name)}: ${T('lövhədə dartın')}`);
+    };
+    const iconWrap = $('#icon-subjects');
+    if (iconWrap) for (const sub of ICON_SUBJECTS) {
+      const list = ICON_LIB[sub.key] || [];
+      if (!list.length) continue;
+      const h = document.createElement('h5'); h.textContent = sub.label; h.className = 'icon-sub'; iconWrap.appendChild(h);
+      const g = document.createElement('div'); g.className = 'grid icon-grid'; iconWrap.appendChild(g);
+      for (const ic of list) {
+        const b = document.createElement('button');
+        b.className = 'icon-btn'; b.title = ic.name;
+        b.innerHTML = iconSVG(ic) + `<span>${ic.name}</span>`;
+        b.addEventListener('click', () => pickIcon(ic.id));
+        g.appendChild(b);
+      }
+    }
 
     const tabs = $('#sym-tabs'), grid = $('#sym-grid');
     const loadSyms = (i) => {
@@ -1638,21 +1859,19 @@
     loadSyms(0);
 
     for (const [id, label] of BGS) {
-      const b = mk($('#bg-grid'), T(label), () => mutate(() => { page().bg = id; }));
+      // Lövhə növü seçiləndə əl ilə seçilmiş fon rəngi sıfırlanır — "Ağ lövhə" həmişə ağ olsun
+      const b = mk($('#bg-grid'), T(label), () => { mutate(() => { page().bg = id; delete page().bgColor; }); cacheDirty = true; syncBgColors(); });
       b.dataset.bg = id;
     }
 
     $$('.tb[data-tool]').forEach(b => b.addEventListener('click', () => {
       const t = b.dataset.tool;
-      if (t === 'eraser' && tool === 'eraser') {
-        if (!eraseWhole && !eraseArea) { eraseWhole = true; toast('Pozan: bütöv xətt'); }
-        else if (eraseWhole) { eraseWhole = false; eraseArea = true; toast('Pozan: sahə — silmək istədiyiniz yeri dairəyə alın'); }
-        else { eraseArea = false; toast('Pozan: nöqtəvi'); }
-      }
+      if (t === 'eraser' && tool === 'eraser') { toggleSheet('sheet-eraser'); return; }
       if (t === 'pen' && tool === 'pen') { toggleSheet('sheet-color'); return; }
+      if ((t === 'text' || t === 'note') && !LIC.allowed()) { LIC.lock(T('Mətn və qeydlər')); return; }
       setTool(t);
     }));
-    $('#btn-shapes').addEventListener('click', () => toggleSheet('sheet-shapes'));
+    $('#btn-shapes').addEventListener('click', gate(() => { if (tool === 'shape') { setTool('pen'); closeSheets(); } else toggleSheet('sheet-shapes'); }, T('Fiqurlar')));
     $('#btn-clear').addEventListener('click', () => {
       if (!page().items.length) { toast('Səhifə artıq boşdur'); return; }
       mutate(() => setItems([])); selection.clear();
@@ -1665,11 +1884,11 @@
     $('#btn-side').addEventListener('click', () => { S.bottom = !S.bottom; saveSettings(); updateUI(); });
     $('#strip-handle').addEventListener('click', () => $('#pagestrip').hidden ? showStrip() : hideStrip());
     $('#btn-color').addEventListener('click', () => toggleSheet('sheet-color'));
-    $('#btn-symbols').addEventListener('click', () => toggleSheet('sheet-symbols'));
+    $('#btn-symbols').addEventListener('click', gate(() => toggleSheet('sheet-symbols'), T('Fənn simvolları')));
     $('#btn-menu').addEventListener('click', () => { syncToggles(); toggleSheet('sheet-menu'); });
     $('#btn-undo').addEventListener('click', undo);
     $('#btn-redo').addEventListener('click', redo);
-    $('#btn-ocr').addEventListener('click', startOcr);
+    $('#btn-ocr').addEventListener('click', gate(() => { if (tool === 'ocr') setTool('pen'); else startOcr(); }, T('Əl yazısı → mətn')));
     $('#btn-prev').addEventListener('click', () => goPage(pi - 1));
     $('#btn-next').addEventListener('click', () => pi === pages.length - 1 ? addPage() : goPage(pi + 1));
     $('#btn-page').addEventListener('click', () => $('#pagestrip').hidden ? showStrip() : hideStrip());
@@ -1678,15 +1897,15 @@
     $('#ps-left').addEventListener('click', () => movePage(-1));
     $('#ps-right').addEventListener('click', () => movePage(+1));
     $('#ps-close').addEventListener('click', hideStrip);
-    $('#btn-rec').addEventListener('click', () => rec ? stopRecording() : startRecording());
-    $('#btn-ruler').addEventListener('click', () => {
+    $('#btn-rec').addEventListener('click', gate(() => rec ? stopRecording() : startRecording(), T('Video izah')));
+    $('#btn-ruler').addEventListener('click', gate(() => {
       ruler.visible = !ruler.visible;
       if (ruler.visible && (!ruler.placed || ruler.x < -ruler.w + 40 || ruler.x > W - 40 || ruler.y < 0 || ruler.y > H - 40)) {
         ruler.placed = true;
         ruler.x = (W - ruler.w) / 2; ruler.y = H / 2 - ruler.h / 2;
       }
       layoutRuler();
-    });
+    }, T('Xətkeş')));
     $('#zoom-reset').addEventListener('click', resetView);
 
     $('#sel-del').addEventListener('click', deleteSelection);
@@ -1696,7 +1915,17 @@
       setItems([...items.filter(it => !selection.has(it.id)), ...items.filter(it => selection.has(it.id))]);
     }));
     $('#sel-edit').addEventListener('click', () => { const it = selectedItems()[0]; if (it) editText(it); });
-    $('#sel-props').addEventListener('click', openShapeProps);
+    $('#sel-face').addEventListener('click', () => {
+      const s = selectedShape(); if (!s) return;
+      faceMode = !faceMode;
+      toast(faceMode ? 'Üz rəngləmə: fiqurun üzünə toxun (rəng: cari qələm rəngi)' : 'Üz rəngləmə bağlandı');
+      updateUI(); render();
+    });
+    $('#sel-fill').addEventListener('click', () => { const s = selectedShape(); if (s) mutate(() => setItems(page().items.map(it => it.id === s.id ? { ...it, fill: !it.fill } : it))); });
+    $('#sel-flip').addEventListener('click', () => { const s = selectedShape(); if (s) mutate(() => setItems(page().items.map(it => it.id === s.id ? { ...it, flipX: !it.flipX } : it))); });
+    $('#sel-marks').addEventListener('click', openMarksPop);
+    $('#sel-liquid').addEventListener('click', openShapeProps);
+    $('#sel-3d').addEventListener('click', () => { const p = $('#marks-pop'); if (!p.hidden && p.querySelector('.rot3d-info')) hideMarksPop(); else openRot3dPop(); });
 
     $('#m-addpage').addEventListener('click', () => { closeSheets(); addPage(); });
     $('#m-delpage').addEventListener('click', () => { closeSheets(); deletePage(); });
@@ -1711,9 +1940,15 @@
     $('#m-help').addEventListener('click', () => { closeSheets(); $('#modal-help').hidden = false; });
     $('#m-pdf-open').addEventListener('click', () => { closeSheets(); $('#file-pdf').click(); });
     $('#file-pdf').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importPdf(f); });
-    $('#m-qr').addEventListener('click', insertQr);
-    $('#btn-qr').addEventListener('click', insertQr);
+    $('#m-qr').addEventListener('click', gate(insertQr, T('QR kod')));
+    $('#btn-qr').addEventListener('click', gate(insertQr, T('QR kod')));
     $('#m-update').addEventListener('click', () => { closeSheets(); checkUpdate(true); });
+    $('#m-update').hidden = IS_PLAY;
+    $('#m-feedback').addEventListener('click', () => { closeSheets(); sendFeedback(); });
+    $('#m-form').hidden = !/^https:\/\//.test(FEEDBACK_FORM);
+    $('#m-form').addEventListener('click', () => { closeSheets(); openExternal(FEEDBACK_FORM); });
+    $('#m-rate').hidden = !IS_PLAY;
+    $('#m-rate').addEventListener('click', () => { closeSheets(); openExternal(isNative ? `market://details?id=${APP_ID}` : `https://play.google.com/store/apps/details?id=${APP_ID}`); });
     $('#s-lang').value = S.lang || 'az';
     $('#s-lang').addEventListener('change', e => { S.lang = e.target.value; saveSettings(); location.reload(); });
     $$('[data-close]').forEach(b => b.addEventListener('click', () => { b.closest('.sheet').hidden = true; }));
@@ -1883,6 +2118,149 @@
       if (left <= 0 && timer.running) { timer.running = false; timer.base = timer.total; clearInterval(timer.iv); $('#timer').classList.add('done'); $('#timer-go').textContent = '▶'; beep(); }
     }
   }
+  // ---- Pozan paneli
+  function drawEraserPreview() {
+    const c = $('#er-preview'); if (!c) return;
+    const w = c.clientWidth || 240; c.width = w; const h = 40;
+    const g = c.getContext('2d'); g.clearRect(0, 0, w, h);
+    g.fillStyle = 'rgba(150,160,175,0.4)'; g.strokeStyle = '#9AA5B1'; g.lineWidth = 1.5;
+    const r = Math.min(h / 2 - 2, (S.eraserSize || 24) / 2);
+    g.beginPath(); g.arc(w / 2, h / 2, r, 0, 7); g.fill(); g.stroke();
+  }
+  function updateEraserModeUI() {
+    const p = $('#er-point'), wl = $('#er-whole'), ar = $('#er-area');
+    if (p) p.classList.toggle('active', !eraseWhole && !eraseArea);
+    if (wl) wl.classList.toggle('active', eraseWhole && !eraseArea);
+    if (ar) ar.classList.toggle('active', eraseArea);
+    $('#eraser-glyph').textContent = eraseArea ? '⭕' : eraseWhole ? '🧽' : '🧹';
+  }
+  function setupEraserSheet() {
+    const sz = $('#er-size'); sz.value = S.eraserSize; $('#er-size-out').value = S.eraserSize;
+    sz.addEventListener('input', e => { S.eraserSize = +e.target.value; $('#er-size-out').value = S.eraserSize; saveSettings(); drawEraserPreview(); if (tool === 'eraser') render(); });
+    $('#er-point').addEventListener('click', () => { eraseWhole = false; eraseArea = false; updateEraserModeUI(); });
+    $('#er-whole').addEventListener('click', () => { eraseWhole = true; eraseArea = false; updateEraserModeUI(); });
+    $('#er-area').addEventListener('click', () => { eraseArea = true; eraseWhole = false; updateEraserModeUI(); });
+    updateEraserModeUI();
+  }
+
+  // ---- Fon ayarları: dama ölçüsü və fon rəngi
+  function setupBgControls() {
+    const sc = $('#bg-scale');
+    if (sc) {
+      sc.value = Math.round((S.bgScale || 1) * 100); $('#bg-scale-out').value = sc.value + '%';
+      sc.addEventListener('input', e => { S.bgScale = Math.max(0.4, +e.target.value / 100); $('#bg-scale-out').value = Math.round(S.bgScale * 100) + '%'; saveSettings(); cacheDirty = true; render(); });
+    }
+    const box = $('#bg-colors');
+    if (box) {
+      const COLORS = ['', '#FFFFFF', '#F7F7F7', '#1C1C1E', '#0B2027', '#1E3A2F', '#13343B', '#2B2135', '#3A2B5F',
+        '#FFF8E7', '#FDEBD0', '#FDE2E4', '#E8F0FE', '#EAF7EE', '#FFF1C9', '#EFE7FF', '#1A2A4F', '#402218', '#14532D'];
+      for (const c of COLORS) {
+        const b = document.createElement('button');
+        b.className = 'bgc'; b.dataset.c = c;
+        if (c) b.style.background = c; else { b.textContent = '⟲'; b.title = T('İlkin rəng'); }
+        b.addEventListener('click', () => { if (c) page().bgColor = c; else delete page().bgColor; cacheDirty = true; changed(); syncBgColors(); });
+        box.appendChild(b);
+      }
+      $('#bg-color-custom').addEventListener('input', e => { page().bgColor = e.target.value; cacheDirty = true; changed(); syncBgColors(); });
+    }
+  }
+  function syncBgColors() {
+    $$('#bg-colors .bgc').forEach(b => b.classList.toggle('on', (b.dataset.c || '') === (page().bgColor || '')));
+  }
+
+  // ---- Panel ayarları: düymələrin yeri və göstər/gizlət
+  const tbScroll = () => document.querySelector('#toolbar .tb-scroll');
+  const tbButtons = () => Array.from(document.querySelectorAll('#toolbar .tb-scroll > .tb'));
+  const tbKey = el => el.id || ('tool-' + (el.dataset.tool || ''));
+  const tbLabel = el => ((el.title || el.getAttribute('aria-label') || tbKey(el)).split('(')[0].split('—')[0].trim()) || tbKey(el);
+  const TB_LOCKED = new Set(['btn-menu']); // menyu düyməsi gizlədilə bilməz (yoxsa panel ayarlarına çıxış itər)
+  function applyToolbar() {
+    const scroll = tbScroll(); if (!scroll) return;
+    const hidden = new Set((S.toolbarHidden || []).filter(k => !TB_LOCKED.has(k)));
+    if ((S.toolbarHidden || []).some(k => TB_LOCKED.has(k))) { S.toolbarHidden = [...hidden]; saveSettings(); }
+    tbButtons().forEach(el => el.style.display = hidden.has(tbKey(el)) ? 'none' : '');
+    const order = (S.toolbarOrder || []).slice();
+    const custom = order.length > 0;
+    scroll.querySelectorAll('.sep').forEach(s => s.style.display = custom ? 'none' : '');
+    if (custom) {
+      const map = {}; tbButtons().forEach(el => map[tbKey(el)] = el);
+      const seq = order.filter(k => map[k]).concat(tbButtons().map(tbKey).filter(k => !order.includes(k)));
+      seq.forEach(k => scroll.appendChild(map[k]));
+      const qc = $('#quick-colors'), col = $('#btn-color');
+      if (qc && col && col.parentElement === scroll) col.after(qc);
+    }
+  }
+  function buildPanelSheet() {
+    const list = $('#panel-list'); if (!list) return;
+    list.innerHTML = '';
+    const hidden = new Set(S.toolbarHidden || []);
+    const btns = tbButtons();
+    btns.forEach((el, i) => {
+      const key = tbKey(el);
+      const row = document.createElement('div'); row.className = 'panel-row';
+      const up = document.createElement('button'); up.textContent = '↑'; up.disabled = i === 0;
+      const dn = document.createElement('button'); dn.textContent = '↓'; dn.disabled = i === btns.length - 1;
+      const name = document.createElement('span'); name.className = 'pn'; name.textContent = (el.textContent || '').trim().slice(0, 2) + '  ' + tbLabel(el);
+      const locked = TB_LOCKED.has(key);
+      const vis = document.createElement('button'); vis.className = 'pv'; vis.textContent = locked ? '🔒' : (hidden.has(key) ? '🚫' : '👁'); vis.disabled = locked;
+      const move = d => { const keys = tbButtons().map(tbKey); const j = i + d; if (j < 0 || j >= keys.length) return; [keys[i], keys[j]] = [keys[j], keys[i]]; S.toolbarOrder = keys; saveSettings(); applyToolbar(); buildPanelSheet(); };
+      up.onclick = () => move(-1); dn.onclick = () => move(1);
+      vis.onclick = () => { const h = new Set(S.toolbarHidden || []); h.has(key) ? h.delete(key) : h.add(key); S.toolbarHidden = [...h]; saveSettings(); applyToolbar(); buildPanelSheet(); };
+      row.append(up, dn, name, vis); list.appendChild(row);
+    });
+  }
+  // Panel sürüşdürmə rejimi: düymələri birbaşa paneldə tutub yerini dəyiş (toxunma da işləyir), sonra kilidlə
+  let tbEdit = false, tbDragEl = null;
+  function setToolbarEdit(on) {
+    tbEdit = on;
+    const scroll = tbScroll(); if (!scroll) return;
+    scroll.classList.toggle('tb-edit', on);
+    $('#tb-done').hidden = !on;
+    if (on) { closeSheets(); if (S.collapsed) { S.collapsed = false; saveSettings(); document.body.classList.remove('tb-collapsed'); $('#tb-fab').hidden = true; } toast('Düyməni tutub sürüşdürün, sonra 🔒 Bitir'); }
+    else { S.toolbarOrder = tbButtons().map(tbKey); saveSettings(); applyToolbar(); }
+  }
+  function setupToolbarDrag() {
+    const scroll = tbScroll(); if (!scroll) return;
+    function onMove(e) {
+      if (!tbDragEl) return;
+      e.preventDefault();
+      const x = e.clientX, y = e.clientY;
+      for (const b of tbButtons()) {
+        if (b === tbDragEl || b.style.display === 'none') continue;
+        const r = b.getBoundingClientRect();
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+          scroll.insertBefore(tbDragEl, x > r.left + r.width / 2 ? b.nextSibling : b);
+          break;
+        }
+      }
+    }
+    function onUp() {
+      if (tbDragEl) tbDragEl.classList.remove('dragging');
+      tbDragEl = null;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    }
+    scroll.addEventListener('pointerdown', e => {
+      if (!tbEdit) return;
+      const b = e.target.closest('.tb'); if (!b) return;
+      e.preventDefault();
+      tbDragEl = b; b.classList.add('dragging');
+      window.addEventListener('pointermove', onMove, { passive: false });
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    });
+    // Redaktə rejimində kliklər işləməsin
+    scroll.addEventListener('click', e => { if (tbEdit) { e.stopPropagation(); e.preventDefault(); } }, true);
+  }
+  function setupPanelSheet() {
+    $('#m-panel').addEventListener('click', () => toggleSheet('sheet-panel'));
+    $('#panel-reset').addEventListener('click', () => { S.toolbarOrder = []; S.toolbarHidden = []; saveSettings(); applyToolbar(); buildPanelSheet(); });
+    $('#panel-drag').addEventListener('click', () => setToolbarEdit(true));
+    $('#tb-done').addEventListener('click', () => setToolbarEdit(false));
+    setupToolbarDrag();
+  }
+
   function setTimer(min) {
     clearInterval(timer.iv);
     Object.assign(timer, { mode: min ? 'down' : 'up', total: min * 60000, running: false, base: 0 });
@@ -1890,7 +2268,29 @@
     showTimer();
   }
   function setupTimer() {
+    // Timer-i sürüşdürüb istənilən yerə qoymaq (vaxt göstəricisindən tutulur); mövqe yadda qalır
+    const timerEl = $('#timer'), disp = $('#timer-display');
+    if (S.timerX != null) { timerEl.style.left = S.timerX + 'px'; timerEl.style.top = S.timerY + 'px'; timerEl.style.right = 'auto'; }
+    let td = null;
+    disp.addEventListener('pointerdown', e => { e.preventDefault(); const r = timerEl.getBoundingClientRect(); td = { dx: e.clientX - r.left, dy: e.clientY - r.top }; disp.setPointerCapture && disp.setPointerCapture(e.pointerId); });
+    disp.addEventListener('pointermove', e => {
+      if (!td) return;
+      let x = Math.max(0, Math.min(window.innerWidth - timerEl.offsetWidth, e.clientX - td.dx));
+      let y = Math.max(0, Math.min(window.innerHeight - timerEl.offsetHeight, e.clientY - td.dy));
+      timerEl.style.left = x + 'px'; timerEl.style.top = y + 'px'; timerEl.style.right = 'auto';
+    });
+    const tEnd = () => { if (!td) return; td = null; S.timerX = parseInt(timerEl.style.left) || 0; S.timerY = parseInt(timerEl.style.top) || 0; saveSettings(); };
+    disp.addEventListener('pointerup', tEnd);
+    disp.addEventListener('pointercancel', tEnd);
     $$('#timer [data-min]').forEach(b => b.addEventListener('click', () => setTimer(+b.dataset.min)));
+    $('#timer-custom').addEventListener('click', () => {
+      openPrompt('Neçə dəqiqə? (məs. 20 — ya da 1:30)', String(Math.round((timer.total || 300000) / 60000)), v => {
+        v = String(v).trim(); let min = 0;
+        if (v.includes(':')) { const [m, s] = v.split(':'); min = (+m || 0) + (+s || 0) / 60; }
+        else min = (+v.replace(',', '.')) || 0;
+        if (min > 0) setTimer(min); else toast('Düzgün vaxt yazın');
+      });
+    });
     $('#timer-go').addEventListener('click', () => {
       if (timer.running) { timer.base = timerNow(); timer.running = false; clearInterval(timer.iv); $('#timer-go').textContent = '▶'; }
       else {
@@ -1985,7 +2385,25 @@
   // ------------------------------------------------------------------ yeniləmə yoxlaması (GitHub Releases)
   const verNum = v => String(v).replace(/^v/i, '').split('.').map(x => parseInt(x, 10) || 0);
   function newer(a, b) { const x = verNum(a), y = verNum(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; }
+  // ------------------------------------------------------------------ rəy bildir
+  // Android-də mailto:/market: linklərini Capacitor sistemə ötürür (poçt / Play proqramı açılır)
+  function openExternal(url) { if (/^https?:/.test(url) && !isNative) window.open(url, '_blank'); else location.href = url; }
+  function sendFeedback() {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(FEEDBACK_EMAIL)) { toast('Rəy ünvanı hələ təyin edilməyib'); return; }
+    const kind = isNative ? 'Android' : 'Veb';
+    const body = [
+      '', '', '---',
+      `PenSync v${VERSION} (${kind}${IS_PLAY ? ', Play' : ''})`,
+      `Dil: ${S.lang || 'az'}`,
+      `Ekran: ${screen.width}×${screen.height} @${window.devicePixelRatio || 1}x`,
+      `Cihaz: ${navigator.userAgent}`,
+    ].join('\n');
+    const subject = `PenSync v${VERSION} — ${T('Rəy')}`;
+    openExternal(`mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
+  }
+
   async function checkUpdate(manual) {
+    if (IS_PLAY) return;
     if (!/^[\w.-]+\/[\w.-]+$/.test(UPDATE_REPO)) { if (manual) toast('Yeniləmə yoxlaması: GitHub reposu təyin edilməyib'); return; }
     try {
       const r = await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });

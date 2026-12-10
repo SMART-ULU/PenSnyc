@@ -290,6 +290,7 @@ namespace PenSync
                                 w.WriteString("type", "shape"); w.WriteString("kind", st.Kind);
                                 w.WriteNumber("x", R1(r.X)); w.WriteNumber("y", R1(r.Y)); w.WriteNumber("w", R1(r.Width)); w.WriteNumber("h", R1(r.Height));
                                 w.WriteNumber("depth", R1(st.Depth)); w.WriteNumber("rot", st.Rotate); w.WriteNumber("skew", st.Skew);
+                                if (st.Yaw != 0 || st.Pitch != 0) { w.WriteNumber("yaw", st.Yaw); w.WriteNumber("pitch", st.Pitch); }
                                 w.WriteString("color", Hex(sh.StrokeColor)); w.WriteNumber("size", st.Thickness);
                                 w.WriteBoolean("flipX", st.FlipX); w.WriteBoolean("flipY", st.FlipY); w.WriteBoolean("fill", st.Filled);
                                 if (st.Poly != null) { w.WriteStartArray("poly"); foreach (var v in st.Poly) w.WriteNumberValue(v); w.WriteEndArray(); }
@@ -410,7 +411,7 @@ namespace PenSync
             {
                 Kind = (string)it["kind"] ?? "Düzbucaqlı",
                 Width = Math.Max(2, D(it["w"], 100)), Height = Math.Max(2, D(it["h"], 100)),
-                Depth = D(it["depth"], 70), Rotate = D(it["rot"]), Skew = D(it["skew"]),
+                Depth = D(it["depth"], 70), Rotate = D(it["rot"]), Skew = D(it["skew"]), Yaw = D(it["yaw"]), Pitch = D(it["pitch"]),
                 Color = (string)it["color"] ?? "#FF3B30", Thickness = Math.Max(1, D(it["size"], 4)),
                 FlipX = it["flipX"]?.GetValue<bool>() ?? false, FlipY = it["flipY"]?.GetValue<bool>() ?? false,
                 Filled = it["fill"]?.GetValue<bool>() ?? false,

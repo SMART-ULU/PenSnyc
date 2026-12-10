@@ -1,4 +1,4 @@
-# PenSync v9.3
+# PenSync v9.8.6
 
 Müəllimlər üçün interaktiv ekran lövhəsi: ekranın üstündə qələmlə yazmaq, 2D/3D fiqurlar
 (bucaqlar avtomatik), xətkeş, fənn simvolları, səsli video izah, əl yazısını çap mətninə çevirmək.
@@ -6,13 +6,24 @@ Müəllimlər üçün interaktiv ekran lövhəsi: ekranın üstündə qələmlə
 | Platforma | Qovluq | Texnologiya |
 |---|---|---|
 | Windows 10/11 | `windows/PenSync` | C# / WPF (.NET 8), tək `PenSync.exe` |
-| Android | `android` | HTML/JS + Capacitor 6 |
+| Android | `android` | HTML/JS + Capacitor 8 |
 | iPhone / brauzer | `android/www` | eyni veb versiya (PWA) |
 
-## Hazır faylları yükləmək
-GitHub-da **Actions** → son uğurlu yığım → **Artifacts**:
-`PenSync_v9_Windows.zip`, `PenSync_v9_Android.apk`, `PenSync_v9_Web.zip`.
-`v9.0` kimi teq qoyulanda fayllar **Releases** səhifəsinə də düşür.
+## Ən son versiyanı yükləmək
+**https://github.com/SMART-ULU/PenSnyc/releases/latest** — GitHub hesabı lazım deyil:
+`PenSync_vX.Y.Z_Windows.zip`, `PenSync_vX.Y.Z_Android.apk`, `PenSync_vX.Y.Z_Web.zip`.
+
+`main`-ə yeni versiya düşəndə (VERSION faylı dəyişəndə) GitHub Actions teqi və Release-i özü yaradır.
+Proqramdakı "🔄 Yeniləməni yoxla" da bu səhifəyə baxır.
+
+## Versiya
+Versiya tək yerdə — `VERSION` faylında saxlanır. Hər təkmilləşdirmədən sonra artırılır:
+```
+node scripts/bump-version.js patch     # düzəliş: 9.4.0 → 9.4.1
+node scripts/bump-version.js minor     # yeni funksiya: 9.4.0 → 9.5.0
+```
+Skript versiyanı Android, Windows və sənədlərdə birdən yeniləyir; `docs/DEYISIKLIKLER.txt`-ə qeyd əlavə edin.
+CI versiyalar uyğun gəlməsə yığımı dayandırır.
 
 İstifadə təlimatı: [docs/OXU_MENI.txt](docs/OXU_MENI.txt) · Dəyişikliklər: [docs/DEYISIKLIKLER.txt](docs/DEYISIKLIKLER.txt)
 

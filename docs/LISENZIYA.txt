@@ -1,0 +1,55 @@
+PenSync — Lisenziya və açar yaratmaq (yalnız müəllif üçün)
+==========================================================
+
+Model
+-----
+• 90 gün tam pulsuz sınaq (qeydiyyat yoxdur).
+• Sınaq bitəndən sonra PULSUZ qalan funksiyalar:
+    - Yazı: qələm, 9 fırça, marker, pozan, rənglər, geri/irəli al
+    - PDF və PowerPoint açıb üzərində yazmaq
+    - Səhifələr və saxlama (PNG, JPG, PDF, .pensync)
+• Qalan funksiyalar (fiqurlar, funksiya qrafiki, simvollar, OCR, QR, xətkeş,
+  şəkil, mətn/qeyd, spotlight/pərdə/lupa, taymer, video izah) açar istəyir.
+
+Pulsuz/kilidli bölgünü dəyişmək
+-------------------------------
+• Veb/Android: android/www/js/app.js — "gate(...)" ilə sarınan düymələr kilidlidir.
+  Bir funksiyanı pulsuz etmək üçün onun gate(...) sarğısını götürün.
+• Windows: windows/PenSync/src/Toolbar.cs və AppController.cs — eyni şəkildə "Gate(...)".
+
+Açarın necə işlədiyi
+--------------------
+• Hər cihazın öz "cihaz kodu" var (Menyu → 🔑 Lisenziya).
+• Siz gizli açarla həmin koda uyğun imzalı açar yaradırsınız.
+• Açar yalnız o cihazda işləyir və gizli açar olmadan saxtalaşdırıla bilmir (ECDsa P-256).
+
+Gizli açar (ÇOX VACİB)
+----------------------
+• Fayl: Documents/PenSync_Acar/pensync-license-private.json
+• Bu faylı HEÇ KİMƏ verməyin və repoya qoymayın. İtsə, köhnə açarlar işləməyə davam
+  edər, amma yeni açar yarada bilməzsiniz — onda yeni açar cütü lazım olur (aşağı).
+• Ehtiyat nüsxəsini imza açarınızla (pensync-upload.jks) eyni yerdə saxlayın.
+
+Müştəriyə açar vermək (addım-addım)
+-----------------------------------
+1. İstifadəçi sizə cihaz kodunu göndərir (məs. WGXO-BZYV-O2LM-WHZG-KX7T-NFMO).
+2. Siz kompüterinizdə:
+       cd tools/licensing
+       node make-license.js WGXO-BZYV-O2LM-WHZG-KX7T-NFMO
+3. Çıxan uzun açarı istifadəçiyə göndərin.
+4. İstifadəçi: Menyu → 🔑 Lisenziya → açarı yapışdırır → Təsdiq et. Funksiyalar açılır.
+
+Açar cütünü yeniləmək (yalnız gizli açar itəndə lazımdır)
+--------------------------------------------------------
+1. node tools/licensing/gen-keys.js  (yeni cüt yaradır, ictimai açarı göstərir)
+2. İctimai açarı (x, y) 2 yerdə dəyişin:
+       android/www/js/license.js       → PUB
+       windows/PenSync/src/License.cs  → PubX, PubY
+3. Diqqət: açar dəyişsə, əvvəl verilmiş bütün açarlar işləməz.
+
+Təhlükəsizlik barədə dürüst qeyd
+--------------------------------
+• Açar imzası güclüdür: saxtalaşdırıla və başqa cihaza köçürülə bilmir.
+• Sınaq sayğacı istifadəçinin cihazındadır. Saatın geri çevrilməsinə qarşı qoruma var,
+  amma təcrübəli biri (yenidən qurma, məlumatı silmə) onu sıfırlaya bilər. Bu, bütün
+  oflayn proqramlarda belədir — buna görə əsas güc açarın ucuz və asan alınmasındadır.

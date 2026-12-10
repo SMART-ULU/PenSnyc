@@ -7,9 +7,13 @@ namespace PenSync
 {
     internal static class AppInfo
     {
-        public const string Version = "9.3.1";
+        public const string Version = "9.8.6";
         /// <summary>GitHub Actions yığım zamanı reponun adı ilə əvəz edir (owner/repo).</summary>
         public const string UpdateRepo = "__PENSYNC_REPO__";
+        /// <summary>Rəylər bu ünvana gəlir (boşdursa düymə xəbərdarlıq göstərir).</summary>
+        public const string FeedbackEmail = "lbagirov83@gmail.com";
+        /// <summary>İstəyə görə: Google Form linki (boşdursa menyuda görünmür).</summary>
+        public const string FeedbackForm = "";
         public const string Name = "PenSync";
         public static string DataDir
         {
@@ -81,6 +85,13 @@ namespace PenSync
         public string Language { get; set; } = "az";
         public DateTime LastUpdateCheck { get; set; } = DateTime.MinValue;
         public string RecordFolder { get; set; } = "";
+        public double EraserSize { get; set; } = 28;
+        public int EraseMode { get; set; } = 0;   // 0 = nöqtəvi, 1 = bütöv xətt, 2 = sahə
+        public double BgScale { get; set; } = 1.0;
+        public string BgColor { get; set; } = "";   // boş = fonun öz rəngi
+        public bool YieldToOtherApps { get; set; } = false;   // başqa proqram aktiv olanda PenSync arxaya keçsin
+        public System.Collections.Generic.List<string> ToolbarHidden { get; set; } = new();
+        public System.Collections.Generic.List<string> ToolbarOrder { get; set; } = new();
 
         private static string FilePath => Path.Combine(AppInfo.DataDir, "settings.json");
         private static readonly JsonSerializerOptions Opts = new JsonSerializerOptions { WriteIndented = true, AllowTrailingCommas = true, NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals };

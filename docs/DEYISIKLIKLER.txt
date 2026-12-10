@@ -1,6 +1,149 @@
 ﻿PENSYNC — DƏYİŞİKLİKLƏR
 ================================================================================
 Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
+  Versiya tək yerdə — VERSION faylında saxlanır: node scripts/bump-version.js 9.4.1
+  main-ə düşən hər yeni versiya avtomatik GitHub Releases səhifəsində yayımlanır.
+
+v9.8.6  (2026-12) — Qablardakı mayenin rəngi və səviyyəsi (Web + Windows)
+  • Menzurka, kolba, sınaq şüşəsi, yumru kolba, ölçü silindri ikonlarında
+    MAYENİN SƏVİYYƏSİNİ (0–100%) və RƏNGİNİ (12 hazır rəng) dəyişmək olar.
+  • Fiquru seçib "🧪 Maye" düyməsindən tənzimlənir; .pensync-də saxlanılır.
+  • Hər iki platformada eyni işləyir (Web sürüşdürücü + rəng, Windows menyu).
+
+v9.8.5  (2026-12) — Fənlərə görə şəkil ikonları paneli (Web + Windows)
+  • Fiqurlar panelinə "📚 Fən ikonları" bölməsi əlavə olundu — 6 fən, 40 ikon:
+      Kimya (menzurka, kolba, sınaq şüşəsi, qıf, Bunsen, molekullar, ...),
+      Fizika (maqnit, yay, pulley, mayatник, termometr, lampa, vektor, tərəzi),
+      Biologiya (ürək, yarpaq, hüceyrə, DNT, mikroskop, ağac),
+      Riyaziyyat (xətkeş, pərgar, qoniya, kalkulyator),
+      Coğrafiya (qlobus, kompas, dağ, vulkan, xəritə nişanı),
+      Tarix (sütun, amfora, tac, qala, tumar, qum saatı).
+  • İkonlar vektordur (SVG) — lövhədə kəskin, böyüdəndə bulanmır, əllə
+    ölçülür/fırladılır. Hamısı orijinal çəkilib (müəllif hüququ təmiz).
+  • Həm Web, həm Windows eyni ikon kitabxanasını (icons.js ↔ Icons.cs) oxuyur.
+
+v9.8.4  (2026-12) — Əllə çəkilən xətlərin bucaqları avtomatik (Web + Windows)
+  • Üçbucağa TƏNBÖLƏN çəkdikdə təpə bucağını böldüyü iki bərabər yarı-bucaq
+    avtomatik göstərilir (məs. 24.7° + 24.7°).
+  • HÜNDÜRLÜK çəkdikdə oturacaqla 90° düz bucaq nişanı və "90°" yazısı çıxır.
+  • MEDİAN çəkdikdə oturacağı iki bərabər hissəyə böldüyü bərabərlik cizgiləri.
+  • DİAQONAL çəkdikdə tərəflərlə əmələ gətirdiyi bucaqlar göstərilir.
+  (3D fırlatma və üz rəngləmə artıq v9.8.3-də əlavə olunmuşdu.)
+
+v9.8.3  (2026-12) — 3D fiqurları fəzada fırlatmaq (Windows + Android)
+  • 3D fiqurlar (kub, silindr, piramida, konus, sfera, prizma) artıq 6 istiqamətdə 360° fırlanır:
+    sola / sağa, yuxarı / aşağı, saat əqrəbi üzrə / əksinə.
+  • Fiqurun altındakı mavi "3D" tutacağını dartın: sağa-sola — fırlanma sağa-sola,
+    yuxarı-aşağı — yuxarı-aşağı (15°-yə yüngül yapışma). Yuxarıdakı ↻ — müstəvidə dönmə.
+  • Düymələr: Windows-da fiqur panelində ⬅ ➡ ⬆ ⬇ ⟲ ⟳ (hər basış 15°) və bucaq göstəricisi
+    (↔ ↕ ↻). Android-də seçim panelində 🧊 düyməsi. "0°" hamısını sıfırlayır.
+  • Arxada qalan tillər avtomatik qırıq xətlə çəkilir; üz rəngləmə fırlanmış fiqurda da işləyir.
+  • Fırlatma bucaqları layihə faylında (.pensync) saxlanır, Windows ↔ Android ortaqdır.
+
+v9.8.2  (2026-12) — Windows: fiquru lövhədə əllə fırlatmaq (↻ tutacağı)
+  • Seçilmiş fiqurun üstündə sarı ↻ tutacağı çıxır — mausla/qələmlə tutub
+    fiquru fəza fiquru kimi 360° (sağa/sola/yuxarı/aşağı) sərbəst fırlat.
+  • Ölçünü dəyişmək InkCanvas-ın künc tutacaqları ilə (çevrələrdə radius kimi).
+  • Panel daha da yığcam: Dönmə sürgüsü də çıxarıldı (fırlatma artıq əllə).
+
+v9.8.1  (2026-12) — Windows: fiqurları lövhədə əllə tənzimləmək
+  Web versiyasındakı dəyişiklik Windows-a da gətirildi:
+  • Fiqur ayar paneli yığcamlaşdı — eni/hündürlük/əyilim sürgüləri çıxarıldı,
+    ölçü artıq lövhədə künclərdən dartmaqla dəyişdirilir (fəzada əllə).
+  • 🎨 "Üz" düyməsi: 3D fiqurun üzünə toxunub cari qələm rəngini vermək
+    (hər üz ayrı rəng; eyni rənglə yenidən toxunsan təmizlənir).
+  • 📐 "Xətt" düyməsi: fiqura sonradan radius/diametr (çevrə),
+    hündürlük/median/tənbölən (üçbucaq) və ya diaqonal xətləri çəkmək.
+  • 🔄 "Çevir" düyməsi panelə əlavə olundu.
+
+v9.8.0  (2026-12) — Fiqurları lövhədə əllə tənzimləmək (Web/Android)
+  Fiqur seçiləndə artıq böyük ayarlar paneli açılmır — hər şey birbaşa lövhədə:
+  • Künc tutacağı ilə ölçünü böyüt/kiçilt, ↻ tutacağı ilə 360° əllə fırlat.
+  • 🎨 "Üz rənglə": 3D fiqurun (kub, prizma, piramida, silindr, konus, sfera)
+    istənilən üzünə toxunub cari qələm rəngini vermək. Hər üz ayrı rəng ala bilər.
+  • 📐 "Xətt əlavə et": fiqura sonradan radius/diametr (çevrə),
+    hündürlük/median/tənbölən (üçbucaq) və ya diaqonal (düzbucaqlı/paraleloqram/
+    trapesiya) xətləri çəkmək.
+  • ◪ doldur/boşalt və 🔄 çevir düymələri də seçim panelindədir.
+  Qeyd: Windows versiyasına eyni dəyişiklik növbəti addımda gələcək.
+
+v9.7.8  (2026-12) — Windows: alət paneli daha yığcam
+  • Panel düymələri kiçildildi (daha az yer tutur, mausla rahat).
+  • Şaquli rejimdə (🔁) düymələr artıq səliqəli 2 sütunlu şəbəkə kimi düzülür —
+    uzun bir sütun əvəzinə yığcam və hündürlüyü az panel.
+
+v9.7.7  (2026-12) — Windows: fiqur ayarları paneli yığcamlaşdı
+  • Fiqur seçiləndə açılan ölçü/ayar paneli (sürgülər) artıq ekranda çox yer tutmur:
+    sürgülər, yazılar və boşluqlar kiçildildi, panel daha dar və alçaqdır.
+
+v9.7.6  (2026-12) — Windows: alətləri sürüşdürərək düzmək (Android kimi)
+  + 🧰 Panel ayarları → "✋ Sürüşdürmə rejimi": alətləri birbaşa paneldə tutub
+    (siçan ilə) sürüşdürüb yerini dəyişirsiniz, sonra "🔒 Sürüşdürməni bitir" ilə
+    kilidləyirsiniz. Üfüqi və şaquli panel üçün işləyir.
+
+v9.7.5  (2026-12) — Windows: panelə iki yeni düymə
+  + 🧰 Panel ayarları düyməsi birbaşa alət panelində (əvvəl yalnız ⚙ menyusunda idi):
+    düymələri göstər/gizlət və yerini dəyiş.
+  + 🔁 Üfüqi / şaquli düyməsi: bir toxunuşla paneli şaquli (yan) və ya üfüqi (üst) edir.
+
+v9.7.4  (2026-12) — Windows: digər proqramlara mane olmamaq (istəyə bağlı)
+  + Windows menyusunda yeni ayar: "🪟 Başqa proqram aktiv olanda arxaya keç".
+    Açılanda qayçı və ya başqa proqrama keçəndə PenSync "həmişə üstdə"dən çıxır,
+    o proqram üstə gəlir; PenSync-ə qayıdanda yenidən üstə qalxır. Default sönülü.
+  Qeyd: lövhəni tez gizlətmək üçün kiçik dock düyməsindən də istifadə etmək olar.
+
+v9.7.3  (2026-12) — panel ayarlarına çıxışın qorunması
+  • Menyu (☰ / Windows: ⚙) düyməsi panel ayarlarında gizlədilə bilmir — yoxsa
+    "Panel ayarları"na çıxış itirdi. Əvvəl səhvən gizlədilibsə, yeniləmədə özü görünür.
+  Qeyd: "Panel ayarları" düyməsi ayrıca deyil — ☰ menyusunun (Windows: ⚙) içindədir.
+
+v9.7.2  (2026-12) — fon düzəlişi
+  • "Ağ lövhə" seçiləndə lövhə tünd görünürdü: əvvəl seçilmiş "Fon rəngi" bütün lövhələrə
+    tətbiq olunurdu. İndi lövhə növü seçiləndə fon rəngi sıfırlanır (Windows və Android).
+  • Windows: "Fon rəngi" menyusunda seçilmiş rəng ✔ ilə göstərilir.
+  • Android: fon rəngi dəyişikliyi də ↩️ ilə geri alınır.
+
+v9.7.1  (2026-12) — rahatlıq düzəlişləri
+  • Esc lazım deyil: fiqur və əl yazısı tanıma rejimi eyni düyməyə təkrar basmaqla
+    söndürülür; fiqur siyahısında eyni fiquru təkrar seçmək onu söndürür.
+  • Fiquru lövhədə əl ilə 360° döndərmək: döndərmə qulpu böyüdü (↻), tutması asanlaşdı,
+    yapışma yüngülləşdi (sərbəst fırlanma). (Veb/Android; Windows-da sürgü ilə.)
+
+v9.7.0  (2026-12) — timer və panel (B qrupu)
+  + Panel sürüşdürmə rejimi (menyu → 🧰 → ✋): düymələri birbaşa paneldə tutub
+    sürüşdür, sonra 🔒 Bitir ilə kilidlə. Toxunma ekranında da işləyir.
+  + Taymeri vaxt göstəricisindən tutub istənilən yerə sürüşdür; mövqe yadda qalır.
+  + Taymer bütün səhifələrdə görünür (əvvəldən belə idi, təsdiqləndi).
+  (Windows: taymer onsuz da sürüşdürülür və hər səhifədə görünür; alət sırası 🧰 dialoqunda.)
+
+v9.6.1  (2026-12) — düzəlişlər (A qrupu, davam edir)
+  • Windows: şəffaf (ekran üstü) fon düzəldildi — fon rəngi artıq şəffaf rejimə sızmır.
+  • Fon rəngi: daha çox hazır çalar + palitradan tam rəng seçimi.
+  • Pozan düyməsinin izah mətni yeniləndi (ölçü və rejim paneli).
+  • Windows: fiqur ayar pəncərəsi bütün eni tutmur (yığcam).
+
+v9.6.0  (2026-12) — Android, veb və Windows
+  + Pozan: ikinci toxunuşda ölçü və rejim paneli açılır. Pozan ölçüsü artıq qələm
+    ölçüsündən asılı deyil (Android: nöqtəvi / bütöv / sahə; Windows: nöqtəvi / bütöv).
+  + Fon: "dama / xətt ölçüsü" sürgüsü ilə böyüt-kiçilt; fonun rəngini dəyiş
+    (xətt/nöqtə rəngi fona görə avtomatik kontrast olur). Android-də rəng hər səhifə üçün,
+    Windows-da ümumi ayardır.
+  + Taymer: ⚙ düyməsi ilə istənilən vaxt (dəqiqə, ya da dəq:san).
+  + Panel ayarları (menyu → 🧰): düymələri göstər/gizlət, ↑↓ ilə yerini dəyiş, ilkinə qaytar.
+  + Funksiya qrafiki ağ fon panelində çəkilir — qara/yaşıl lövhədə də tam aydın görünür, daha böyük.
+
+v9.5.0  (2026-11) — Android və Windows
+  + 90 günlük pulsuz sınaq. Sonra pulsuz qalır: Yazı (qələm, fırçalar, marker, pozan),
+    PDF/PowerPoint açmaq, Səhifələr və saxlama. Qalan funksiyalar açar istəyir.
+  + Cihaza bağlı lisenziya açarı (ECDsa P-256 imza) — yalnız bir cihazda işləyir,
+    saxtalaşdırıla bilmir. Menyu → "🔑 Lisenziya": cihaz kodu və açar.
+  + Açar yaradan alət müəllif üçün: tools/licensing (bax: docs/LISENZIYA.txt).
+
+v9.4.0  (2026-11) — Android və Windows
+  + 💬 "Rəy bildir" (menyuda): poçt proqramı açılır, versiya və cihaz məlumatı avtomatik yazılır.
+  + Play Store versiyası: imzalı AAB, "⭐ Proqramı qiymətləndir"; yeniləmələri Play özü verir.
+  • Android: Capacitor 8, Android 16 (API 36) dəstəyi.
+  • Windows və Android versiya nömrələri birləşdirildi (əvvəl 9.3.1 / 9.3.2 idi).
 
 v9.3.2  (2026-11) — Android
   • Panel yığılır: ⌄ düyməsi paneli gizlədir, ekranda kiçik ✏️ düyməsi qalır.

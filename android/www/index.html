@@ -33,7 +33,7 @@
       <button class="tb" data-tool="select" title="Seç və sürüşdür">✋</button>
       <button class="tb" data-tool="pen" title="Qələm / fırça (yenidən basın: fırça növləri)"><span id="pen-glyph">✒️</span></button>
       <button class="tb" data-tool="marker" title="Marker">🖍️</button>
-      <button class="tb" data-tool="eraser" title="Pozan (yenidən basın: nöqtəvi → bütöv xətt → sahə)"><span id="eraser-glyph">🧹</span></button>
+      <button class="tb" data-tool="eraser" title="Pozan (yenidən basın: ölçü və rejim)"><span id="eraser-glyph">🧹</span></button>
       <button class="tb" id="btn-clear" title="Səhifəni təmizlə (geri almaq olar)">🗑</button>
       <button class="tb" data-tool="text" title="Mətn">🔤</button>
       <button class="tb" data-tool="note" title="Yapışqan qeyd">📝</button>
@@ -80,11 +80,17 @@
 
   <div id="selbar" hidden>
     <button id="sel-edit" title="Mətni redaktə et">✎</button>
-    <button id="sel-props" title="Fiqur ayarları">⚙️</button>
+    <button id="sel-3d" title="3D fırlat: sola/sağa, yuxarı/aşağı, saat əqrəbi üzrə">🧊</button>
+    <button id="sel-face" title="3D üzü rənglə (üzə toxun)">🎨</button>
+    <button id="sel-marks" title="Xətt əlavə et (radius, hündürlük, median, tənbölən, diaqonal)">📐</button>
+    <button id="sel-liquid" title="Maye: rəng və səviyyə">🧪</button>
+    <button id="sel-fill" title="Daxilini doldur / boşalt">◪</button>
+    <button id="sel-flip" title="Çevir (güzgü)">🔄</button>
     <button id="sel-dup" title="Kopyala">⧉</button>
     <button id="sel-front" title="Önə gətir">⬆</button>
     <button id="sel-del" title="Sil">🗑</button>
   </div>
+  <div id="marks-pop" hidden></div>
 
   <!-- Paneller -->
   <section id="sheet-color" class="sheet" hidden>
@@ -110,11 +116,35 @@
     </div>
   </section>
 
+  <section id="sheet-eraser" class="sheet" hidden>
+    <div class="sheet-head"><b>🧹 Pozan</b><button class="x" data-close>✕</button></div>
+    <label class="row">Ölçü <input type="range" id="er-size" min="8" max="120" step="1" /><output id="er-size-out"></output></label>
+    <canvas id="er-preview" height="40"></canvas>
+    <h4>Rejim</h4>
+    <div class="grid list">
+      <button id="er-point">🧹 Nöqtəvi (toxunduğun yeri silir)</button>
+      <button id="er-whole">🧽 Bütöv xətt (toxunduğun xətti tam silir)</button>
+      <button id="er-area">⭕ Sahə (dairəyə aldığın hər şeyi silir)</button>
+    </div>
+  </section>
+
+  <section id="sheet-panel" class="sheet" hidden>
+    <div class="sheet-head"><b>🧰 Panel ayarları</b><button class="x" data-close>✕</button></div>
+    <div class="grid list"><button id="panel-drag" class="primary">✋ Sürüşdürmə rejimi (düymələri tut-sürüşdür)</button></div>
+    <p class="hint">👁 ilə gizlədin / göstərin, ↑ ↓ ilə yerini dəyişin. Və ya yuxarıdakı düymə ilə birbaşa paneldə tutub sürüşdürün.</p>
+    <div id="panel-list" class="panel-list"></div>
+    <div class="row buttons"><button id="panel-reset">↺ İlkinə qaytar</button></div>
+  </section>
+
+  <button id="tb-done" hidden>🔒 Bitir və kilidlə</button>
+
   <section id="sheet-shapes" class="sheet" hidden>
     <div class="sheet-head"><b>Fiqurlar</b><span class="hint">Seçin, sonra lövhədə barmaqla dartın</span><button class="x" data-close>✕</button></div>
     <h4>2D</h4><div id="kinds-2d" class="grid"></div>
     <h4>3D</h4><div id="kinds-3d" class="grid"></div>
     <h4>Riyaziyyat</h4><div class="grid"><button id="btn-graph">📈 Funksiya qrafiki y = f(x)</button><button id="btn-qr">🔳 QR kod</button></div>
+    <h4>📚 Fən ikonları</h4>
+    <div id="icon-subjects"></div>
   </section>
 
   <section id="sheet-shape-props" class="sheet" hidden>
@@ -125,6 +155,11 @@
     <label class="row">Dönmə ↻ <input type="range" id="sp-r" min="-180" max="180" /><output></output></label>
     <label class="row">Əyilim ∠ <input type="range" id="sp-k" min="-60" max="60" /><output></output></label>
     <label class="row">Qalınlıq <input type="range" id="sp-t" min="1" max="30" /><output></output></label>
+    <div id="sp-liquid" hidden>
+      <label class="row">🧪 Maye səviyyəsi <input type="range" id="sp-liq" min="0" max="100" /><output></output></label>
+      <div class="row">Maye rəngi</div>
+      <div id="sp-liq-colors" class="swatches"></div>
+    </div>
     <div class="row buttons">
       <label class="check"><input type="checkbox" id="sp-fill" /> Dolğu</label>
       <button id="sp-reset">0°</button>
@@ -142,6 +177,10 @@
     <div class="sheet-head"><b>PenSync</b><span class="hint" id="version"></span><button class="x" data-close>✕</button></div>
     <h4>Lövhə fonu</h4>
     <div id="bg-grid" class="grid bg"></div>
+    <label class="row">Dama / xətt ölçüsü <input type="range" id="bg-scale" min="40" max="300" step="5" /><output id="bg-scale-out"></output></label>
+    <h4>Fon rəngi</h4>
+    <div id="bg-colors" class="swatches"></div>
+    <label class="row" id="bg-palette-row">🎨 Palitradan seç <input type="color" id="bg-color-custom" aria-label="Fon rəngi palitrası" /></label>
     <h4>Səhifələr</h4>
     <div class="grid list">
       <button id="m-addpage">➕ Yeni səhifə</button>
@@ -176,7 +215,24 @@
     <label class="row">🌐 Dil / Language / Язык
       <select id="s-lang" aria-label="Dil"><option value="az">Azərbaycan</option><option value="en">English</option><option value="ru">Русский</option></select>
     </label>
-    <div class="grid list"><button id="m-help">❓ Kömək</button><button id="m-update">🔄 Yeniləməni yoxla</button></div>
+    <div class="grid list"><button id="m-panel">🧰 Panel ayarları</button><button id="m-license">🔑 Lisenziya</button><button id="m-help">❓ Kömək</button><button id="m-update">🔄 Yeniləməni yoxla</button><button id="m-feedback">💬 Rəy bildir</button><button id="m-form" hidden>📝 Təklif forması</button><button id="m-rate" hidden>⭐ Proqramı qiymətləndir</button></div>
+  </section>
+
+  <!-- Lisenziya paneli -->
+  <section id="sheet-license" class="sheet" hidden>
+    <div class="sheet-head"><b>🔑 Lisenziya</b><button class="x" data-close>✕</button></div>
+    <p id="lic-status" class="hint"></p>
+    <h4>Pulsuz funksiyalar</h4>
+    <p class="hint">✍️ Yazı (qələm, fırçalar, marker, pozan) · 📄 PDF və PowerPoint · 📑 Səhifələr və saxlama — həmişə pulsuzdur.</p>
+    <div id="lic-locked-note" hidden>
+      <h4>Cihaz kodu</h4>
+      <p class="hint">Bütün funksiyaları açmaq üçün bu kodu müəllifə göndərin, aldığınız açarı aşağı yapışdırın.</p>
+      <label class="row">Kod <input id="lic-device" readonly spellcheck="false" aria-label="Cihaz kodu" /></label>
+      <div class="grid list"><button id="lic-copy">📋 Kodu kopyala</button></div>
+      <h4>Açar</h4>
+      <textarea id="lic-key" rows="3" placeholder="Açarı bura yapışdırın..." spellcheck="false"></textarea>
+      <div class="row buttons"><button id="lic-apply" class="primary">✔ Təsdiq et</button></div>
+    </div>
   </section>
 
   <!-- Mətn dialoqu -->
@@ -226,7 +282,7 @@
   <div id="timer" hidden role="timer">
     <div id="timer-display" aria-live="polite">05:00</div>
     <div class="timer-row">
-      <button data-min="1">1</button><button data-min="3">3</button><button data-min="5">5</button><button data-min="10">10</button><button data-min="0" title="Saniyəölçən">⏱</button>
+      <button data-min="1">1</button><button data-min="3">3</button><button data-min="5">5</button><button data-min="10">10</button><button data-min="15">15</button><button id="timer-custom" title="İstədiyiniz vaxt (dəqiqə:saniyə)">⚙</button><button data-min="0" title="Saniyəölçən">⏱</button>
     </div>
     <div class="timer-row">
       <button id="timer-go" title="Başlat / dayandır">▶</button><button id="timer-reset" title="Sıfırla">↺</button><button id="timer-close" title="Bağla">✕</button>
@@ -241,8 +297,10 @@
   <script src="js/i18n-data.js"></script>
   <script src="js/i18n.js"></script>
   <script src="lib/qrcode.js"></script>
+  <script src="js/icons.js"></script>
   <script src="js/shapes.js"></script>
   <script src="js/brushes.js"></script>
+  <script src="js/license.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
