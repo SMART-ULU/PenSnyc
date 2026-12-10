@@ -4,6 +4,10 @@ Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
   Versiya tək yerdə — VERSION faylında saxlanır: node scripts/bump-version.js 9.4.1
   main-ə düşən hər yeni versiya avtomatik GitHub Releases səhifəsində yayımlanır.
 
+v9.8.5  (2026-12) — Windows: fiqur ayarları paneli yığcam
+  • Alətlər paneli şaquli olanda fiqur/mətn/simvol ayarları paneli artıq
+    bütün hündürlüyə uzanmır — yalnız düymələri qədər yer tutur.
+
 v9.8.4  (2026-12) — Əllə çəkilən xətlərin bucaqları avtomatik (Web + Windows)
   • Üçbucağa TƏNBÖLƏN çəkdikdə təpə bucağını böldüyü iki bərabər yarı-bucaq
     avtomatik göstərilir (məs. 24.7° + 24.7°).
