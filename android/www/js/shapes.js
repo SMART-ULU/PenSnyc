@@ -234,6 +234,9 @@ function drawShape(ctx, s, showAngles) {
   ctx.strokeStyle = color; ctx.lineWidth = lw;
   const markColor = rgba(color, 0.7);
 
+  // Fən ikonu — SVG yollarından çəkilir (bucaq/3D/işarə yoxdur)
+  if (s.kind === 'İkon') { drawIcon(ctx, s.icon, W, H, color); ctx.restore(); return; }
+
   const line = (a, b, dashed) => {
     ctx.save();
     if (dashed) ctx.setLineDash([lw * 1.6 + 2, lw * 1.6 + 2]);

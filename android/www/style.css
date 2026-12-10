@@ -83,6 +83,10 @@ body.tb-bottom .sheet { bottom: auto; top: calc(8px + var(--safe-top)); }
 }
 .grid button.active, .tabs button.active { background: var(--active); border-color: #38bdf8; }
 .grid.sym { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); }
+.icon-sub { margin: 10px 0 4px; font-size: 13px; opacity: .8; }
+.grid.icon-grid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
+.icon-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px !important; }
+.icon-btn span { font-size: 11px; line-height: 1.1; }
 .grid.sym button { font-size: 19px; font-family: "Cambria Math", "Noto Sans Math", serif; }
 .grid.list { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .grid.list button { text-align: left; }

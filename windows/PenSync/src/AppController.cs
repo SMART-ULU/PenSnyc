@@ -277,10 +277,10 @@ namespace PenSync
         // ==================================================================
         // Alətlər
         // ==================================================================
-        public void SetTool(Tool t, string shape = null)
+        public void SetTool(Tool t, string shape = null, string icon = null)
         {
             if (DesktopMode) SetDesktopMode(false);
-            Board.SetTool(t, shape);
+            Board.SetTool(t, shape, icon);
             Toolbar.Refresh();
             Toolbar.UpdateSelectionPanels();
         }

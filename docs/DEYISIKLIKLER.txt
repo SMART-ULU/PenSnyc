@@ -4,6 +4,18 @@ Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
   Versiya tək yerdə — VERSION faylında saxlanır: node scripts/bump-version.js 9.4.1
   main-ə düşən hər yeni versiya avtomatik GitHub Releases səhifəsində yayımlanır.
 
+v9.8.5  (2026-12) — Fənlərə görə şəkil ikonları paneli (Web + Windows)
+  • Fiqurlar panelinə "📚 Fən ikonları" bölməsi əlavə olundu — 6 fən, 40 ikon:
+      Kimya (menzurka, kolba, sınaq şüşəsi, qıf, Bunsen, molekullar, ...),
+      Fizika (maqnit, yay, pulley, mayatник, termometr, lampa, vektor, tərəzi),
+      Biologiya (ürək, yarpaq, hüceyrə, DNT, mikroskop, ağac),
+      Riyaziyyat (xətkeş, pərgar, qoniya, kalkulyator),
+      Coğrafiya (qlobus, kompas, dağ, vulkan, xəritə nişanı),
+      Tarix (sütun, amfora, tac, qala, tumar, qum saatı).
+  • İkonlar vektordur (SVG) — lövhədə kəskin, böyüdəndə bulanmır, əllə
+    ölçülür/fırladılır. Hamısı orijinal çəkilib (müəllif hüququ təmiz).
+  • Həm Web, həm Windows eyni ikon kitabxanasını (icons.js ↔ Icons.cs) oxuyur.
+
 v9.8.4  (2026-12) — Əllə çəkilən xətlərin bucaqları avtomatik (Web + Windows)
   • Üçbucağa TƏNBÖLƏN çəkdikdə təpə bucağını böldüyü iki bərabər yarı-bucaq
     avtomatik göstərilir (məs. 24.7° + 24.7°).

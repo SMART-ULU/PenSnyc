@@ -1,7 +1,7 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.8.4';
+  const VERSION = '9.8.5';
   // GitHub Actions yığım zamanı bu yeri reponun adı ilə əvəz edir (owner/repo)
   const UPDATE_REPO = '__PENSYNC_REPO__';
   // Play Store yığımında CI bu yeri 'play' ilə əvəz edir: GitHub yeniləmə yoxlaması sönür, "Qiymətləndir" görünür
@@ -47,7 +47,7 @@
   let pi = 0;
   const page = () => pages[pi];
 
-  let tool = 'pen', pendingShape = null, eraseWhole = false, eraseArea = false;
+  let tool = 'pen', pendingShape = null, pendingIcon = null, eraseWhole = false, eraseArea = false;
   let faceMode = false;   // 3D üzü lövhədə toxunub rəngləmə rejimi
   let lasso = null; // sahə pozanı: dünya koordinatlarında nöqtələr
   let selection = new Set();
@@ -743,6 +743,7 @@
         w.x = g.x; w.y = g.y;
         live = { type: 'shape', id: nextId++, kind: pendingShape, x: w.x, y: w.y, w: 1, h: 1, depth: 70, rot: 0, skew: 0, color: S.color, size: S.size, flipX: false, flipY: false, fill: false };
         if (pendingShape === 'Saat siferblatı') live.time = '10:10';
+        if (pendingShape === 'İkon') live.icon = pendingIcon;
         action = { kind: 'shape', id: e.pointerId, start: w };
         break;
       }
@@ -1784,6 +1785,37 @@
     const pickShape = k => { if (tool === 'shape' && pendingShape === k) { setTool('pen'); closeSheets(); return; } setTool('shape', k); closeSheets(); toast(`${T(k)}: ${T('lövhədə dartın')}`); };
     for (const k of KINDS_2D) mk($('#kinds-2d'), T(k), () => pickShape(k));
     for (const k of KINDS_3D) mk($('#kinds-3d'), T(k), () => pickShape(k));
+
+    // Fən ikonları paneli — hər fən öz bölməsində, kiçik SVG önizləmə ilə
+    const iconSVG = (ic) => {
+      let s = `<svg viewBox="0 0 ${ic.vb[0]} ${ic.vb[1]}" width="30" height="30" style="pointer-events:none">`;
+      for (const pa of ic.p) {
+        s += `<path d="${pa.d}"`;
+        s += ` fill="${pa.f || 'none'}"`;
+        if (pa.s) s += ` stroke="${pa.s}" stroke-width="${pa.w || 3}"`;
+        s += ` stroke-linejoin="round" stroke-linecap="round"/>`;
+      }
+      return s + '</svg>';
+    };
+    const pickIcon = (id) => {
+      if (tool === 'shape' && pendingShape === 'İkon' && pendingIcon === id) { setTool('pen'); closeSheets(); return; }
+      pendingIcon = id; setTool('shape', 'İkon'); pendingIcon = id;
+      closeSheets(); toast(`${T(ICON_BY_ID[id].name)}: ${T('lövhədə dartın')}`);
+    };
+    const iconWrap = $('#icon-subjects');
+    if (iconWrap) for (const sub of ICON_SUBJECTS) {
+      const list = ICON_LIB[sub.key] || [];
+      if (!list.length) continue;
+      const h = document.createElement('h5'); h.textContent = sub.label; h.className = 'icon-sub'; iconWrap.appendChild(h);
+      const g = document.createElement('div'); g.className = 'grid icon-grid'; iconWrap.appendChild(g);
+      for (const ic of list) {
+        const b = document.createElement('button');
+        b.className = 'icon-btn'; b.title = ic.name;
+        b.innerHTML = iconSVG(ic) + `<span>${ic.name}</span>`;
+        b.addEventListener('click', () => pickIcon(ic.id));
+        g.appendChild(b);
+      }
+    }
 
     const tabs = $('#sym-tabs'), grid = $('#sym-grid');
     const loadSyms = (i) => {

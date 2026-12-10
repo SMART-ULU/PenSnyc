@@ -48,6 +48,7 @@ namespace PenSync
 
         public Tool Tool { get; private set; } = Tool.Pen;
         public string PendingShape { get; private set; }
+        public string PendingIcon { get; private set; }
         public bool EraseWholeStroke { get; set; }
         public double EraserSize { get; set; } = 28;
         public double BgScale { get; set; } = 1.0;
@@ -467,10 +468,11 @@ namespace PenSync
         // ==================================================================
         // Alətlər
         // ==================================================================
-        public void SetTool(Tool t, string shapeKind = null)
+        public void SetTool(Tool t, string shapeKind = null, string icon = null)
         {
             Tool = t;
             PendingShape = t == Tool.Shape ? shapeKind : null;
+            PendingIcon = t == Tool.Shape ? icon : null;
             if (t != Tool.Select) Ink.Select(new StrokeCollection());
             switch (t)
             {
@@ -933,6 +935,7 @@ namespace PenSync
                     _drawingShape = new ShapeElement
                     {
                         Kind = PendingShape,
+                        Icon = PendingShape == "İkon" ? PendingIcon : null,
                         StrokeColor = Color,
                         Thickness = Thickness,
                         Width = 1,

@@ -29,6 +29,7 @@ namespace PenSync
         public string[] Marks { get; set; }
         public double Yaw { get; set; }
         public double Pitch { get; set; }
+        public string Icon { get; set; }
     }
 
     /// <summary>
@@ -58,7 +59,9 @@ namespace PenSync
         private List<string> _marks = new List<string>();
         private double[] _poly;
         private string _expr = "x^2 - 3", _time = "10:10";
+        private string _icon;
         private double _xRange = 10;
+        public string Icon { get => _icon; set { _icon = value; InvalidateVisual(); } }
         public double[] Poly { get => _poly; set { _poly = value; InvalidateVisual(); } }
         public string Expr { get => _expr; set { _expr = value; InvalidateVisual(); } }
         public string Time { get => _time; set { _time = value; InvalidateVisual(); } }
@@ -105,7 +108,7 @@ namespace PenSync
             Poly = _poly, Expr = _expr, Time = _time, XRange = _xRange,
             Faces = _faces.Count == 0 ? null : _faces.ToDictionary(kv => kv.Key, kv => kv.Value.ToString(CultureInfo.InvariantCulture)),
             Marks = _marks.Count == 0 ? null : _marks.ToArray(),
-            Yaw = _yaw, Pitch = _pitch
+            Yaw = _yaw, Pitch = _pitch, Icon = _icon
         };
 
         public void SetState(ShapeState s)
@@ -117,7 +120,7 @@ namespace PenSync
             _faces = new Dictionary<string, Color>();
             if (s.Faces != null) foreach (var kv in s.Faces) { try { _faces[kv.Key] = (Color)ColorConverter.ConvertFromString(kv.Value); } catch { } }
             _marks = s.Marks != null ? new List<string>(s.Marks) : new List<string>();
-            _yaw = Norm(s.Yaw); _pitch = Norm(s.Pitch);
+            _yaw = Norm(s.Yaw); _pitch = Norm(s.Pitch); _icon = s.Icon;
             InvalidateVisual();
         }
 
@@ -184,6 +187,7 @@ namespace PenSync
             bool angles = AnglesVisible && !suppressAngles;
             // 3D fiqur fəzada fırladılıbsa — həqiqi 3D model ilə çəkilir
             if (Is3DView) { Draw3D(W, H); return; }
+            if (_kind == "İkon") { DrawIcon(W, H); return; }
             double d = _depth;
             double dx = Math.Min(d * 0.707, W * 0.6), dy = Math.Min(d * 0.5, H * 0.6);
 
@@ -624,6 +628,39 @@ namespace PenSync
                         AngleBadge(c2, c3, c0);
                     }
                 }
+            }
+        }
+
+        private static Brush HexBrush(string hex)
+        {
+            try { return new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); } catch { return Brushes.Gray; }
+        }
+
+        /// <summary>Fən ikonunu (SVG yolları) verilmiş ölçüdə çəkir. Web drawIcon() ilə eyni görünüş.</summary>
+        private void DrawIcon(double W, double H)
+        {
+            IconDef def = (_icon != null && Icons.ById.TryGetValue(_icon, out var d)) ? d : null;
+            var ownBrush = new SolidColorBrush(_color);
+            if (def == null) { _dc.DrawRectangle(null, new Pen(ownBrush, 2), new Rect(1, 1, Math.Max(2, W - 2), Math.Max(2, H - 2))); return; }
+            var scale = new ScaleTransform(W / def.VbW, H / def.VbH);
+            scale.Freeze();
+            foreach (var pa in def.Paths)
+            {
+                Geometry g;
+                try { g = Geometry.Parse(pa.D); } catch { continue; }
+                g.Transform = scale;
+                Brush fill = null; Pen pen = null;
+                if (pa.C)
+                {
+                    if (pa.Fill != null) fill = ownBrush;
+                    else pen = new Pen(ownBrush, pa.W) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+                }
+                else
+                {
+                    if (pa.Fill != null) fill = HexBrush(pa.Fill);
+                    if (pa.Stroke != null) pen = new Pen(HexBrush(pa.Stroke), pa.W) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+                }
+                if (fill != null || pen != null) _dc.DrawGeometry(fill, pen, g);
             }
         }
 

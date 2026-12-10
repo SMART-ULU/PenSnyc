@@ -518,6 +518,19 @@ namespace PenSync
             items.Add(Item("📈  Funksiya qrafiki  y = f(x) ...", C.InsertGraph));
             items.Add(Item("🔳  QR kod ...", C.InsertQr));
             items.Add(new Separator());
+            items.Add(new MenuItem { Header = "📚 " + Lang.T("Fən ikonları"), IsEnabled = false, FontWeight = FontWeights.Bold });
+            foreach (var (key, label) in Icons.Subjects)
+            {
+                if (!Icons.Lib.TryGetValue(key, out var list) || list.Length == 0) continue;
+                var sub = new MenuItem { Header = "   " + Lang.T(label) };
+                foreach (var ic in list)
+                {
+                    var id = ic.Id;
+                    sub.Items.Add(Item(Lang.T(ic.Name), () => C.SetTool(Tool.Shape, "İkon", id), B.PendingShape == "İkon" && B.PendingIcon == id));
+                }
+                items.Add(sub);
+            }
+            items.Add(new Separator());
             items.Add(new MenuItem { Header = Lang.T("İpucu: Shift ilə dartın — bərabər tərəfli"), IsEnabled = false });
             ShowMenu(_btnShapes, items);
         }
