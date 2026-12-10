@@ -611,17 +611,45 @@ namespace PenSync
                     if (tv != null)
                     {
                         Point A = tv[0], B = tv[1], C = tv[2];
-                        if (id == "height") { var D = FootPerp(A, B, C); _dc.DrawLine(mp, A, D); RightAngleMark(D, A, C); }
-                        else if (id == "median") { _dc.DrawLine(mp, A, new Point((B.X + C.X) / 2, (B.Y + C.Y) / 2)); }
-                        else if (id == "bisector") { _dc.DrawLine(mp, A, BisFoot(A, B, C)); }
+                        if (id == "height") { var D = FootPerp(A, B, C); _dc.DrawLine(mp, A, D); RightAngleMark(D, A, C); Badge(new Point(D.X + 5, D.Y - 20), "90°"); }
+                        else if (id == "median") { var D = new Point((B.X + C.X) / 2, (B.Y + C.Y) / 2); _dc.DrawLine(mp, A, D); Tick(B, D); Tick(D, C); }
+                        else if (id == "bisector") { var D = BisFoot(A, B, C); _dc.DrawLine(mp, A, D); AngleBadge(A, B, D); AngleBadge(A, D, C); }
                     }
                     else if (id == "diagonal")
                     {
-                        _dc.DrawLine(mp, P(0, 0), P(W, H));
-                        _dc.DrawLine(mp, P(W, 0), P(0, H));
+                        Point c0 = P(0, 0), c1 = P(W, 0), c2 = P(W, H), c3 = P(0, H);
+                        _dc.DrawLine(mp, c0, c2);
+                        _dc.DrawLine(mp, c1, c3);
+                        AngleBadge(c0, c1, c2);
+                        AngleBadge(c2, c3, c0);
                     }
                 }
             }
+        }
+
+        /// <summary>Təpə v-də a və b qolları arasındakı bucağın qövsünü və dərəcəsini göstərir.</summary>
+        private void AngleBadge(Point v, Point a, Point b)
+        {
+            Vector u1 = a - v, u2 = b - v;
+            double m1 = u1.Length, m2 = u2.Length;
+            if (m1 < 10 || m2 < 10) return;
+            u1.Normalize(); u2.Normalize();
+            double r = Math.Min(20, Math.Min(m1, m2) * 0.4);
+            double cross = u1.X * u2.Y - u1.Y * u2.X;
+            var g = new StreamGeometry();
+            using (var c = g.Open()) { c.BeginFigure(v + u1 * r, false, false); c.ArcTo(v + u2 * r, new Size(r, r), 0, false, cross < 0 ? SweepDirection.Counterclockwise : SweepDirection.Clockwise, true, false); }
+            g.Freeze(); _dc.DrawGeometry(null, _markPen, g);
+            Vector bis = u1 + u2; if (bis.Length < 0.01) bis = new Vector(-u1.Y, u1.X); bis.Normalize();
+            var lp = v + bis * (r + 12);
+            Badge(new Point(lp.X - 13, lp.Y - 9), Deg(AngleDegrees(a, v, b)));
+        }
+        /// <summary>Bərabərlik cizgisi (parçanın ortasında kiçik perpendikulyar).</summary>
+        private void Tick(Point p, Point q)
+        {
+            var mid = new Point((p.X + q.X) / 2, (p.Y + q.Y) / 2);
+            Vector d = q - p; double L = d.Length; if (L < 1) return;
+            var nrm = new Vector(-d.Y / L, d.X / L) * 5;
+            _dc.DrawLine(_markPen, mid + nrm, mid - nrm);
         }
 
         private void Polygon(bool angles, params Point[] pts)

@@ -356,6 +356,24 @@ function drawShape(ctx, s, showAngles) {
     const m = s.marks; if (!m || !m.length) return;
     ctx.save(); ctx.lineWidth = Math.max(1.3, lw * 0.6); ctx.setLineDash([]);
     const seg = (a, b) => { ctx.strokeStyle = markColor; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); };
+    // Bucaq qövsü + dərəcə nişanı (təpə v, qolları a və b istiqamətində)
+    const badgeAt = (v, a, b, text) => {
+      let u1 = { x: a.x - v.x, y: a.y - v.y }, u2 = { x: b.x - v.x, y: b.y - v.y };
+      const m1 = Math.hypot(u1.x, u1.y), m2 = Math.hypot(u2.x, u2.y);
+      if (m1 < 10 || m2 < 10) return;
+      u1 = { x: u1.x / m1, y: u1.y / m1 }; u2 = { x: u2.x / m2, y: u2.y / m2 };
+      const r = Math.min(20, Math.min(m1, m2) * 0.4);
+      ctx.save(); ctx.strokeStyle = markColor; ctx.lineWidth = 1.4; ctx.setLineDash([]);
+      const a1 = Math.atan2(u1.y, u1.x), a2 = Math.atan2(u2.y, u2.x), cross = u1.x * u2.y - u1.y * u2.x;
+      ctx.beginPath(); ctx.arc(v.x, v.y, r, a1, a2, cross < 0); ctx.stroke(); ctx.restore();
+      let bx = u1.x + u2.x, by = u1.y + u2.y, bm = Math.hypot(bx, by) || 1;
+      badge(v.x + bx / bm * (r + 12) - 13, v.y + by / bm * (r + 12) - 9, text);
+    };
+    const tick = (p, q) => {
+      const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, dx2 = q.x - p.x, dy2 = q.y - p.y, L = Math.hypot(dx2, dy2) || 1;
+      const nx = -dy2 / L * 5, ny = dx2 / L * 5;
+      ctx.strokeStyle = markColor; ctx.beginPath(); ctx.moveTo(mx + nx, my + ny); ctx.lineTo(mx - nx, my - ny); ctx.stroke();
+    };
     for (const id of m) {
       if (s.kind === 'Çevrə / Ellips') {
         if (id === 'radius') { seg({ x: cx, y: cy }, { x: W, y: cy }); ctx.fillStyle = color; ctx.beginPath(); ctx.arc(cx, cy, 2.5, 0, Math.PI * 2); ctx.fill(); badge(cx + W * 0.24, cy - 18, 'r'); }
@@ -368,9 +386,17 @@ function drawShape(ctx, s, showAngles) {
           if (id === 'height') D = footPerp(A, B, C);
           else if (id === 'median') D = { x: (B.x + C.x) / 2, y: (B.y + C.y) / 2 };
           else if (id === 'bisector') D = bisFoot(A, B, C);
-          if (D) { seg(A, D); if (id === 'height') rightMark(D, A, C); }
+          if (D) {
+            seg(A, D);
+            if (id === 'height') { rightMark(D, A, C); badge(D.x + 5, D.y - 20, '90°'); }
+            else if (id === 'bisector') { badgeAt(A, B, D, fmtDeg(angleDeg(B, A, D))); badgeAt(A, D, C, fmtDeg(angleDeg(D, A, C))); }
+            else if (id === 'median') { tick(B, D); tick(D, C); }
+          }
         } else if (id === 'diagonal') {
-          seg(P(0, 0), P(W, H)); seg(P(W, 0), P(0, H));
+          const c0 = P(0, 0), c1 = P(W, 0), c2 = P(W, H), c3 = P(0, H);
+          seg(c0, c2); seg(c1, c3);
+          badgeAt(c0, c1, c2, fmtDeg(angleDeg(c1, c0, c2)));
+          badgeAt(c2, c3, c0, fmtDeg(angleDeg(c3, c2, c0)));
         }
       }
     }
