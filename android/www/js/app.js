@@ -1,7 +1,7 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.8.6';
+  const VERSION = '9.8.7';
   // GitHub Actions yığım zamanı bu yeri reponun adı ilə əvəz edir (owner/repo)
   const UPDATE_REPO = '__PENSYNC_REPO__';
   // Play Store yığımında CI bu yeri 'play' ilə əvəz edir: GitHub yeniləmə yoxlaması sönür, "Qiymətləndir" görünür
@@ -36,7 +36,7 @@
 
   // ------------------------------------------------------------------ ayarlar
   const loadJSON = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (_) { return {}; } };
-  const S = Object.assign({ collapsed: false, color: '#FF3B30', size: 4, eraserSize: 24, bgScale: 1, angles: true, penOnly: false, snap: true, online: true, mic: true, bottom: false, large: false, strip: false, brush: 'pen', opacity: 1, recent: [], hold: true, recognize: false, gridSnap: true, lang: 'az', lastUpdateCheck: 0, toolbarHidden: [], toolbarOrder: [] }, loadJSON('pensync.settings'));
+  const S = Object.assign({ collapsed: false, color: '#FF3B30', size: 4, eraserSize: 24, bgScale: 1, angles: true, penOnly: false, snap: true, online: true, mic: true, bottom: false, large: false, strip: false, brush: 'pen', opacity: 1, quickColors: ['#FF3B30', '#FF9500', '#FFCC00', '#34C759', '#007AFF', '#5856D6'], recent: [], hold: true, recognize: false, gridSnap: true, lang: 'az', lastUpdateCheck: 0, toolbarHidden: [], toolbarOrder: [] }, loadJSON('pensync.settings'));
   const saveSettings = () => { try { localStorage.setItem('pensync.settings', JSON.stringify(S)); } catch (_) { } };
 
   // ------------------------------------------------------------------ model
@@ -48,6 +48,7 @@
   const page = () => pages[pi];
 
   let tool = 'pen', pendingShape = null, pendingIcon = null, eraseWhole = false, eraseArea = false;
+  let editSlot = null;     // paneldəki hansı rəng yuvasının redaktə olunduğu (null = redaktə yox)
   let faceMode = false;   // 3D üzü lövhədə toxunub rəngləmə rejimi
   let lasso = null; // sahə pozanı: dünya koordinatlarında nöqtələr
   let selection = new Set();
@@ -1044,6 +1045,11 @@
     c = String(c).toUpperCase();
     S.color = c;
     if (addRecent) { S.recent = [c, ...(S.recent || []).filter(x => x !== c)].slice(0, 10); }
+    // Panel rəng yuvası redaktə olunursa, seçilən rəngi həmin yuvaya yaz
+    if (editSlot !== null && /^#[0-9A-F]{6}$/i.test(c)) {
+      if (!Array.isArray(S.quickColors)) S.quickColors = [];
+      S.quickColors[editSlot] = c; renderQuickColors();
+    }
     saveSettings();
     if (tool === 'select' && selection.size && !faceMode) {
       mutate(() => setItems(page().items.map(it => {
@@ -1601,7 +1607,10 @@
   }
 
   const SHEETS = ['sheet-color', 'sheet-eraser', 'sheet-shapes', 'sheet-shape-props', 'sheet-symbols', 'sheet-menu', 'sheet-panel', 'sheet-license'];
-  function closeSheets(ids = SHEETS) { ids.forEach(id => { $('#' + id).hidden = true; }); }
+  function closeSheets(ids = SHEETS) {
+    ids.forEach(id => { $('#' + id).hidden = true; });
+    if (ids.includes('sheet-color') && editSlot !== null) { editSlot = null; renderQuickColors(); }
+  }
 
   // Lisenziya: license.js-dəki funksiyaları runtime-da çağırmaq üçün açırıq
   window.toast = toast; window.closeSheets = closeSheets; window.updateUI = updateUI;
@@ -2416,22 +2425,47 @@
     } catch (e) { if (manual) toast('Yeniləmə yoxlanmadı (internet?): ' + (e.message || e)); }
   }
 
-  // Paneldə son 4 rəng — bir toxunuşla dəyiş
+  // Paneldə 6 sabit rəng — bir toxunuşla seç; uzun bas / sağ klik ilə yuvanı dəyiş
+  const DEFAULT_QUICK = ['#FF3B30', '#FF9500', '#FFCC00', '#34C759', '#007AFF', '#5856D6'];
+  function quickList() {
+    let l = Array.isArray(S.quickColors) ? S.quickColors.slice(0, 6) : [];
+    while (l.length < 6) l.push(DEFAULT_QUICK[l.length]);
+    return l;
+  }
   function renderQuickColors() {
     const box = $('#quick-colors');
     if (!box) return;
-    const list = [S.color, ...(S.recent || []).filter(c => c !== S.color), ...PALETTE].filter((c, i, a) => a.indexOf(c) === i).slice(0, 4);
-    const key = list.join() + S.color;
+    const list = quickList();
+    const key = list.join() + '|' + S.color + '|' + (editSlot === null ? '-' : editSlot);
     if (box.dataset.k === key) return;
     box.dataset.k = key;
     box.innerHTML = '';
-    for (const c of list) {
+    list.forEach((c, i) => {
       const b = document.createElement('button');
-      b.style.background = c; b.title = c; b.setAttribute('aria-label', T('Rəng') + ' ' + c);
+      b.style.background = c;
+      b.title = c + ' — ' + T('uzun basıb dəyişin');
+      b.setAttribute('aria-label', T('Rəng') + ' ' + c);
       b.classList.toggle('on', c === S.color);
-      b.addEventListener('click', () => { setColor(c); if (tool !== 'pen' && tool !== 'marker' && tool !== 'select') setTool('pen'); });
+      b.classList.toggle('editing', editSlot === i);
+      b.addEventListener('click', () => {
+        if (editSlot !== null) return;   // redaktə rejimində kliklə seçmə
+        setColor(c); if (tool !== 'pen' && tool !== 'marker' && tool !== 'select') setTool('pen');
+      });
+      b.addEventListener('contextmenu', e => { e.preventDefault(); startSlotEdit(i); });
+      let lp = null;
+      const cancel = () => { if (lp) { clearTimeout(lp); lp = null; } };
+      b.addEventListener('pointerdown', () => { lp = setTimeout(() => { lp = null; startSlotEdit(i); }, 550); });
+      b.addEventListener('pointerup', cancel);
+      b.addEventListener('pointerleave', cancel);
+      b.addEventListener('pointercancel', cancel);
       box.appendChild(b);
-    }
+    });
+  }
+  function startSlotEdit(i) {
+    if ($('#sheet-color').hidden) toggleSheet('sheet-color');  // açır (closeSheets editSlot-u sıfırlayır)
+    editSlot = i;
+    renderQuickColors();
+    toast(T('Yuva') + ' ' + (i + 1) + ': ' + T('yeni rəng seçin (paneli bağlayanda bitir)'));
   }
 
   function rotateRuler(a) {
