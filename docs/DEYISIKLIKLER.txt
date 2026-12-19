@@ -4,6 +4,16 @@ Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
   Versiya tək yerdə — VERSION faylında saxlanır: node scripts/bump-version.js 9.4.1
   main-ə düşən hər yeni versiya avtomatik GitHub Releases səhifəsində yayımlanır.
 
+v9.8.9  (2026-12) — Fiqurları qələmlə fırlatma + ayarlar sürüşdürücüləri ləğv (Web + Windows)
+  • FİQURU GÖVDƏSİNDƏN DARTMAQLA fırladırsan — kiçik tutacaq axtarmağa ehtiyac yoxdur:
+      3D fiqur: sağa/sola = yaw, yuxarı/aşağı = pitch (360° sərbəst).
+      2D fiqur: müstəvidə dönmə.
+  • Köçürmə üçün fiqurun üstündə ✚ tutacağı; ölçü — künc tutacağı (əvvəlki kimi).
+  • Köhnə ↻ / 3D fırlatma knob-ları aradan qaldırıldı (artıq gövdə özü fırladır).
+  • Fiqur ayarları panelindən ölçü sürüşdürücüləri (en/hündürlük/dərinlik/dönmə/
+    əyilim/qalınlıq) çıxarıldı — hər şey birbaşa lövhədə tutacaqlarla.
+  • Maye, üz rəngləmə, 📐 xətt, çevir, kopyala, sil düymələri qalır.
+
 v9.8.8  (2026-12) — Rəng paneli yeniləndi: 2 işarə (qələm + fon), hover-açılan (Web + Windows)
   • 6 rəng bir sırada DEYİL — cəmi 2 rəng işarəsi:
       ✒️ QƏLƏM rəngi   və   🪣 LÖVHƏ / EKRAN FONU rəngi (fərqli ikonlar).

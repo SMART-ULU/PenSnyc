@@ -52,13 +52,13 @@ A) RƏNG PANELİ YENİDƏN (2 və 3 və 7 maddələrini əvəz edir):
    • İkonlar fərqli olsun ki, hansı qələm, hansı fon — dərhal bilinsin.
    • Məqsəd: çevik, rahat, "100 yer gəzmədən" dərhal seçim.
 
-B) FİQUR AYARLARI PANELİ LƏĞV EDİLSİN:
-   • Fiqur seçiləndə açılan AYARLAR panelini (sürüşdürücülər və s.) tamamilə sil.
-   • Əvəzinə: fiquru (2D/3D) ekrana gətirəndə QƏLƏMİ onun üzərində FIRLATMAQLA
-     fiqur 360° sağa/sola/yuxarı/aşağı — istənilən tərəfə rahat fırlansın.
-   • Fiqurun TƏRƏFLƏRİNİ istənilən rənglə fərqləndirmək (sağ yaşıl, sol qırmızı
-     və s.) mümkün olsun. (Qeyd: tərəf rəngləmə funksiyası onsuz da var —
-     ayarlar paneli silinəndə jest/toxunuş ilə əlçatan qalmalıdır.)
+B) [x] FİQUR AYARLARI PANELİ LƏĞV EDİLSİN: (v9.8.9 — Web + Windows)
+   • [x] Ölçü sürüşdürücüləri (en/hünd./dərinlik/dönmə/əyilim/qalınlıq) panelindən çıxarıldı.
+   • [x] Fiquru GÖVDƏSİNDƏN dartmaqla fırlatma: 3D=yaw/pitch 360°, 2D=müstəvidə dönmə.
+         Köçürmə ✚ tutacağı ilə, ölçü künc tutacağı ilə.
+   • [x] Tərəf (üz) rəngləmə qalır (🎨 Üz düyməsi / sel-face) — jestlə əlçatandır.
+   • Qeyd: hərəkət düymələri (maye, üz, xətt, çevir, kopyala, sil) web-dəki selbar
+     kimi qalır; istənsə panel büsbütün də gizlədilə bilər.
 
 C) TEST BANKI (8-ci maddənin detalı):
    • PDF / Word / şəkil formatında testlər yüklənsin → TEST BANKI yaransın.

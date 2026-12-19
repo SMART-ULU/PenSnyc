@@ -155,12 +155,7 @@
 
   <section id="sheet-shape-props" class="sheet" hidden>
     <div class="sheet-head"><b id="shape-title">Fiqur</b><button class="x" data-close>✕</button></div>
-    <label class="row">Eni <input type="range" id="sp-w" min="10" max="1600" /><output></output></label>
-    <label class="row">Hündürlük <input type="range" id="sp-h" min="2" max="1200" /><output></output></label>
-    <label class="row" id="sp-d-row">Dərinlik <input type="range" id="sp-d" min="5" max="400" /><output></output></label>
-    <label class="row">Dönmə ↻ <input type="range" id="sp-r" min="-180" max="180" /><output></output></label>
-    <label class="row">Əyilim ∠ <input type="range" id="sp-k" min="-60" max="60" /><output></output></label>
-    <label class="row">Qalınlıq <input type="range" id="sp-t" min="1" max="30" /><output></output></label>
+    <div class="row" style="opacity:.7;font-size:13px">Ölçü: künc tutacağı • Köçür: ✛ tutacağı • Fırlat: gövdəni dart</div>
     <div id="sp-liquid" hidden>
       <label class="row">🧪 Maye səviyyəsi <input type="range" id="sp-liq" min="0" max="100" /><output></output></label>
       <div class="row">Maye rəngi</div>
@@ -168,7 +163,6 @@
     </div>
     <div class="row buttons">
       <label class="check"><input type="checkbox" id="sp-fill" /> Dolğu</label>
-      <button id="sp-reset">0°</button>
       <button id="sp-done" class="primary">✔ Hazır</button>
     </div>
   </section>

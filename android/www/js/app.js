@@ -1,7 +1,7 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.8.8';
+  const VERSION = '9.8.9';
   // GitHub Actions yığım zamanı bu yeri reponun adı ilə əvəz edir (owner/repo)
   const UPDATE_REPO = '__PENSYNC_REPO__';
   // Play Store yığımında CI bu yeri 'play' ilə əvəz edir: GitHub yeniləmə yoxlaması sönür, "Qiymətləndir" görünür
@@ -297,20 +297,13 @@
       const hs = handles(sb);
       ctx.fillStyle = '#fff'; ctx.strokeStyle = '#1E90FF'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(hs.resize.x, hs.resize.y, 9, 0, 7); ctx.fill(); ctx.stroke();
-      if (hs.rotate) {
-        ctx.beginPath(); ctx.moveTo(a.x + w / 2, a.y - 4); ctx.lineTo(hs.rotate.x, hs.rotate.y); ctx.stroke();
-        ctx.fillStyle = '#FFD700'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.arc(hs.rotate.x, hs.rotate.y, 13, 0, 7); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#000'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('↻', hs.rotate.x, hs.rotate.y + 1); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-      }
-      if (hs.rot3d) {
+      if (hs.move) {
         ctx.strokeStyle = '#1E90FF'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(a.x + w / 2, a.y + h + 4); ctx.lineTo(hs.rot3d.x, hs.rot3d.y); ctx.stroke();
-        ctx.fillStyle = '#00BFFF'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.arc(hs.rot3d.x, hs.rot3d.y, 14, 0, 7); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#000'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('3D', hs.rot3d.x, hs.rot3d.y + 1); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+        ctx.beginPath(); ctx.moveTo(a.x + w / 2, a.y - 4); ctx.lineTo(hs.move.x, hs.move.y); ctx.stroke();
+        ctx.fillStyle = '#1E90FF'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(hs.move.x, hs.move.y, 14, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 16px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('✛', hs.move.x, hs.move.y + 1); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
       }
     }
     if (lasers.length) {
@@ -510,9 +503,8 @@
     const one = selection.size === 1 ? selectedItems()[0] : null;
     return {
       resize: { x: a.x + w + 4, y: a.y + h + 4 },
-      rotate: one && one.type === 'shape' ? { x: a.x + w / 2, y: a.y - 34 } : null,
-      // 3D tutacaq: fiqurun altında — dartdıqca fiqur fəzada (sola/sağa, yuxarı/aşağı) fırlanır
-      rot3d: one && one.type === 'shape' && is3D(one.kind) ? { x: a.x + w / 2, y: a.y + h + 34 } : null
+      // Köçürmə tutacağı: fiqurun üstündə ✚ — fırlatma gövdəni dartmaqla olduğu üçün köçürmə buradan
+      move: one && one.type === 'shape' ? { x: a.x + w / 2, y: a.y - 34 } : null
     };
   }
 
@@ -626,7 +618,7 @@
 
   // ------------------------------------------------------------------ toxunuş / qələm
   const pointers = new Map();
-  let action = null;     // {kind:'draw'|'erase'|'move'|'resize'|'rotate'|'box'|'shape'|'pan'|'pinch', ...}
+  let action = null;     // {kind:'draw'|'erase'|'move'|'resize'|'spin'|'box'|'shape'|'pan'|'pinch', ...}
   let actionSnap = null;
 
   function touchCount() { let n = 0; for (const p of pointers.values()) if (p.type === 'touch') n++; return n; }
@@ -703,13 +695,8 @@
             action = { kind: 'resize', id: e.pointerId, b: sb, orig: selectedItems() };
             break;
           }
-          if (hs.rot3d && Math.hypot(e.clientX - hs.rot3d.x, e.clientY - hs.rot3d.y) < 30) {
-            const it = selectedItems()[0];
-            action = { kind: 'rot3d', id: e.pointerId, item: it, sx: e.clientX, sy: e.clientY, yaw0: it.yaw || 0, pitch0: it.pitch || 0 };
-            break;
-          }
-          if (hs.rotate && Math.hypot(e.clientX - hs.rotate.x, e.clientY - hs.rotate.y) < 30) {
-            action = { kind: 'rotate', id: e.pointerId, item: selectedItems()[0] };
+          if (hs.move && Math.hypot(e.clientX - hs.move.x, e.clientY - hs.move.y) < 26) {
+            action = { kind: 'move', id: e.pointerId, start: w, orig: selectedItems(), moved: false, tapped: null };
             break;
           }
         }
@@ -723,7 +710,13 @@
         const hit = topItemAt(w.x, w.y, 8 / view.s);
         if (hit) {
           if (!selection.has(hit.id)) { selection = new Set([hit.id]); }
-          action = { kind: 'move', id: e.pointerId, start: w, orig: selectedItems(), moved: false, tapped: hit };
+          const sel = selectedItems(), one = sel.length === 1 ? sel[0] : null;
+          if (one && one.type === 'shape') {
+            // Gövdəni dartmaq = fırlatma (3D: sağa/sola/yuxarı/aşağı; 2D: müstəvidə dönmə)
+            action = { kind: 'spin', id: e.pointerId, item: one, sx: e.clientX, sy: e.clientY, yaw0: one.yaw || 0, pitch0: one.pitch || 0, rot0: one.rot || 0, is3: is3D(one.kind), moved: false, tapped: hit };
+          } else {
+            action = { kind: 'move', id: e.pointerId, start: w, orig: sel, moved: false, tapped: hit };
+          }
         } else {
           selection.clear();
           action = { kind: 'box', id: e.pointerId, start: w };
@@ -833,23 +826,20 @@
         cacheDirty = true;
         break;
       }
-      case 'rot3d': {
-        // Sağa-sola dartmaq — sola/sağa, yuxarı-aşağı — yuxarı/aşağı fırlanma (360°)
+      case 'spin': {
+        // Gövdəni dartmaqla fırlatma. 3D: sağa-sola=yaw, yuxarı-aşağı=pitch (360°). 2D: üfüqi dart=müstəvidə dönmə.
+        const dx = e.clientX - action.sx, dy = e.clientY - action.sy;
+        if (Math.hypot(dx, dy) > 2) action.moved = true;
         const snap = a => { a = Math.round(a); const m = ((a % 15) + 15) % 15; return (m < 2 || m > 13) ? Math.round(a / 15) * 15 : a; };
         const it = action.item;
-        const yaw = norm180(snap(action.yaw0 + (e.clientX - action.sx) * 0.6));
-        const pitch = norm180(snap(action.pitch0 + (e.clientY - action.sy) * 0.6));
-        setItems(actionSnap.items.map(x => x.id === it.id ? { ...x, yaw, pitch } : x));
-        cacheDirty = true;
-        break;
-      }
-      case 'rotate': {
-        const it = action.item, cx = it.x + it.w / 2, cy = it.y + it.h / 2;
-        let ang = Math.round(Math.atan2(w.y - cy, w.x - cx) * 180 / Math.PI + 90);
-        if (ang > 180) ang -= 360;
-        // Sərbəst 360° döndərmə; yalnız 15°-lik işarələrə çox yaxın olanda yüngül yapışma
-        const m = ((ang % 15) + 15) % 15; if (m < 2 || m > 13) ang = Math.round(ang / 15) * 15;
-        setItems(actionSnap.items.map(x => x.id === it.id ? { ...x, rot: ang } : x));
+        if (action.is3) {
+          const yaw = norm180(snap(action.yaw0 + dx * 0.6));
+          const pitch = norm180(snap(action.pitch0 + dy * 0.6));
+          setItems(actionSnap.items.map(x => x.id === it.id ? { ...x, yaw, pitch } : x));
+        } else {
+          const rot = norm180(snap(action.rot0 + (dx + dy) * 0.6));
+          setItems(actionSnap.items.map(x => x.id === it.id ? { ...x, rot } : x));
+        }
         cacheDirty = true;
         break;
       }
@@ -1555,7 +1545,7 @@
 
   function positionSelbar() {
     const bar = $('#selbar');
-    const sb = action && (action.kind === 'move' || action.kind === 'resize' || action.kind === 'rotate') ? null : selectionBounds();
+    const sb = action && (action.kind === 'move' || action.kind === 'resize' || action.kind === 'spin') ? null : selectionBounds();
     if (!sb) { bar.hidden = true; hideMarksPop(); if (faceMode) faceMode = false; return; }
     const items = selectedItems(), one = items.length === 1 ? items[0] : null;
     const shp = one && one.type === 'shape' ? one : null;
@@ -1619,9 +1609,8 @@
     if (open && id === 'sheet-panel') { buildPanelSheet(); }
   }
 
-  // Fiqur ayarları
+  // Fiqur ayarları — yalnız maye + dolğu (həndəsə birbaşa tutacaqlarla)
   let sliderSnap = null;
-  const SP = { 'sp-w': 'w', 'sp-h': 'h', 'sp-d': 'depth', 'sp-r': 'rot', 'sp-k': 'skew', 'sp-t': 'size' };
   function selectedShape() { const it = selection.size === 1 ? selectedItems()[0] : null; return it && it.type === 'shape' ? it : null; }
   // Dünya nöqtəsini fiqurun lokal koordinatına çevirib hansı üzə düşdüyünü tapır
   function faceHitAt(s, wx, wy) {
@@ -1701,12 +1690,6 @@
     const s = selectedShape();
     if (!s) return;
     $('#shape-title').textContent = T(s.kind);
-    for (const [id, key] of Object.entries(SP)) {
-      const el = $('#' + id);
-      el.value = Math.round(s[key] || 0);
-      el.nextElementSibling.value = Math.round(s[key] || 0) + (key === 'rot' || key === 'skew' ? '°' : '');
-    }
-    $('#sp-d-row').hidden = !is3D(s.kind);
     $('#sp-fill').checked = !!s.fill;
     // Maye idarəetməsi — yalnız mayesi olan qab ikonlarında
     const lq = s.kind === 'İkon' && ICON_BY_ID[s.icon] ? ICON_BY_ID[s.icon].liquid : null;
@@ -1733,15 +1716,6 @@
     cacheDirty = true; render();
     if (final) { pushUndo(sliderSnap); sliderSnap = null; changed(); }
   }
-  for (const [id, key] of Object.entries(SP)) {
-    const el = $('#' + id);
-    el.addEventListener('input', () => {
-      const v = +el.value;
-      el.nextElementSibling.value = v + (key === 'rot' || key === 'skew' ? '°' : '');
-      patchShape({ [key]: v }, false);
-    });
-    el.addEventListener('change', () => patchShape({}, true));
-  }
   $('#sp-fill').addEventListener('change', e => patchShape({ fill: e.target.checked }, true));
   const LIQUID_COLORS = ['#4FC3F7', '#4DD0E1', '#81C784', '#AED581', '#FFF176', '#FFB74D', '#FF8A65', '#E57373', '#F06292', '#BA68C8', '#9575CD', '#90A4AE'];
   $('#sp-liq').addEventListener('input', e => {
@@ -1749,7 +1723,6 @@
     patchShape({ liqLevel: v / 100 }, false);
   });
   $('#sp-liq').addEventListener('change', () => patchShape({}, true));
-  $('#sp-reset').addEventListener('click', () => { patchShape({ rot: 0, skew: 0 }, true); loadShapeProps(); });
   $('#sp-done').addEventListener('click', () => { selection.clear(); $('#sheet-shape-props').hidden = true; updateUI(); render(); });
 
   // ------------------------------------------------------------------ düymələr

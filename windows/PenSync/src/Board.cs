@@ -640,6 +640,16 @@ namespace PenSync
             StateChanged?.Invoke();
         }
 
+        /// <summary>Elementin ✚ tutacağı ilə köçürülməsini geri-al yığınına yazır.</summary>
+        public void PushMoveUndo(UIElement el, Point before, Point after)
+        {
+            if (before == after) return;
+            Cur.Undo.Push(new UndoAction(
+                () => { InkCanvas.SetLeft(el, before.X); InkCanvas.SetTop(el, before.Y); },
+                () => { InkCanvas.SetLeft(el, after.X); InkCanvas.SetTop(el, after.Y); }));
+            StateChanged?.Invoke();
+        }
+
         // ==================================================================
         // Fon
         // ==================================================================

@@ -988,8 +988,8 @@ namespace PenSync
             wrap.Children.Add(_shapeTitle);
             // Ölçü lövhədə künclərdən dartılır; fırlatma fiqurun üstündəki ↻ tutacağı ilə əllə edilir.
             // (Eni/hünd./dönmə/əyilim sürgüləri gizlədildi — panel yığcam.)
+            // Dərinlik sürgüsü gizlidir (sahə saxlanılır) — fiqur birbaşa tutacaqlarla idarə olunur
             _depthGroup = SliderGroup("Dərin.:", 5, 400, out _sD, out _vD, v => Shape(s => s.Depth = v, "d"), 48);
-            wrap.Children.Add(_depthGroup);
             // 3D fırlatma: 6 istiqamət (sola/sağa, yuxarı/aşağı, saat əqrəbi üzrə / əksinə), hər basış 15°
             _rot3dGroup = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 5, 1) };
             _rot3dGroup.Children.Add(new TextBlock { Text = "3D:", Foreground = Brushes.White, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 2, 0) });
@@ -1009,7 +1009,8 @@ namespace PenSync
             _rot3dGroup.Children.Add(_rot3dTxt);
             ShapeAdorner.Rotated += () => { if (_rot3dGroup.Visibility == Visibility.Visible) UpdateRot3d(); };
             wrap.Children.Add(_rot3dGroup);
-            wrap.Children.Add(SliderGroup("Qalınlıq:", 1, 30, out _sT, out _vT, v => Shape(s => s.Thickness = v, "t"), 44));
+            // Qalınlıq sürgüsü də gizlidir (sahə saxlanılır)
+            SliderGroup("Qalınlıq:", 1, 30, out _sT, out _vT, v => Shape(s => s.Thickness = v, "t"), 44);
             // Gizli (sahələr saxlanılır): ölçü/dönmə/əyilim lövhədə tutacaqlarla
             SliderGroup("Eni:", 10, 1600, out _sW, out _vW, v => Shape(s => s.Width = v, "w"));
             SliderGroup("Hünd.:", 2, 1200, out _sH, out _vH, v => Shape(s => s.Height = v, "h"));
