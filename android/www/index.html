@@ -39,8 +39,14 @@
       <button class="tb" data-tool="note" title="Yapışqan qeyd">📝</button>
       <button class="tb" id="btn-shapes" title="Fiqurlar">🔷</button>
       <span class="sep"></span>
-      <button class="tb" id="btn-color" title="Rəng və qalınlıq"><span id="color-dot"></span><small id="size-label">4</small></button>
-      <span id="quick-colors"></span>
+      <span class="cmk" id="pen-marker">
+        <button class="tb" id="btn-color" title="Qələm rəngi — yaxınlaşdırın, rənglər açılır"><span class="cmk-ic">✒️</span><span id="color-dot"></span><small id="size-label">4</small></button>
+        <span class="flyout" id="pen-flyout" role="menu" aria-label="Qələm rəngləri"></span>
+      </span>
+      <span class="cmk" id="bg-marker">
+        <button class="tb" id="btn-bg" title="Lövhə / ekran fonu rəngi — yaxınlaşdırın, rənglər açılır"><span class="cmk-ic">🪣</span><span id="bg-dot"></span></button>
+        <span class="flyout" id="bg-flyout" role="menu" aria-label="Fon rəngləri"></span>
+      </span>
       <span class="sep"></span>
       <button class="tb" id="btn-undo" title="Geri al">↩️</button>
       <button class="tb" id="btn-redo" title="İrəli al">↪️</button>

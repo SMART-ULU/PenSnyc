@@ -4,6 +4,18 @@ Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
   Versiya tək yerdə — VERSION faylında saxlanır: node scripts/bump-version.js 9.4.1
   main-ə düşən hər yeni versiya avtomatik GitHub Releases səhifəsində yayımlanır.
 
+v9.8.8  (2026-12) — Rəng paneli yeniləndi: 2 işarə (qələm + fon), hover-açılan (Web + Windows)
+  • 6 rəng bir sırada DEYİL — cəmi 2 rəng işarəsi:
+      ✒️ QƏLƏM rəngi   və   🪣 LÖVHƏ / EKRAN FONU rəngi (fərqli ikonlar).
+  • İşarəyə qələm yaxınlaşanda (hover) və ya klikləyəndə 6 rəng açılır,
+    istənilən rəng ANINDA seçilir.
+  • Hər 6 rəng dəyişdirilə bilir (qələm və fon üçün ayrı-ayrı):
+      Web — rəng dairəsinə uzun bas / sağ klik → rəng seçici.
+      Windows — dairəyə sağ klik → cari rəngi yaz / 12 hazır rəng / ilkinə qaytar.
+  • Qələm flyout-unda "🎨 Daha çox…" tam rəng-fırça panelini açır;
+    fon flyout-unda "⟲ İlkin fon" fonu sıfırlayır.
+  • Məqsəd: çevik, rahat — "100 yer gəzmədən" dərhal rəng seçimi.
+
 v9.8.7  (2026-12) — Paneldə 6 sabit, dəyişdirilə bilən qələm rəngi (Web + Windows)
   • Alət panelində rəng düyməsinin yanında birbaşa 6 rəng göstərilir —
     bir toxunuşla/klik ilə qələm rəngi seçilir (açılan menyu gözləmədən).

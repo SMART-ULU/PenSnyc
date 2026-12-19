@@ -40,8 +40,11 @@ namespace PenSync
         }
 
         private TextBlock _thickTxt, _recIcon, _recTimer, _eraserGlyph, _pauseGlyph;
-        private Border _colorDot;
-        private WrapPanel _quickStrip;   // paneldə birbaşa görünən 6 rəng
+        private Border _colorDot, _bgDot;
+        private Button _btnBg;                 // fon rəngi işarəsi
+        private Popup _penFly, _bgFly;         // qələm/fon rəng flyout-ları
+        private WrapPanel _penFlyWrap, _bgFlyWrap;
+        private System.Windows.Threading.DispatcherTimer _flyTimer;
         private Popup _colorPopup;
         private Border _shapePanel, _textPanel, _symbolPanel;
         private WrapPanel _symbolButtons;
@@ -212,19 +215,24 @@ namespace PenSync
             Add(_btnShapes);
             Sep();
 
-            // Rəng və qalınlıq
+            // Rəng işarələri: qələm rəngi + fon rəngi (yaxınlaşanda 6 rəng açılır)
             _colorDot = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), BorderBrush = Brushes.White, BorderThickness = new Thickness(1.5), Background = new SolidColorBrush(B.Color) };
-            var colorContent = new StackPanel { Orientation = Orientation.Horizontal };
-            colorContent.Children.Add(new TextBlock { Text = "🎨", FontFamily = IconFont, FontSize = 14, VerticalAlignment = VerticalAlignment.Center });
-            colorContent.Children.Add(new Border { Width = 3 });
-            colorContent.Children.Add(_colorDot);
-            _btnColor = Btn(colorContent, "Rəng, fırça, şəffaflıq (seçilmiş obyektlərə də tətbiq olunur)", () => { if (_colorPopup.IsOpen) _colorPopup.IsOpen = false; else OpenColorPanel(); });
+            var penContent = new StackPanel { Orientation = Orientation.Horizontal };
+            penContent.Children.Add(new TextBlock { Text = "✒️", FontFamily = IconFont, FontSize = 14, VerticalAlignment = VerticalAlignment.Center });
+            penContent.Children.Add(new Border { Width = 3 });
+            penContent.Children.Add(_colorDot);
+            _btnColor = Btn(penContent, "Qələm rəngi — yaxınlaşdırın, rənglər açılır", () => ToggleFly(true));
             Add(_btnColor);
 
-            // Paneldə 6 sabit rəng — bir klik seç, sağ klik dəyiş
-            _quickStrip = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 2, 0) };
-            Add(_quickStrip);
-            BuildQuickColors();
+            _bgDot = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), BorderBrush = Brushes.White, BorderThickness = new Thickness(1.5), Background = BgDotBrush() };
+            var bgContent = new StackPanel { Orientation = Orientation.Horizontal };
+            bgContent.Children.Add(new TextBlock { Text = "🪣", FontFamily = IconFont, FontSize = 14, VerticalAlignment = VerticalAlignment.Center });
+            bgContent.Children.Add(new Border { Width = 3 });
+            bgContent.Children.Add(_bgDot);
+            _btnBg = Btn(bgContent, "Lövhə / ekran fonu rəngi — yaxınlaşdırın, rənglər açılır", () => ToggleFly(false));
+            Add(_btnBg);
+
+            BuildColorFlyouts();
 
             var minus = Btn("−", "Qalınlığı azalt ([)", "#38BDF8", () => C.ChangeThickness(-1), 14);
             minus.MinWidth = 24;
@@ -389,13 +397,6 @@ namespace PenSync
                     var seq = order.Where(map.ContainsKey).ToList();
                     seq.AddRange(map.Keys.Where(k => !order.Contains(k)));
                     foreach (var k in seq) { var b = map[k]; _main.Children.Remove(b); _main.Children.Add(b); }
-                    // 6 rəng zolağını rəng düyməsinin yanında saxla
-                    if (_quickStrip != null && _btnColor != null)
-                    {
-                        _main.Children.Remove(_quickStrip);
-                        int ci = _main.Children.IndexOf(_btnColor);
-                        if (ci >= 0) _main.Children.Insert(ci + 1, _quickStrip); else _main.Children.Add(_quickStrip);
-                    }
                 }
                 else foreach (var sep in _separators) sep.Visibility = Visibility.Visible;
                 UpdateMaxSize();
@@ -696,9 +697,10 @@ namespace PenSync
         public void SyncColorPanel() { if (_colorPopup.IsOpen) _colorPanel.Sync(); }
 
         // ------------------------------------------------------------------
-        // Paneldə 6 sabit rəng (dəyişdirilə bilən)
+        // 2 rəng işarəsi (qələm + fon) — yaxınlaşanda açılan 6 dəyişdirilə bilən rəng
         // ------------------------------------------------------------------
         private static readonly string[] DefaultQuick = { "#FF3B30", "#FF9500", "#FFCC00", "#34C759", "#007AFF", "#5856D6" };
+        private static readonly string[] DefaultBgQuick = { "#FFFFFF", "#111111", "#0B2545", "#0B3D2E", "#3A2E12", "#1E1E1E" };
 
         private static string ColorToHex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
         private static SolidColorBrush HexBrushSafe(string h)
@@ -707,77 +709,204 @@ namespace PenSync
             catch { return new SolidColorBrush(Colors.Gray); }
         }
 
-        private List<string> QuickSlots()
+        private List<string> QuickSlots(bool pen)
         {
-            var q = C.Settings.QuickColors ?? new List<string>();
-            while (q.Count < 6) q.Add(DefaultQuick[q.Count]);
+            var def = pen ? DefaultQuick : DefaultBgQuick;
+            var q = (pen ? C.Settings.QuickColors : C.Settings.BgQuickColors) ?? new List<string>();
+            while (q.Count < 6) q.Add(def[q.Count]);
             if (q.Count > 6) q = q.GetRange(0, 6);
-            C.Settings.QuickColors = q;
+            if (pen) C.Settings.QuickColors = q; else C.Settings.BgQuickColors = q;
             return q;
         }
 
-        public void BuildQuickColors()
+        private string CurBgHex()
         {
-            if (_quickStrip == null) return;
-            _quickStrip.Children.Clear();
-            var slots = QuickSlots();
+            var h = C.Settings.BgColor;
+            if (string.IsNullOrEmpty(h)) return "";
+            try { return ColorToHex((Color)ColorConverter.ConvertFromString(h)); } catch { return ""; }
+        }
+        private SolidColorBrush BgDotBrush()
+        {
+            var h = CurBgHex();
+            return string.IsNullOrEmpty(h) ? new SolidColorBrush(Colors.White) : HexBrushSafe(h);
+        }
+
+        private void ApplyBg(string hex)
+        {
+            C.Settings.BgColor = hex ?? "";
+            C.Settings.Save();
+            try { B.BgColor = string.IsNullOrEmpty(hex) ? (Color?)null : (Color)ColorConverter.ConvertFromString(hex); }
+            catch { B.BgColor = null; }
+            B.RefreshBackground();
+            if (_bgDot != null) _bgDot.Background = BgDotBrush();
+            BuildBgFly();
+        }
+
+        // ---- Flyout qurulması
+        private void BuildColorFlyouts()
+        {
+            _penFly = MakeFlyPopup(_btnColor, out _penFlyWrap);
+            _bgFly = MakeFlyPopup(_btnBg, out _bgFlyWrap);
+            HookFlyHover(_btnColor, _penFly);
+            HookFlyHover(_btnBg, _bgFly);
+            BuildPenFly();
+            BuildBgFly();
+        }
+
+        private Popup MakeFlyPopup(UIElement anchor, out WrapPanel wrap)
+        {
+            wrap = new WrapPanel { Width = 132 };
+            var border = new Border
+            {
+                Background = Res.Hex("#1E1E1E"),
+                CornerRadius = new CornerRadius(12),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(46, 255, 255, 255)),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(9),
+                Child = wrap,
+                Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 16, ShadowDepth = 2, Opacity = 0.5 }
+            };
+            var pop = new Popup { PlacementTarget = anchor, Placement = MenuPlacement, StaysOpen = false, AllowsTransparency = true, Child = border };
+            border.MouseEnter += (s, e) => CancelFlyClose();
+            border.MouseLeave += (s, e) => ScheduleFlyClose();
+            return pop;
+        }
+
+        private void HookFlyHover(Button btn, Popup pop)
+        {
+            btn.MouseEnter += (s, e) => { CancelFlyClose(); OpenFly(pop); };
+            btn.MouseLeave += (s, e) => ScheduleFlyClose();
+        }
+
+        private void CancelFlyClose() => _flyTimer?.Stop();
+        private void ScheduleFlyClose()
+        {
+            if (_flyTimer == null)
+            {
+                _flyTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+                _flyTimer.Tick += (s, e) => { _flyTimer.Stop(); CloseFlys(); };
+            }
+            _flyTimer.Stop();
+            _flyTimer.Start();
+        }
+        private void CloseFlys() { if (_penFly != null) _penFly.IsOpen = false; if (_bgFly != null) _bgFly.IsOpen = false; }
+        private void OpenFly(Popup pop)
+        {
+            if (_colorPopup != null) _colorPopup.IsOpen = false;
+            CloseFlys();
+            if (pop != null) pop.IsOpen = true;
+        }
+        private void ToggleFly(bool pen)
+        {
+            var pop = pen ? _penFly : _bgFly;
+            if (pop != null && pop.IsOpen) pop.IsOpen = false; else OpenFly(pop);
+        }
+
+        private Button FlySwatch(bool pen, int slot, string hex, bool active, Action onPick)
+        {
+            var dot = new Border
+            {
+                Width = 28, Height = 28, CornerRadius = new CornerRadius(14),
+                Background = HexBrushSafe(hex),
+                BorderBrush = active ? Res.Hex("#38BDF8") : Brushes.White,
+                BorderThickness = new Thickness(active ? 3 : 2)
+            };
+            var b = new Button { Style = _btnStyle, Content = dot, Margin = new Thickness(3), ToolTip = hex + "  —  " + Lang.T("sağ klik: rəngi dəyiş") };
+            b.Click += (s, e) => { try { onPick(); } catch (Exception ex) { Log.Error("Fly", ex); } };
+            b.MouseRightButtonUp += (s, e) => { e.Handled = true; ShowSlotMenu(b, pen, slot); };
+            return b;
+        }
+
+        private Button FlyFooter(string text, Action click)
+        {
+            var b = new Button
+            {
+                Content = text, Foreground = Brushes.White, Background = Brushes.Transparent,
+                BorderBrush = new SolidColorBrush(Color.FromArgb(90, 255, 255, 255)), BorderThickness = new Thickness(1),
+                Margin = new Thickness(3, 6, 3, 0), Padding = new Thickness(6, 4, 6, 4), FontSize = 12,
+                Cursor = System.Windows.Input.Cursors.Hand, Width = 120
+            };
+            b.Click += (s, e) => { try { click(); } catch (Exception ex) { Log.Error("Fly", ex); } };
+            return b;
+        }
+
+        private void BuildPenFly()
+        {
+            if (_penFlyWrap == null) return;
+            _penFlyWrap.Children.Clear();
+            var slots = QuickSlots(true);
             string cur = ColorToHex(B.Color);
             for (int i = 0; i < 6; i++)
             {
-                int idx = i;
                 string hex = slots[i];
-                bool on = string.Equals(hex, cur, StringComparison.OrdinalIgnoreCase);
-                var dot = new Border
+                _penFlyWrap.Children.Add(FlySwatch(true, i, hex, string.Equals(hex, cur, StringComparison.OrdinalIgnoreCase), () =>
                 {
-                    Width = 20,
-                    Height = 20,
-                    CornerRadius = new CornerRadius(10),
-                    Background = HexBrushSafe(hex),
-                    BorderBrush = on ? Res.Hex("#38BDF8") : Brushes.White,
-                    BorderThickness = new Thickness(on ? 3 : 1.5)
-                };
-                var b = new Button { Style = _btnStyle, Content = dot, MinWidth = 26, ToolTip = hex + "  —  " + Lang.T("sağ klik: rəngi dəyiş") };
-                b.Click += (s, e) =>
-                {
-                    try
-                    {
-                        C.SetColor((Color)ColorConverter.ConvertFromString(hex));
-                        if (B.Tool != Tool.Select) C.SetTool(Tool.Pen);
-                        Refresh();
-                    }
-                    catch (Exception ex) { Log.Error("QuickColor", ex); }
-                };
-                b.MouseRightButtonUp += (s, e) => { e.Handled = true; ShowQuickSlotMenu(b, idx); };
-                _quickStrip.Children.Add(b);
+                    C.SetColor((Color)ColorConverter.ConvertFromString(hex));
+                    if (B.Tool != Tool.Select) C.SetTool(Tool.Pen);
+                    CloseFlys(); Refresh();
+                }));
             }
+            _penFlyWrap.Children.Add(FlyFooter("🎨  " + Lang.T("Daha çox…"), () => { CloseFlys(); OpenColorPanel(); }));
         }
 
-        private void ShowQuickSlotMenu(UIElement anchor, int slot)
+        private void BuildBgFly()
+        {
+            if (_bgFlyWrap == null) return;
+            _bgFlyWrap.Children.Clear();
+            var slots = QuickSlots(false);
+            string cur = CurBgHex();
+            for (int i = 0; i < 6; i++)
+            {
+                string hex = slots[i];
+                _bgFlyWrap.Children.Add(FlySwatch(false, i, hex, string.Equals(hex, cur, StringComparison.OrdinalIgnoreCase), () => ApplyBg(hex)));
+            }
+            _bgFlyWrap.Children.Add(FlyFooter("⟲  " + Lang.T("İlkin fon"), () => ApplyBg(null)));
+        }
+
+        private void ShowSlotMenu(UIElement anchor, bool pen, int slot)
         {
             var items = new List<object>
             {
                 new MenuItem { Header = Lang.T("Yuva") + " " + (slot + 1), IsEnabled = false, FontWeight = FontWeights.Bold },
-                Item("🎨  Cari qələm rəngini yaz", () => SetQuickSlot(slot, ColorToHex(B.Color))),
+                Item(pen ? "🎨  Cari qələm rəngini yaz" : "🎨  Cari fon rəngini yaz", () => SetSlot(pen, slot, pen ? ColorToHex(B.Color) : CurBgHex())),
                 new Separator()
             };
             foreach (var hex in Palette)
             {
-                var mi = Item(hex, () => SetQuickSlot(slot, hex));
+                var mi = Item(hex, () => SetSlot(pen, slot, hex));
                 try { mi.Icon = new Border { Width = 15, Height = 15, CornerRadius = new CornerRadius(3), Background = HexBrushSafe(hex) }; } catch { }
                 items.Add(mi);
             }
             items.Add(new Separator());
-            items.Add(Item("⟲  İlkin rəngə qaytar", () => SetQuickSlot(slot, DefaultQuick[slot])));
+            items.Add(Item("⟲  İlkin rəngə qaytar", () => SetSlot(pen, slot, (pen ? DefaultQuick : DefaultBgQuick)[slot])));
             ShowMenu(anchor, items);
         }
 
-        private void SetQuickSlot(int slot, string hex)
+        private void SetSlot(bool pen, int slot, string hex)
         {
-            var q = QuickSlots();
+            if (string.IsNullOrEmpty(hex)) hex = (pen ? DefaultQuick : DefaultBgQuick)[slot];
+            var q = QuickSlots(pen);
             q[slot] = hex;
-            C.Settings.QuickColors = q;
+            if (pen) C.Settings.QuickColors = q; else C.Settings.BgQuickColors = q;
             C.Settings.Save();
-            BuildQuickColors();
+            if (pen) BuildPenFly(); else BuildBgFly();
+        }
+
+        private void RefreshFlyActive()
+        {
+            UpdateWrapActive(_penFlyWrap, QuickSlots(true), ColorToHex(B.Color));
+            UpdateWrapActive(_bgFlyWrap, QuickSlots(false), CurBgHex());
+        }
+        private void UpdateWrapActive(WrapPanel w, List<string> slots, string cur)
+        {
+            if (w == null) return;
+            for (int i = 0; i < w.Children.Count && i < 6; i++)
+                if (w.Children[i] is Button b && b.Content is Border dot)
+                {
+                    bool on = i < slots.Count && string.Equals(slots[i], cur, StringComparison.OrdinalIgnoreCase);
+                    dot.BorderBrush = on ? Res.Hex("#38BDF8") : Brushes.White;
+                    dot.BorderThickness = new Thickness(on ? 3 : 2);
+                }
         }
 
         // ------------------------------------------------------------------
@@ -1135,7 +1264,8 @@ namespace PenSync
         {
             bool v = C.Settings.ToolbarVertical;
             _main.Orientation = v ? Orientation.Vertical : Orientation.Horizontal;
-            if (_quickStrip != null) _quickStrip.Orientation = v ? Orientation.Vertical : Orientation.Horizontal;
+            if (_penFly != null) _penFly.Placement = MenuPlacement;
+            if (_bgFly != null) _bgFly.Placement = MenuPlacement;
             _outer.Orientation = v ? Orientation.Horizontal : Orientation.Vertical;
             foreach (var s in _separators)
             {
@@ -1183,23 +1313,8 @@ namespace PenSync
             _colorDot.Opacity = Math.Max(0.3, B.Opacity);
             SyncColorPanel();
             _colorDot.Background = new SolidColorBrush(B.Color);
-            RefreshQuickHighlight();
-        }
-
-        private void RefreshQuickHighlight()
-        {
-            if (_quickStrip == null) return;
-            var slots = QuickSlots();
-            string cur = ColorToHex(B.Color);
-            for (int i = 0; i < _quickStrip.Children.Count && i < 6; i++)
-            {
-                if (_quickStrip.Children[i] is Button b && b.Content is Border dot)
-                {
-                    bool on = string.Equals(slots[i], cur, StringComparison.OrdinalIgnoreCase);
-                    dot.BorderBrush = on ? Res.Hex("#38BDF8") : Brushes.White;
-                    dot.BorderThickness = new Thickness(on ? 3 : 1.5);
-                }
-            }
+            if (_bgDot != null) _bgDot.Background = BgDotBrush();
+            RefreshFlyActive();
         }
 
         public void SetRecordingState(bool recording, bool paused, string timer)

@@ -1,7 +1,7 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.8.7';
+  const VERSION = '9.8.8';
   // GitHub Actions yığım zamanı bu yeri reponun adı ilə əvəz edir (owner/repo)
   const UPDATE_REPO = '__PENSYNC_REPO__';
   // Play Store yığımında CI bu yeri 'play' ilə əvəz edir: GitHub yeniləmə yoxlaması sönür, "Qiymətləndir" görünür
@@ -36,7 +36,7 @@
 
   // ------------------------------------------------------------------ ayarlar
   const loadJSON = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (_) { return {}; } };
-  const S = Object.assign({ collapsed: false, color: '#FF3B30', size: 4, eraserSize: 24, bgScale: 1, angles: true, penOnly: false, snap: true, online: true, mic: true, bottom: false, large: false, strip: false, brush: 'pen', opacity: 1, quickColors: ['#FF3B30', '#FF9500', '#FFCC00', '#34C759', '#007AFF', '#5856D6'], recent: [], hold: true, recognize: false, gridSnap: true, lang: 'az', lastUpdateCheck: 0, toolbarHidden: [], toolbarOrder: [] }, loadJSON('pensync.settings'));
+  const S = Object.assign({ collapsed: false, color: '#FF3B30', size: 4, eraserSize: 24, bgScale: 1, angles: true, penOnly: false, snap: true, online: true, mic: true, bottom: false, large: false, strip: false, brush: 'pen', opacity: 1, quickColors: ['#FF3B30', '#FF9500', '#FFCC00', '#34C759', '#007AFF', '#5856D6'], bgQuickColors: ['#FFFFFF', '#111111', '#0B2545', '#0B3D2E', '#3A2E12', '#1E1E1E'], recent: [], hold: true, recognize: false, gridSnap: true, lang: 'az', lastUpdateCheck: 0, toolbarHidden: [], toolbarOrder: [] }, loadJSON('pensync.settings'));
   const saveSettings = () => { try { localStorage.setItem('pensync.settings', JSON.stringify(S)); } catch (_) { } };
 
   // ------------------------------------------------------------------ model
@@ -48,7 +48,7 @@
   const page = () => pages[pi];
 
   let tool = 'pen', pendingShape = null, pendingIcon = null, eraseWhole = false, eraseArea = false;
-  let editSlot = null;     // paneldəki hansı rəng yuvasının redaktə olunduğu (null = redaktə yox)
+  let flyEdit = null;      // {kind:'pen'|'bg', i} — flyout-da hansı rəng yuvası redaktə olunur
   let faceMode = false;   // 3D üzü lövhədə toxunub rəngləmə rejimi
   let lasso = null; // sahə pozanı: dünya koordinatlarında nöqtələr
   let selection = new Set();
@@ -1045,11 +1045,6 @@
     c = String(c).toUpperCase();
     S.color = c;
     if (addRecent) { S.recent = [c, ...(S.recent || []).filter(x => x !== c)].slice(0, 10); }
-    // Panel rəng yuvası redaktə olunursa, seçilən rəngi həmin yuvaya yaz
-    if (editSlot !== null && /^#[0-9A-F]{6}$/i.test(c)) {
-      if (!Array.isArray(S.quickColors)) S.quickColors = [];
-      S.quickColors[editSlot] = c; renderQuickColors();
-    }
     saveSettings();
     if (tool === 'select' && selection.size && !faceMode) {
       mutate(() => setItems(page().items.map(it => {
@@ -1534,7 +1529,8 @@
     $('#btn-ocr').classList.toggle('active', tool === 'ocr');
     $('#eraser-glyph').textContent = eraseArea ? '⭕' : eraseWhole ? '🧽' : '🧹';
     $('#strip-handle-label').textContent = `${pi + 1}/${pages.length}`;
-    renderQuickColors();
+    renderFlyouts();
+    { const bd = $('#bg-dot'); if (bd) bd.style.background = page().bgColor || '#FFFFFF'; }
     $('#btn-undo').disabled = !page().undo.length;
     $('#btn-redo').disabled = !page().redo.length;
     $('#page-label').textContent = `${pi + 1}/${pages.length}`;
@@ -1609,7 +1605,6 @@
   const SHEETS = ['sheet-color', 'sheet-eraser', 'sheet-shapes', 'sheet-shape-props', 'sheet-symbols', 'sheet-menu', 'sheet-panel', 'sheet-license'];
   function closeSheets(ids = SHEETS) {
     ids.forEach(id => { $('#' + id).hidden = true; });
-    if (ids.includes('sheet-color') && editSlot !== null) { editSlot = null; renderQuickColors(); }
   }
 
   // Lisenziya: license.js-dəki funksiyaları runtime-da çağırmaq üçün açırıq
@@ -1892,7 +1887,12 @@
     if (S.collapsed) setCollapsed(true);
     $('#btn-side').addEventListener('click', () => { S.bottom = !S.bottom; saveSettings(); updateUI(); });
     $('#strip-handle').addEventListener('click', () => $('#pagestrip').hidden ? showStrip() : hideStrip());
-    $('#btn-color').addEventListener('click', () => toggleSheet('sheet-color'));
+    // Rəng işarələri: klik → flyout aç/bağla (qələm yaxınlaşanda hover ilə də açılır)
+    $('#btn-color').addEventListener('click', e => { e.stopPropagation(); toggleFly('pen-marker'); });
+    const bgBtn = $('#btn-bg');
+    if (bgBtn) bgBtn.addEventListener('click', e => { e.stopPropagation(); toggleFly('bg-marker'); });
+    document.addEventListener('pointerdown', e => { if (!e.target.closest('.cmk') && !e.target.closest('.flyout')) closeFlyouts(); });
+    wireMarkers();
     $('#btn-symbols').addEventListener('click', gate(() => toggleSheet('sheet-symbols'), T('Fənn simvolları')));
     $('#btn-menu').addEventListener('click', () => { syncToggles(); toggleSheet('sheet-menu'); });
     $('#btn-undo').addEventListener('click', undo);
@@ -2195,8 +2195,9 @@
       const map = {}; tbButtons().forEach(el => map[tbKey(el)] = el);
       const seq = order.filter(k => map[k]).concat(tbButtons().map(tbKey).filter(k => !order.includes(k)));
       seq.forEach(k => scroll.appendChild(map[k]));
-      const qc = $('#quick-colors'), col = $('#btn-color');
-      if (qc && col && col.parentElement === scroll) col.after(qc);
+      // Rəng işarələrini (qələm + fon) qələm alətinin yanında saxla
+      const penTool = $('.tb[data-tool="pen"]'), pm = $('#pen-marker'), bm = $('#bg-marker');
+      if (penTool && pm && bm && penTool.parentElement === scroll) { penTool.after(pm); pm.after(bm); }
     }
   }
   function buildPanelSheet() {
@@ -2425,47 +2426,121 @@
     } catch (e) { if (manual) toast('Yeniləmə yoxlanmadı (internet?): ' + (e.message || e)); }
   }
 
-  // Paneldə 6 sabit rəng — bir toxunuşla seç; uzun bas / sağ klik ilə yuvanı dəyiş
+  // ---- 2 rəng işarəsi (qələm + fon) — üzərinə gələndə açılan 6 rəng, hər biri dəyişdirilə bilər
   const DEFAULT_QUICK = ['#FF3B30', '#FF9500', '#FFCC00', '#34C759', '#007AFF', '#5856D6'];
-  function quickList() {
-    let l = Array.isArray(S.quickColors) ? S.quickColors.slice(0, 6) : [];
-    while (l.length < 6) l.push(DEFAULT_QUICK[l.length]);
+  const DEFAULT_BG_QUICK = ['#FFFFFF', '#111111', '#0B2545', '#0B3D2E', '#3A2E12', '#1E1E1E'];
+  function sixColors(arr, def) {
+    let l = Array.isArray(arr) ? arr.slice(0, 6) : [];
+    while (l.length < 6) l.push(def[l.length]);
     return l;
   }
-  function renderQuickColors() {
-    const box = $('#quick-colors');
-    if (!box) return;
-    const list = quickList();
-    const key = list.join() + '|' + S.color + '|' + (editSlot === null ? '-' : editSlot);
-    if (box.dataset.k === key) return;
-    box.dataset.k = key;
-    box.innerHTML = '';
-    list.forEach((c, i) => {
-      const b = document.createElement('button');
-      b.style.background = c;
-      b.title = c + ' — ' + T('uzun basıb dəyişin');
-      b.setAttribute('aria-label', T('Rəng') + ' ' + c);
-      b.classList.toggle('on', c === S.color);
-      b.classList.toggle('editing', editSlot === i);
-      b.addEventListener('click', () => {
-        if (editSlot !== null) return;   // redaktə rejimində kliklə seçmə
-        setColor(c); if (tool !== 'pen' && tool !== 'marker' && tool !== 'select') setTool('pen');
-      });
-      b.addEventListener('contextmenu', e => { e.preventDefault(); startSlotEdit(i); });
-      let lp = null;
-      const cancel = () => { if (lp) { clearTimeout(lp); lp = null; } };
-      b.addEventListener('pointerdown', () => { lp = setTimeout(() => { lp = null; startSlotEdit(i); }, 550); });
-      b.addEventListener('pointerup', cancel);
-      b.addEventListener('pointerleave', cancel);
-      b.addEventListener('pointercancel', cancel);
-      box.appendChild(b);
+  const penQuick = () => sixColors(S.quickColors, DEFAULT_QUICK);
+  const bgQuick = () => sixColors(S.bgQuickColors, DEFAULT_BG_QUICK);
+
+  // Gizli rəng seçici (yuvaları dəyişmək üçün)
+  let _slotInput = null;
+  function slotInput() {
+    if (_slotInput) return _slotInput;
+    _slotInput = document.createElement('input');
+    _slotInput.type = 'color';
+    _slotInput.style.cssText = 'position:fixed;left:-9999px;width:0;height:0;opacity:0';
+    _slotInput.addEventListener('change', () => {
+      if (!flyEdit) return;
+      const v = _slotInput.value.toUpperCase(), { kind, i } = flyEdit;
+      if (kind === 'pen') { const a = penQuick(); a[i] = v; S.quickColors = a; }
+      else { const a = bgQuick(); a[i] = v; S.bgQuickColors = a; }
+      saveSettings(); flyEdit = null; renderFlyouts();
     });
+    document.body.appendChild(_slotInput);
+    return _slotInput;
   }
-  function startSlotEdit(i) {
-    if ($('#sheet-color').hidden) toggleSheet('sheet-color');  // açır (closeSheets editSlot-u sıfırlayır)
-    editSlot = i;
-    renderQuickColors();
-    toast(T('Yuva') + ' ' + (i + 1) + ': ' + T('yeni rəng seçin (paneli bağlayanda bitir)'));
+  function editFlySlot(kind, i, cur) {
+    flyEdit = { kind, i };
+    const inp = slotInput();
+    if (/^#[0-9A-F]{6}$/i.test(cur || '')) inp.value = cur;
+    inp.click();
+  }
+
+  function applyBg(hex) {
+    mutate(() => { if (hex) page().bgColor = hex; else delete page().bgColor; });
+    cacheDirty = true; syncBgColors(); updateUI(); render();
+  }
+  const FLY = { 'pen-marker': 'pen-flyout', 'bg-marker': 'bg-flyout' };
+  function closeFlyouts() { $$('.flyout').forEach(f => f.classList.remove('show')); }
+  function openFly(markerId) {
+    const btn = $('#' + markerId + ' .tb'), fly = $('#' + FLY[markerId]);
+    if (!btn || !fly) return;
+    closeFlyouts();
+    fly.classList.add('show');
+    const r = btn.getBoundingClientRect(), fr = fly.getBoundingClientRect();
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - fr.width - 8));
+    const top = document.body.classList.contains('tb-bottom') ? r.top - fr.height - 6 : r.bottom + 6;
+    fly.style.left = left + 'px'; fly.style.top = Math.max(8, top) + 'px';
+  }
+  function toggleFly(markerId) {
+    const fly = $('#' + FLY[markerId]);
+    if (fly && fly.classList.contains('show')) closeFlyouts(); else openFly(markerId);
+  }
+  function wireMarkers() {
+    for (const markerId in FLY) {
+      const m = $('#' + markerId), fly = $('#' + FLY[markerId]);
+      if (!m || !fly) continue;
+      if (fly.parentElement !== document.body) document.body.appendChild(fly); // maska/overflow kəsməsin deyə body-yə köçür
+      let ct = null;
+      const cancel = () => { if (ct) { clearTimeout(ct); ct = null; } };
+      const schedClose = () => { cancel(); ct = setTimeout(() => fly.classList.remove('show'), 220); };
+      m.addEventListener('pointerenter', e => { if (e.pointerType === 'touch') return; cancel(); openFly(markerId); });
+      m.addEventListener('pointerleave', e => { if (e.pointerType === 'touch') return; schedClose(); });
+      fly.addEventListener('pointerenter', cancel);
+      fly.addEventListener('pointerleave', e => { if (e.pointerType === 'touch') return; schedClose(); });
+    }
+  }
+
+  // Bir flyout düyməsi (rəng dairəsi): klik seç, uzun bas / sağ klik dəyiş
+  function flySwatch(kind, i, hex, active, onPick) {
+    const b = document.createElement('button');
+    b.style.background = hex;
+    b.title = hex + ' — ' + T('uzun basıb dəyişin');
+    b.setAttribute('aria-label', T('Rəng') + ' ' + hex);
+    if (active) b.classList.add('on');
+    b.addEventListener('click', () => { onPick(hex); closeFlyouts(); });
+    b.addEventListener('contextmenu', e => { e.preventDefault(); editFlySlot(kind, i, hex); });
+    let lp = null;
+    const cancel = () => { if (lp) { clearTimeout(lp); lp = null; } };
+    b.addEventListener('pointerdown', () => { lp = setTimeout(() => { lp = null; editFlySlot(kind, i, hex); }, 550); });
+    b.addEventListener('pointerup', cancel);
+    b.addEventListener('pointerleave', cancel);
+    b.addEventListener('pointercancel', cancel);
+    return b;
+  }
+
+  function renderFlyouts() {
+    const pf = $('#pen-flyout');
+    if (pf) {
+      const list = penQuick(), key = 'p|' + list.join() + '|' + S.color;
+      if (pf.dataset.k !== key) {
+        pf.dataset.k = key; pf.innerHTML = '';
+        list.forEach((c, i) => pf.appendChild(flySwatch('pen', i, c, c === S.color, c => {
+          setColor(c); if (tool !== 'pen' && tool !== 'marker' && tool !== 'select') setTool('pen');
+        })));
+        const more = document.createElement('button');
+        more.className = 'fly-more'; more.textContent = '🎨 ' + T('Daha çox…');
+        more.addEventListener('click', () => { closeFlyouts(); if (tool !== 'pen' && tool !== 'marker') setTool('pen'); toggleSheet('sheet-color'); });
+        pf.appendChild(more);
+      }
+    }
+    const bf = $('#bg-flyout');
+    if (bf) {
+      const list = bgQuick(), curBg = page().bgColor || '', key = 'b|' + list.join() + '|' + curBg;
+      if (bf.dataset.k !== key) {
+        bf.dataset.k = key; bf.innerHTML = '';
+        list.forEach((c, i) => bf.appendChild(flySwatch('bg', i, c, c.toUpperCase() === curBg.toUpperCase(), c => applyBg(c))));
+        const reset = document.createElement('button');
+        reset.className = 'fly-more'; reset.textContent = '⟲ ' + T('İlkin fon');
+        reset.addEventListener('click', () => { closeFlyouts(); applyBg(null); });
+        bf.appendChild(reset);
+      }
+    }
   }
 
   function rotateRuler(a) {

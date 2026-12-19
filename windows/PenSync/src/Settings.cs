@@ -7,7 +7,7 @@ namespace PenSync
 {
     internal static class AppInfo
     {
-        public const string Version = "9.8.7";
+        public const string Version = "9.8.8";
         /// <summary>GitHub Actions yığım zamanı reponun adı ilə əvəz edir (owner/repo).</summary>
         public const string UpdateRepo = "__PENSYNC_REPO__";
         /// <summary>Rəylər bu ünvana gəlir (boşdursa düymə xəbərdarlıq göstərir).</summary>
@@ -79,9 +79,11 @@ namespace PenSync
         public string Brush { get; set; } = "pen";
         public double Opacity { get; set; } = 1.0;
         public System.Collections.Generic.List<string> RecentColors { get; set; } = new System.Collections.Generic.List<string>();
-        // Paneldə birbaşa görünən 6 sabit rəng (dəyişdirilə bilər)
+        // Paneldə birbaşa görünən 6 sabit rəng (dəyişdirilə bilər) — qələm və fon üçün ayrı
         public System.Collections.Generic.List<string> QuickColors { get; set; } =
             new System.Collections.Generic.List<string> { "#FF3B30", "#FF9500", "#FFCC00", "#34C759", "#007AFF", "#5856D6" };
+        public System.Collections.Generic.List<string> BgQuickColors { get; set; } =
+            new System.Collections.Generic.List<string> { "#FFFFFF", "#111111", "#0B2545", "#0B3D2E", "#3A2E12", "#1E1E1E" };
         public bool HoldToLine { get; set; } = true;
         public bool Recognize { get; set; } = false;
         public bool GridSnap { get; set; } = true;

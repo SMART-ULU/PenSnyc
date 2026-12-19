@@ -13,10 +13,10 @@ Qələm rahat istifadə üçün əlçatan olsun.
        üçün qarışıqlıq yaratmasın (interfeys sadəliyi / UX).
 
 2. [x] Fərqli qələm seçimi. Paneldə 6 müxtəlif rəng olsun.
-       (v9.8.7 — Web + Windows: panelдə birbaşa 6 rəng)
+       (v9.8.8 — ✒️ qələm işarəsi, hover-açılan 6 rəng; Web + Windows)
 
 3. [x] İstəyə bağlı paneldəki (qələm) rənglərini dəyişmək mümkün olsun.
-       (v9.8.7 — Web: uzun bas/sağ klik; Windows: sağ klik menyu)
+       (v9.8.8 — hər rəng dairəsi dəyişdirilə bilir; Web + Windows)
 
 4. [~] Pozan qələmə yaxın olsun və 3 fərqli funksiyası olsun:
          a) normal adi pozan kimi;        [x] (hər iki platformada)
@@ -31,12 +31,39 @@ Qələm rahat istifadə üçün əlçatan olsun.
 6. [ ] Ekranın altında açılan səhifələr kiçik formada (miniatür)
        görünsün. İstəyə bağlı gizlətmək mümkün olsun.
 
-7. [ ] Lövhənin fonunu dəyişmək mümkün olsun. Paneldə lövhə fonu üçün
-       2 fərqli rəng olsun (istəyə bağlı rəngləri dəyişmək mümkün olsun).
+7. [x] Lövhənin fonunu dəyişmək mümkün olsun.
+       (v9.8.8 — 🪣 fon işarəsi, hover-açılan 6 dəyişdirilə bilən fon rəngi
+        + "İlkin fon"; Web + Windows. Fon növü/şəkil menyusu da qalır.)
 
 8. [ ] PDF və ya şəkil formatında test yükləmək; həmin testlərdəki
        sualları ayrı-ayrı kəsib yeni test-sınaq hazırlamaq mümkün olsun.
 -----------------------------------------------------
+
+=====================================================
+TƏKMİLLƏŞDİRMƏ (2026-12-20) — istifadəçinin dəqiqləşdirdiyi dizayn
+=====================================================
+A) RƏNG PANELİ YENİDƏN (2 və 3 və 7 maddələrini əvəz edir):
+   • 6 rəng daima bir sırada DURMASIN. Onun yerinə cəmi 2 RƏNG İŞARƏSİ olsun:
+       1) QƏLƏM rəngi üçün bir işarə (öz ikonu ilə);
+       2) ARXA FON / lövhə rəngi üçün ayrı bir işarə (fərqli ikonla).
+   • İşarənin üzərinə qələm yaxınlaşanda (hover) rənglər AÇILSIN (6 rəng),
+     istənilən rəng ANINDA seçilsin. Toxunma cihazında: toxununca açılsın.
+   • Hər 6 rəng dəyişdirilə bilsin (həm qələm, həm fon üçün ayrı-ayrı).
+   • İkonlar fərqli olsun ki, hansı qələm, hansı fon — dərhal bilinsin.
+   • Məqsəd: çevik, rahat, "100 yer gəzmədən" dərhal seçim.
+
+B) FİQUR AYARLARI PANELİ LƏĞV EDİLSİN:
+   • Fiqur seçiləndə açılan AYARLAR panelini (sürüşdürücülər və s.) tamamilə sil.
+   • Əvəzinə: fiquru (2D/3D) ekrana gətirəndə QƏLƏMİ onun üzərində FIRLATMAQLA
+     fiqur 360° sağa/sola/yuxarı/aşağı — istənilən tərəfə rahat fırlansın.
+   • Fiqurun TƏRƏFLƏRİNİ istənilən rənglə fərqləndirmək (sağ yaşıl, sol qırmızı
+     və s.) mümkün olsun. (Qeyd: tərəf rəngləmə funksiyası onsuz da var —
+     ayarlar paneli silinəndə jest/toxunuş ilə əlçatan qalmalıdır.)
+
+C) TEST BANKI (8-ci maddənin detalı):
+   • PDF / Word / şəkil formatında testlər yüklənsin → TEST BANKI yaransın.
+   • "Testi hazırla" deyəndə proqram sualları TƏK-TƏK avtomatik kəssin.
+   • Kəsilmiş sualları dəyişməklə fərqli yeni testlər qurmaq mümkün olsun.
 
 QEYD (açıq məsələ):
 - "İkonlar görünmür" — hansı platformada olduğu hələ dəqiqləşməyib
