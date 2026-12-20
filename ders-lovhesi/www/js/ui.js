@@ -1060,17 +1060,45 @@
     if (mode === 'pages') { renderPages(); goPage(ST.pages.indexOf(ids[0])); } else { A.commit(); }
     A.changed();
   }
+  // PDF: soruşmadan açılır, hər PDF səhifəsi lövhədə ayrı səhifə olur.
+  // Birinci səhifə dərhal görünür, qalanları arxada bir-bir əlavə olunur, ona görə proqram donmur.
+  const idle = () => new Promise(r => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 120 }) : setTimeout(r, 16)));
+  let pdfBusy = false;
   async function importPdf(f) {
     if (!window.pdfjsLib) throw new Error('PDF oxuyucu yüklənmədi');
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
-    const buf = await f.arrayBuffer(); const docId = 'pdf' + U.uid(); await U.dbPut('blobs', docId, new Blob([buf], { type: 'application/pdf' }));
-    const doc = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise; A.registerPdf(docId, doc);
-    let mode = 'stack';
-    if (doc.numPages > 1) { mode = await modal(`<h3>${U.esc(f.name)}</h3><p>Bu faylda ${doc.numPages} səhifə var. Necə yerləşdirək?</p><div class="acts"><button class="btn" data-m="stack">Bu səhifədə alt-alta</button><button class="btn pri" data-m="pages">Hər biri ayrı səhifədə</button></div>`, (m, close) => m.querySelectorAll('[data-m]').forEach(b => b.onclick = () => close(b.dataset.m))); if (!mode) return; }
-    toast('PDF açılır…', 8000);
-    const out = [];
-    for (let i = 1; i <= doc.numPages; i++) { const pg = await doc.getPage(i); const v1 = pg.getViewport({ scale: 1 }); const sc = Math.min(2400 / v1.width, 4); const vp = pg.getViewport({ scale: sc }); const c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); await pg.render({ canvasContext: x, viewport: vp }).promise; out.push(c); }
-    await placeImages(out, mode, docId); toast(`${doc.numPages} səhifə açıldı. Böyütdükcə keyfiyyət itmir.`);
+    if (pdfBusy) { toast('Əvvəlki PDF hələ açılır, bir az gözləyin', 3000); return; }
+    pdfBusy = true;
+    try {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
+      const buf = await f.arrayBuffer(); const docId = 'pdf' + U.uid();
+      U.dbPut('blobs', docId, new Blob([buf], { type: 'application/pdf' })).catch(e => console.warn(e));
+      const doc = await pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise; A.registerPdf(docId, doc);
+      const N = doc.numPages;
+      const vr = A.viewRect(); const W0 = Math.min(vr.w * 0.86, 1000);
+      const z = Math.min((A.view().w - 40) / (W0 + 80), 1.4);
+      const px = Math.max(1200, Math.min(2400, W0 * z * (window.devicePixelRatio || 1) * 1.1));
+      const bgTpl = JSON.stringify(A.page().bg);
+      let prev = null;
+      for (let i = 1; i <= N; i++) {
+        const pg = await doc.getPage(i); const v1 = pg.getViewport({ scale: 1 });
+        const vp = pg.getViewport({ scale: Math.min(px / v1.width, 4) });
+        const c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+        await pg.render({ canvasContext: x, viewport: vp }).promise;
+        const id = await A.storeImage(await U.canvasBlob(c, 'image/jpeg', 0.92));
+        const h = W0 * c.height / c.width; c.width = 0; c.height = 0; pg.cleanup && pg.cleanup();
+        const o = { id: U.uid(), type: 'image', x: 40, y: 30, w: W0, h, img: id, border: true, pdf: { doc: docId, page: i } };
+        let page;
+        if (i === 1 && !A.page().objs.length) page = A.page();
+        else { page = A.newPage(); page.bg = JSON.parse(bgTpl); const at = prev ? ST.pages.indexOf(prev) + 1 : ST.cur + 1; ST.pages.splice(at > 0 ? at : ST.pages.length, 0, page); }
+        page.objs.push(o); page.cam = { x: 0, y: 0, z }; page._last = JSON.stringify(page.objs); prev = page;
+        if (i === 1) { renderPages(); goPage(ST.pages.indexOf(page)); A.changed(); if (N > 1) toast(`PDF açıldı. Qalan ${N - 1} səhifə əlavə olunur…`, 2500); }
+        else if (i % 3 === 0 || i === N) renderPages();
+        await idle();
+      }
+      A.changed();
+      toast(N > 1 ? `${N} səhifə açıldı. Aşağıdakı səhifələrdən keçə bilərsiniz.` : 'PDF açıldı. Böyütdükcə keyfiyyət itmir.', 3500);
+    } finally { pdfBusy = false; }
   }
   async function importDocx(f) {
     toast('Word faylı açılır…', 8000);
@@ -1085,7 +1113,7 @@
       const big = await html2canvas(box, { scale: 2.5, backgroundColor: '#ffffff', logging: false });
       const pageH = Math.round(1123 * 2.5), out = [];
       for (let y = 0; y < big.height; y += pageH) { const h = Math.min(pageH, big.height - y); const c = document.createElement('canvas'); c.width = big.width; c.height = h; c.getContext('2d').drawImage(big, 0, y, big.width, h, 0, 0, big.width, h); out.push(c); }
-      let mode = 'stack'; if (out.length > 1) { mode = await modal(`<h3>${U.esc(f.name)}</h3><p>Sənəd ${out.length} səhifə oldu. Necə yerləşdirək?</p><div class="acts"><button class="btn" data-m="stack">Bu səhifədə alt-alta</button><button class="btn pri" data-m="pages">Hər biri ayrı səhifədə</button></div>`, (m, close) => m.querySelectorAll('[data-m]').forEach(b => b.onclick = () => close(b.dataset.m))) || 'stack'; }
+      const mode = out.length > 1 ? 'pages' : 'stack';
       await placeImages(out, mode); toast('Word faylı açıldı');
     } finally { box.remove(); }
   }

@@ -19,6 +19,8 @@
   const N = window.dlNative;
   if (N) {
     document.documentElement.classList.add('native-desktop');
+    // Şəffaf pəncərədə səhifənin fonu da şəffaf olsun ki, masaüstü görünsün
+    N.getOptions().then(o => { if (o && o.applied && o.applied.transparent) document.documentElement.classList.add('transparent'); }).catch(() => { });
     // Şəffaf rejimdə panel bütün pəncərəni sürüşdürməsin, panel öz yerində hərəkət edir
     const st = document.createElement('style');
     st.textContent = '#topbar,#topbar *{-webkit-app-region:no-drag!important;app-region:no-drag!important}';

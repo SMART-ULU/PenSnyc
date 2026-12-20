@@ -50,10 +50,13 @@ var APP = (function () {
       let doc = PDFS.get(o.pdf.doc);
       if (!doc) { const b = await U.dbGet('blobs', o.pdf.doc); if (!b) return; doc = await pdfjsLib.getDocument({ data: new Uint8Array(await b.arrayBuffer()) }).promise; PDFS.set(o.pdf.doc, doc); }
       const pg = await doc.getPage(o.pdf.page); const v1 = pg.getViewport({ scale: 1 });
-      const sc = Math.min(pxw / v1.width, 7000 / v1.width); const vp = pg.getViewport({ scale: sc });
+      const sc = Math.min(pxw / v1.width, 5000 / v1.width); const vp = pg.getViewport({ scale: sc });
       const c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
       await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
-      HI.set(key, { img: c, w: c.width }); A.render();
+      HI.delete(key); HI.set(key, { img: c, w: c.width });
+      // yaddaş dolmasın: ən çoxu 4 böyük səhifə saxlanır
+      while (HI.size > 4) { const k0 = HI.keys().next().value; const h0 = HI.get(k0); HI.delete(k0); if (h0 && h0.img) { h0.img.width = 0; h0.img.height = 0; } }
+      A.render();
     } catch (e) { console.warn(e); } finally { pending.delete('hi' + key); }
   }
 
@@ -301,7 +304,7 @@ var APP = (function () {
         const e = getImg(o.img);
         if (!e) { c.fillStyle = '#f1f5f9'; c.fillRect(o.x, o.y, o.w, o.h); break; }
         let src = e.img;
-        if (o.pdf) { const need = o.w * z * DPR; const hi = HI.get(o.img); if (hi && hi.w >= need * 0.8) src = hi.img; else if (need > e.w * 1.25) { if (hi) src = hi.img; clearTimeout(o._hiT); const want = need * 1.5; o._hiT = setTimeout(() => hiRes(o, want), 250); } }
+        if (o.pdf) { const need = o.w * z * DPR; const hi = HI.get(o.img); if (hi && hi.w >= need * 0.8) src = hi.img; else if (need > e.w * 1.25) { if (hi) src = hi.img; clearTimeout(o._hiT); const want = Math.min(need * 1.3, 5000); o._hiT = setTimeout(() => hiRes(o, want), 300); } }
         c.save(); c.imageSmoothingQuality = 'high'; c.drawImage(src, o.x, o.y, o.w, o.h); c.restore();
         if (o.border) { c.strokeStyle = '#cbd5e1'; c.lineWidth = 1; c.strokeRect(o.x, o.y, o.w, o.h); }
         break;

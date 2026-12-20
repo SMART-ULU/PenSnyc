@@ -71,12 +71,16 @@ function createWindow(transparentMode) {
     if (!url.startsWith('app://local/')) { e.preventDefault(); if (/^https?:\/\//i.test(url)) shell.openExternal(url); }
   });
 
-  w.once('ready-to-show', () => {
+  let shown = false;
+  const reveal = () => {
+    if (shown || w.isDestroyed()) return; shown = true;
     if (!transparent) w.maximize();
     w.show();
     w.focus();
     if (old && !old.isDestroyed()) old.destroy();
-  });
+  };
+  w.once('ready-to-show', reveal);
+  setTimeout(reveal, 4000);
   w.on('closed', () => { if (win === w) { win = null; globalShortcut.unregisterAll(); } });
   w.loadURL(START_URL);
 }
