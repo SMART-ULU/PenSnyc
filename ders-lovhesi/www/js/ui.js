@@ -1167,7 +1167,7 @@
   async function menuDialog() {
     let inst = ''; try { const st = DESK && DESK.install ? await DESK.install.state() : 'unavailable'; if (st === 'available') inst = '<button class="btn pri" data-mn="install">Windows proqramı kimi quraşdır</button>'; else if (st === 'installed' && DESK.install.open && !DESK.window) inst = '<button class="btn" data-mn="openapp">Quraşdırılmış proqramı aç</button>'; } catch (e) { }
     const desk = DESK && DESK.window ? `<button class="btn" data-mn="transp">${A.transparentWindow ? 'Adi pəncərəyə qayıt' : 'Şəffaf rejim: ekranın üstündə yaz'}</button>` : '';
-    modal(`<h3>Menyu</h3><div class="acts" style="justify-content:flex-start;flex-wrap:wrap">${inst}${desk}
+    modal(`<h3>Menyu</h3><p class="cap" style="margin-top:-6px">PenSync v${typeof APP_VERSION !== 'undefined' ? APP_VERSION : '?'}${typeof APP_DATE !== 'undefined' ? ' · ' + APP_DATE : ''}</p><div class="acts" style="justify-content:flex-start;flex-wrap:wrap">${inst}${desk}
       <button class="btn" data-mn="license">Sınaq müddəti</button><button class="btn" data-mn="barcolor">Panelin rəngi</button><button class="btn" data-mn="barorder">Düymələrin ilkin düzülüşü</button><button class="btn" data-mn="labels">${ST.ui.labels === false ? 'Düymə adlarını göstər' : 'Düymə adlarını gizlət'}</button><button class="btn" data-mn="barpos">Paneli yuxarı qaytar</button><button class="btn" data-mn="full">Tam ekran</button><button class="btn" data-mn="stylus">${ST.stylusOnly ? '✓ ' : ''}Yalnız stilusla yaz</button><button class="btn" data-mn="fit">Məzmunu ekrana sığdır</button><button class="btn" data-mn="unlock">Kilidləri aç</button><button class="btn" data-mn="openlesson">Dərs faylını aç</button><button class="btn dan" data-mn="new">Yeni dərs</button><button class="btn" data-mn="keys">Qısayollar</button></div>
       <p class="cap">Hər şey bu cihazda avtomatik saxlanır. Proqramı Android-də Claude tətbiqində və ya brauzerdə açın. Windows-da Claude proqramında «Windows proqramı kimi quraşdır» düyməsi ilə ayrıca proqram kimi quraşdırın.</p><div class="acts"><button class="btn" data-close="0">Bağla</button></div>`, (m, close) => {
       m.querySelectorAll('[data-mn]').forEach(b => b.onclick = async () => {
@@ -1269,6 +1269,12 @@
     ST.pages.forEach((p, i) => { if (i !== ST.cur) setTimeout(() => A.onThumb(i), 300 + i * 60); });
     setTimeout(() => A.onThumb(ST.cur), 200);
     capabilities();
+    // versiya: pəncərənin adında görünür; yeniləmədən sonra ilk açılışda xəbər verir
+    if (typeof APP_VERSION !== 'undefined') {
+      document.title = 'PenSync ' + APP_VERSION;
+      let was = null; try { was = localStorage.getItem('ps-version'); localStorage.setItem('ps-version', APP_VERSION); } catch (e) { }
+      if (was && was !== APP_VERSION) setTimeout(() => toast('PenSync yeniləndi: v' + was + ' → v' + APP_VERSION, 5000), 1200);
+    }
     REC.setup({ toast, modal, save: saveFile, board: () => cv, desktop: () => DESK, isTransparent: () => !!A.transparentWindow,
       onState: on => { const b = $('#bRec'); if (b) { b.classList.toggle('on', on); b.classList.toggle('recording', on); const sp = b.querySelector('span'); if (sp) sp.textContent = on ? 'Dayan' : 'Video'; } } });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { PT.reset(); A.render(); });
