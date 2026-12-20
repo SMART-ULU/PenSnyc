@@ -17,7 +17,7 @@
   "build": {
     "appId": "az.smartulu.pensync.lovhe",
     "productName": "PenSync",
-    "executableName": "PenSyncApp",
+    "executableName": "PenSync",
     "artifactName": "PenSync_v${version}_Windows_Qurasdir.${ext}",
     "directories": {
       "output": "dist",

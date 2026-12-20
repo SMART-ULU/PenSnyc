@@ -1,42 +1,23 @@
-# PenSync v9.3
+# PenSync
 
-Müəllimlər üçün interaktiv ekran lövhəsi: ekranın üstündə qələmlə yazmaq, 2D/3D fiqurlar
-(bucaqlar avtomatik), xətkeş, fənn simvolları, səsli video izah, əl yazısını çap mətninə çevirmək.
+Müəllimlər, memarlar, rəssamlar və dizaynerlər üçün rəqəmsal dərs lövhəsi: qələmlər, pozan, fonlar,
+PDF, Word və şəkil açma, 2D və 3D fiqurlar, fənn kitabxanaları, test bankı, taymer, şəffaf ekran
+və səsli video yazma.
 
 | Platforma | Qovluq | Texnologiya |
 |---|---|---|
-| Windows 10/11 | `windows/PenSync` | C# / WPF (.NET 8), tək `PenSync.exe` |
-| Android | `android` | HTML/JS + Capacitor 6 |
-| iPhone / brauzer | `android/www` | eyni veb versiya (PWA) |
+| Proqramın özü | `pensync/www` | HTML/JS (Windows və Android eyni faylları işlədir) |
+| Windows 10/11 | `pensync/desktop` | Electron, quraşdırma faylı (NSIS) |
+| Android | `pensync/android` | Capacitor, APK |
 
 ## Hazır faylları yükləmək
-GitHub-da **Actions** → son uğurlu yığım → **Artifacts**:
-`PenSync_v9_Windows.zip`, `PenSync_v9_Android.apk`, `PenSync_v9_Web.zip`.
-`v9.0` kimi teq qoyulanda fayllar **Releases** səhifəsinə də düşür.
+**Releases** səhifəsində hər versiyanın Windows quraşdırma faylı (`PenSync_v…_Windows_Qurasdir.exe`)
+və Android faylı (`PenSync_v…_Android.apk`) var. Dəyişikliklər: [pensync/DEYISIKLIKLER.md](pensync/DEYISIKLIKLER.md).
 
-İstifadə təlimatı: [docs/OXU_MENI.txt](docs/OXU_MENI.txt) · Dəyişikliklər: [docs/DEYISIKLIKLER.txt](docs/DEYISIKLIKLER.txt)
+## Yeni versiya
+1. `pensync/VERSION` faylında nömrəni artırın və `pensync/DEYISIKLIKLER.md`-yə yazın.
+2. GitHub-da **Actions → PenSync yığımı → Run workflow**, «Faylları Releases səhifəsinə qoy» seçin.
 
-## Özünüz yığmaq
-Windows (Windows-da, .NET 8 SDK ilə):
-```
-dotnet publish windows/PenSync/PenSync.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o out
-```
-Android: `android/APK_Yarat.bat` (Node.js + Android Studio lazımdır).
-
-## Kodun quruluşu (Windows)
-- `Program.cs` — tək nüsxə, ikinci açılışdan siqnal, xəta jurnalı
-- `AppController.cs` — pəncərələr, alətlər, saxla/aç, video, qısa yollar
-- `Board.cs` — InkCanvas, səhifələr, geri al, pozan, mətn, fiqur jestləri
-- `ShapeElement.cs` — 2D/3D fiqurlar və bucaqlar
-- `Toolbar.cs` — alətlər paneli; `Windows.cs` — lövhə, xətkeş, simcə, taskbar, ekran kəsmə
-- `Recorder.cs` — MP4 (Media Foundation H.264 + AAC) / AVI; `Handwriting.cs` — əl yazısı tanıma
-- `ProjectFile.cs` — `.pensync` (ZIP: manifest.json + ISF + şəkillər)
-
-## Tərcümələr
-İnterfeys mətnləri `i18n/i18n.json` faylındadır (açar — Azərbaycanca mətn, dəyərlər — `en`, `ru`).
-Windows bu faylı proqrama daxil edir; Android üçün `cd android && node scripts/gen-i18n.js` işə salın.
-
-## Üçüncü tərəf kitabxanaları
-- [pdf.js](https://github.com/mozilla/pdf.js) (Apache-2.0) — Android/veb PDF idxalı
-- [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT) — Android/veb QR kod
-- [QRCoder](https://github.com/codebude/QRCoder) (MIT) — Windows QR kod
+## Köhnə PenSync v9
+Əvvəlki PenSync v9 (C#/WPF və Android) kodu `pensync-v9` budağındadır. Yeni PenSync Windows-da v9-un
+yerinə quraşdırılır, Android-də onun proqram adını (`az.pensync.app`) götürür.

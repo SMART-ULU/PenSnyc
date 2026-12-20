@@ -1,8 +1,5 @@
-bin/
-obj/
-out/
 node_modules/
-android/android/
+dist/
 *.apk
 *.zip
 .vs/

@@ -1,0 +1,9 @@
+{
+  "appId": "az.pensync.app",
+  "appName": "PenSync",
+  "webDir": "www",
+  "backgroundColor": "#202020",
+  "android": {
+    "allowMixedContent": false
+  }
+}

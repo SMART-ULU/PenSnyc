@@ -1,12 +1,12 @@
-name: PenSync 10 (yeni lövhə) yığımı
+name: PenSync yığımı
 
 on:
   push:
-    branches: [ders-lovhesi]
+    branches: [main, ders-lovhesi]
     tags: ['PenSync-*']
     paths:
-      - 'ders-lovhesi/**'
-      - '.github/workflows/pensync-lovhe.yml'
+      - 'pensync/**'
+      - '.github/workflows/pensync.yml'
   workflow_dispatch:
     inputs:
       release:
@@ -23,7 +23,7 @@ jobs:
     runs-on: windows-latest
     defaults:
       run:
-        working-directory: ders-lovhesi/desktop
+        working-directory: pensync/desktop
     steps:
       - uses: actions/checkout@v4
 
@@ -49,7 +49,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: PenSync_Windows_Qurasdir
-          path: ders-lovhesi/desktop/dist/*.exe
+          path: pensync/desktop/dist/*.exe
           if-no-files-found: error
 
   android:
@@ -57,7 +57,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: ders-lovhesi/android
+        working-directory: pensync/android
     steps:
       - uses: actions/checkout@v4
 
@@ -84,7 +84,7 @@ jobs:
           node scripts/prepare-android.js
 
       - name: APK yığ
-        working-directory: ders-lovhesi/android/android
+        working-directory: pensync/android/android
         # Maven serveri bəzən «çox sorğu» deyir: bir dəqiqə gözləyib yenə cəhd edirik
         run: ./gradlew assembleDebug --no-daemon || (sleep 60 && ./gradlew assembleDebug --no-daemon) || (sleep 120 && ./gradlew assembleDebug --no-daemon)
 
@@ -110,7 +110,7 @@ jobs:
       - name: Versiya və dəyişikliklər
         id: v
         run: |
-          V=$(cat ders-lovhesi/VERSION)
+          V=$(cat pensync/VERSION)
           echo "version=$V" >> "$GITHUB_OUTPUT"
           {
             echo "## PenSync $V"
@@ -120,7 +120,7 @@ jobs:
             echo "**Android:** PenSync_v${V}_Android.apk faylını telefonda yükləyin və quraşdırın. Telefonda köhnə PenSync varsa, əvvəlcə onu silin."
             echo
             echo "### Nə dəyişdi"
-            awk -v v="## $V" 'index($0,v)==1{f=1;next} /^## /{if(f)exit} f' ders-lovhesi/DEYISIKLIKLER.md
+            awk -v v="## $V" 'index($0,v)==1{f=1;next} /^## /{if(f)exit} f' pensync/DEYISIKLIKLER.md
           } > notes.md
           cat notes.md
 

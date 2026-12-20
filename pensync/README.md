@@ -1,6 +1,6 @@
-# PenSync 10 (yeni lövhə)
+# PenSync (proqramın qovluğu)
 
-Müəllimlər, memarlar, rəssamlar və dizaynerlər üçün rəqəmsal dərs lövhəsi. Köhnə PenSync v9-a toxunmur, ayrıca qovluqda yaşayır.
+Müəllimlər, memarlar, rəssamlar və dizaynerlər üçün rəqəmsal dərs lövhəsi. Köhnə PenSync v9-un yerini tutur.
 
 | Qovluq | Nədir |
 |---|---|
@@ -9,10 +9,10 @@ Müəllimlər, memarlar, rəssamlar və dizaynerlər üçün rəqəmsal dərs l�
 | `android` | Android proqramı (Capacitor): APK |
 
 ## Hazır faylları yükləmək
-GitHub-da **Actions** → **PenSync 10 (yeni lövhə) yığımı** → son uğurlu yığım → **Artifacts**:
+GitHub-da **Actions** → **PenSync yığımı** → son uğurlu yığım → **Artifacts**:
 `PenSync_Windows_Qurasdir` və `PenSync_Android`.
 
 Versiya nömrəsi `VERSION` faylındadır: yeni versiya üçün onu artırın və `DEYISIKLIKLER.md`-yə yazın.
 
-Windows proqramı `%LOCALAPPDATA%\Programs\PenSync10` qovluğuna quraşdırılır, köhnə PenSync v9 öz yerində qalır.
+Windows proqramı `%LOCALAPPDATA%\Programs\PenSync` qovluğuna, köhnə v9-un yerinə quraşdırılır.
 APK sınaq (debug) imzası ilə yığılır: telefona birbaşa qurmaq üçündür, Play Store üçün ayrıca imza lazımdır.
