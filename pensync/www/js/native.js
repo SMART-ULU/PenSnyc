@@ -25,6 +25,8 @@
     const st = document.createElement('style');
     st.textContent = '#topbar,#topbar *{-webkit-app-region:no-drag!important;app-region:no-drag!important}';
     document.addEventListener('DOMContentLoaded', () => document.head.appendChild(st));
+    // proqram bağlananda dərs saxlanır
+    if (N.onFlush) N.onFlush(async () => { if (window.APP && window.APP.save) await window.APP.save(true); });
     const shortcuts = new Map();
     N.onShortcut(acc => { const f = shortcuts.get(acc); if (f) f(); });
     const desktop = {

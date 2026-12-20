@@ -1,5 +1,13 @@
 # PenSync — dəyişikliklər
 
+## 10.3.0 (21 dekabr 2026)
+- Arxiv: paneldə yeni «Arxiv» düyməsi. Keçdiyiniz hər dərs açdığınız PDF, Word, şəkillər və üzərindəki yazılarla birlikdə avtomatik saxlanır.
+- Arxivdə dərslər kiçik şəkil, ad və tarixlə görünür. Toxunanda dərs olduğu kimi açılır. Axtarış, adını dəyişmə və silmə var.
+- Dərsin adı açdığınız faylın adı olur (məsələn, PDF-in adı), istəsəniz dəyişə bilərsiniz.
+- «+ Yeni dərs» təmiz lövhə açır, əvvəlki dərs arxivdə qalır.
+- «Hamısını sil» artıq dərsi itirmir: lövhəni təmizləyib yeni dərs başladır, köhnəsi arxivdə qalır.
+- Windows: proqram bağlananda son yazılar da saxlanır.
+
 ## 10.2.0 (20 dekabr 2026)
 - Yeni PenSync köhnə PenSync v9-un yerini tutur.
 - Windows: quraşdırma faylı kompüterdə v9-u tapsa, onu bağlayır, proqram qovluğunu, qısayollarını və avtomatik açılmasını silir, PenSync-i onun yerinə (Programs\PenSync) qurur. v9-un .pensync dərs faylları və ayarları silinmir, amma yeni proqram onları aça bilmir.

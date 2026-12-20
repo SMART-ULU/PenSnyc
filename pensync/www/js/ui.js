@@ -149,6 +149,7 @@
     fold: () => { ST.ui.folded = !ST.ui.folded; layoutBar(); A.save(); },
     transp: () => transparentDialog(),
     rec: () => REC.toggle(),
+    archive: () => archiveDialog(),
     bg: () => { const sb = $('#subbar'); if (sb.dataset.mode === 'bg' && !sb.classList.contains('hidden')) { sb.classList.add('hidden'); sb.dataset.mode = ''; $('#bBg').classList.remove('on'); } else { sub('bg'); $('#bBg').classList.add('on'); } }, open: () => $('#fileIn').click(), timer: () => TIMER.show(), send: () => sendDialog(), menu: () => menuDialog()
   };
 
@@ -1016,13 +1017,11 @@
   // bütün səhifələri bir dəfəyə silmək
   function clearAllPages() {
     const n = ST.pages.length;
-    modal(`<h3>Bütün səhifələr silinsin?</h3><p>${n} səhifə və üzərindəki bütün yazılar, PDF-lər və şəkillər silinəcək. Bunu geri qaytarmaq olmur. Dərsi saxlamaq istəyirsinizsə, əvvəlcə «Göndər» ilə PDF və ya dərs faylı kimi saxlayın.</p>
+    modal(`<h3>Bütün səhifələr silinsin?</h3><p>${n} səhifə lövhədən silinəcək və təmiz yeni dərs başlayacaq. İndiki dərs yazıları ilə birlikdə <b>Arxivdə</b> qalır, istədiyiniz vaxt oradan aça bilərsiniz.</p>
       <div class="acts"><button class="btn" data-close="0">Ləğv et</button><button class="btn dan" data-clr>Hamısını sil</button></div>`, (m, close) => {
-      m.querySelector('[data-clr]').onclick = () => {
-        close(null); if (editing) editing.finish(); A.magicClear && A.magicClear();
-        const bg = JSON.parse(JSON.stringify(A.page().bg)); const p = A.newPage(); p.bg = bg;
-        ST.pages.splice(0, ST.pages.length, p); ST.cur = 0; SEL.clear(); onSel();
-        goPage(0); A.save && A.save(); toast('Bütün səhifələr silindi');
+      m.querySelector('[data-clr]').onclick = async () => {
+        close(null); if (editing) editing.finish();
+        await A.newLesson(); afterLessonSwitch(); toast('Səhifələr təmizləndi. Əvvəlki dərs Arxivdədir');
       };
     });
   }
@@ -1055,6 +1054,7 @@
     const n = f.name.toLowerCase();
     if (!n.endsWith('.json') && LIC.locked('open')) { lockedDialog('open'); return; }
     try {
+      if (!n.endsWith('.json')) A.suggestTitle(f.name);
       if (n.endsWith('.pdf') || f.type === 'application/pdf') await importPdf(f);
       else if (n.endsWith('.docx')) await importDocx(f);
       else if (n.endsWith('.json')) await openLesson(f);
@@ -1160,16 +1160,75 @@
     });
   }
   async function lessonJson() {
-    await A.save(); const d = await U.dbGet('kv', 'lesson'); const ids = new Set(); const scan = o => { if (o.img) ids.add(o.img); if (o.photo) ids.add(o.photo); if (o.pdf) ids.add(o.pdf.doc); };
+    await A.save(true); const d = await A.lessonData(A.lesson.id); const ids = new Set(); const scan = o => { if (o.img) ids.add(o.img); if (o.photo) ids.add(o.photo); if (o.pdf) ids.add(o.pdf.doc); };
     d.pages.forEach(p => { p.objs.forEach(scan); if (p.bg.image) ids.add(p.bg.image); });
     const blobs = {}; for (const id of ids) { const b = await U.dbGet('blobs', id); if (b) blobs[id] = await U.blobToDataURL(b); }
     return JSON.stringify({ app: 'ders-lovhesi', v: 1, lesson: d, blobs });
   }
   async function openLesson(f) {
     const j = JSON.parse(await f.text()); if (j.app !== 'ders-lovhesi') throw new Error('Bu dərs lövhəsi faylı deyil');
-    if (!(await confirmBox('Dərs faylını açaq?', 'İndiki səhifələr bu faylın səhifələri ilə əvəz olunacaq.', 'Aç'))) return;
     for (const id in j.blobs) await U.dbPut('blobs', id, await U.dataURLToBlob(j.blobs[id]));
-    await U.dbPut('kv', 'lesson', j.lesson); A.IMG.clear(); await A.load(); goPage(ST.cur); renderPages(); toast('Dərs açıldı');
+    const d = j.lesson; d.id = 'L' + U.uid(); if (!d.title || d.auto !== false) d.title = f.name.replace(/\.json$/i, ''); d.auto = false;
+    await U.dbPut('kv', 'L:' + d.id, d); await A.openLesson(d.id); await A.save(true);
+    afterLessonSwitch(); toast('Dərs açıldı və arxivə əlavə olundu');
+  }
+  function afterLessonSwitch() {
+    SEL.clear(); onSel(); A.magicClear && A.magicClear(); A.baseline && A.baseline();
+    renderPages(); goPage(ST.cur); zoomLbl();
+    ST.pages.forEach((p, i) => setTimeout(() => A.onThumb(i), 200 + i * 60));
+  }
+
+  /* ================= arxiv: keçilən bütün dərslər ================= */
+  const fmtDate = t => { const d = new Date(t || Date.now()), p = n => String(n).padStart(2, '0'); return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+  async function archiveDialog() {
+    if (editing) editing.finish();
+    await A.save(true);
+    let q = '';
+    const list = await A.archiveList();
+    const card = m => `<div class="arc ${m.id === A.lesson.id ? 'cur' : ''}" data-open="${U.esc(m.id)}" tabindex="0">
+        <div class="th">${m.thumb ? `<img src="${m.thumb}" alt="">` : '<span>Boş</span>'}${m.id === A.lesson.id ? '<b class="now">Açıqdır</b>' : ''}</div>
+        <div class="ti" title="${U.esc(m.title || '')}">${U.esc(m.title || 'Adsız dərs')}</div>
+        <div class="me">${fmtDate(m.updated)} · ${m.pages || 1} səh.</div>
+        <div class="ops"><button class="btn" data-ren="${U.esc(m.id)}" title="Adını dəyiş">Ad</button><button class="btn dan" data-del="${U.esc(m.id)}" title="Sil">Sil</button></div>
+      </div>`;
+    const grid = () => { const k = q.toLowerCase(); const items = list.filter(m => !k || (m.title || '').toLowerCase().includes(k)); return items.length ? items.map(card).join('') : `<p class="empty">${list.length ? 'Belə adda dərs tapılmadı.' : 'Arxiv hələ boşdur. Lövhədə yazdığınız, açdığınız PDF, Word və şəkillər avtomatik burada saxlanacaq.'}</p>`; };
+    modal(`<div class="arch"><div class="arch-h"><h3>Arxiv</h3><span class="cap">${list.length} dərs</span><input type="search" placeholder="Dərsi axtar" data-q><button class="btn pri" data-new>+ Yeni dərs</button><button class="btn" data-close="0">Bağla</button></div>
+      <p class="cap">Hər dərs açdığınız fayllar və üzərindəki yazılarla birlikdə avtomatik saxlanır. Açmaq üçün dərsə toxunun.</p>
+      <div class="arch-g">${grid()}</div></div>`, (m, close) => {
+      const g = m.querySelector('.arch-g');
+      m.querySelector('[data-q]').addEventListener('input', e => { q = e.target.value; g.innerHTML = grid(); });
+      m.querySelector('[data-q]').addEventListener('keydown', e => e.stopPropagation());
+      m.querySelector('[data-new]').onclick = async () => { close(null); await A.newLesson(); afterLessonSwitch(); toast('Yeni dərs başladı. Əvvəlki dərs arxivdədir'); };
+      g.addEventListener('click', async e => {
+        const ren = e.target.closest('[data-ren]'), del = e.target.closest('[data-del]'), op = e.target.closest('[data-open]');
+        if (ren) {
+          e.stopPropagation(); const id = ren.dataset.ren; const it = list.find(x => x.id === id);
+          close(null);
+          const name = await modal(`<h3>Dərsin adı</h3><input class="inp" data-nm value="${U.esc(it ? it.title : '')}" maxlength="80" style="height:40px;padding:0 10px;border:1px solid var(--line);border-radius:10px;font:inherit"><div class="acts"><button class="btn" data-close="0">Ləğv et</button><button class="btn pri" data-ok>Saxla</button></div>`, (mm, cl) => {
+            const inp = mm.querySelector('[data-nm]'); inp.focus(); inp.select(); inp.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') cl(inp.value); });
+            mm.querySelector('[data-ok]').onclick = () => cl(inp.value);
+          });
+          if (name) { await A.renameLesson(id, name); toast('Ad dəyişdi'); }
+          archiveDialog(); return;
+        }
+        if (del) {
+          e.stopPropagation(); const id = del.dataset.del; const it = list.find(x => x.id === id);
+          close(null);
+          if (await confirmBox('Dərs silinsin?', `«${it ? it.title : ''}» dərsi və üzərindəki bütün yazılar arxivdən silinəcək. Bunu geri qaytarmaq olmur.`, 'Sil', true)) {
+            const wasCur = id === A.lesson.id; await A.deleteLesson(id);
+            if (wasCur) { await A.newLesson(true); afterLessonSwitch(); }
+            toast('Dərs silindi');
+          }
+          archiveDialog(); return;
+        }
+        if (op) {
+          const id = op.dataset.open; close(null);
+          if (id === A.lesson.id) return;
+          toast('Dərs açılır…', 1500);
+          if (await A.openLesson(id)) { afterLessonSwitch(); toast('«' + A.lesson.title + '» açıldı'); } else toast('Dərs tapılmadı', 3000);
+        }
+      });
+    });
   }
 
   /* ================= menyu ================= */

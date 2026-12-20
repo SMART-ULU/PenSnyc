@@ -459,20 +459,82 @@ var APP = (function () {
   let saveT = 0, thumbT = 0;
   A.changed = () => { A.render(); clearTimeout(saveT); saveT = setTimeout(A.save, 1200); A.thumbDirty(); };
   A.thumbDirty = () => { clearTimeout(thumbT); thumbT = setTimeout(() => A.onThumb && A.onThumb(ST.cur), 400); };
-  A.save = async () => {
-    const data = { v: 1, cur: ST.cur, pen: ST.pen, eraser: ST.eraser, magic: ST.magic, ui: ST.ui, textSize: ST.textSize, auto: ST.auto, stylusOnly: ST.stylusOnly,
+  /* Dərslər arxivi: hər dərs ayrıca saxlanır (kv 'L:<id>'), siyahısı kv 'archive'-dadır, açıq dərs kv 'current'.
+     Şəkillər və PDF-lər 'blobs' anbarında qalır, dərs onlara id ilə istinad edir. */
+  const nowTitle = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `Dərs · ${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+  A.lesson = { id: null, title: '', created: 0 };
+  A.newLessonMeta = () => { A.lesson = { id: 'L' + U.uid(), title: nowTitle(), created: Date.now(), auto: true }; };
+  let thumbAt = 0, lastThumb = null;
+  function lessonThumb() {
+    const pg = ST.pages.find(p => p.objs.length) || ST.pages[0]; if (!pg) return null;
+    const r = A.contentBounds(pg); if (!r) return null;
+    const W = 320, H = 220, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+    x.fillStyle = pg.bg && pg.bg.type !== 'transparent' && pg.bg.color ? pg.bg.color : '#ffffff'; x.fillRect(0, 0, W, H);
+    const pad = 20, sc = Math.min(W / (r.w + pad * 2), H / (r.h + pad * 2)), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    // yuxarıdan başla: uzun PDF-in birinci səhifəsi görünsün
+    const vh = H / sc, top = r.h + pad * 2 > vh ? r.y - pad : cy - vh / 2;
+    try { A.drawScene(x, pg, { x: cx - W / sc / 2, y: top, w: W / sc, h: vh }, sc, {}); } catch (e) { }
+    return c.toDataURL('image/jpeg', 0.72);
+  }
+  const hasContent = () => ST.pages.some(p => p.objs.length);
+  A.save = async (force) => {
+    if (!A.lesson.id) A.newLessonMeta();
+    const L = A.lesson;
+    const data = { v: 1, id: L.id, title: L.title, created: L.created, cur: ST.cur, pen: ST.pen, eraser: ST.eraser, magic: ST.magic, ui: ST.ui, textSize: ST.textSize, stylusOnly: ST.stylusOnly,
       pages: ST.pages.map(p => ({ id: p.id, bg: p.bg, cam: p.cam, objs: JSON.parse(JSON.stringify(p.objs, (k, v) => k.startsWith('_') ? undefined : v)) })) };
-    await U.dbPut('kv', 'lesson', data);
+    data.auto = !!L.auto; data.autoShape = ST.auto;
+    await U.dbPut('kv', 'L:' + L.id, data);
+    await U.dbPut('kv', 'current', L.id);
+    const list = (await U.dbGet('kv', 'archive')) || [];
+    let m = list.find(x => x.id === L.id);
+    if (!hasContent()) { if (m && !force) { /* boşaldılmış dərs: siyahıda qalır */ } else if (!m) return; }
+    if (force || Date.now() - thumbAt > 12000 || !m || !m.thumb) { lastThumb = lessonThumb(); thumbAt = Date.now(); }
+    if (!m) { m = { id: L.id, created: L.created }; list.unshift(m); }
+    Object.assign(m, { title: L.title, updated: Date.now(), pages: ST.pages.length, objs: ST.pages.reduce((n, p) => n + p.objs.length, 0) });
+    if (lastThumb) m.thumb = lastThumb;
+    list.sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    await U.dbPut('kv', 'archive', list);
   };
-  A.load = async () => {
-    const d = await U.dbGet('kv', 'lesson'); if (!d || !d.pages || !d.pages.length) return false;
+  function applyLesson(d) {
     ST.pages = d.pages.map(p => Object.assign(newPage(), p, { undo: [], redo: [] }));
     ST.pages.forEach(p => { p.bg = Object.assign(defBg(), p.bg); });
     ST.cur = Math.min(d.cur || 0, ST.pages.length - 1);
-    if (d.pen) ST.pen = Object.assign(ST.pen, d.pen); if (d.magic) ST.magic = Object.assign(ST.magic, d.magic); if (d.ui) ST.ui = Object.assign(ST.ui, d.ui); if (d.eraser) ST.eraser = d.eraser; if (d.textSize) ST.textSize = d.textSize; ST.auto = !!d.auto; ST.stylusOnly = !!d.stylusOnly;
-    ST.pages.forEach((p, i) => { p._last = JSON.stringify(p.objs); });
+    if (d.pen) ST.pen = Object.assign(ST.pen, d.pen); if (d.magic) ST.magic = Object.assign(ST.magic, d.magic); if (d.ui) ST.ui = Object.assign(ST.ui, d.ui); if (d.eraser) ST.eraser = d.eraser; if (d.textSize) ST.textSize = d.textSize;
+    ST.auto = d.autoShape !== undefined ? !!d.autoShape : !!d.auto; ST.stylusOnly = !!d.stylusOnly;
+    ST.pages.forEach(p => { p._last = JSON.stringify(p.objs); });
+    A.lesson = { id: d.id || ('L' + U.uid()), title: d.title || nowTitle(), created: d.created || Date.now(), auto: d.title ? !!d.auto : true };
+    thumbAt = 0; lastThumb = null;
+  }
+  A.load = async () => {
+    const id = await U.dbGet('kv', 'current');
+    let d = id ? await U.dbGet('kv', 'L:' + id) : null;
+    if (!d) { d = await U.dbGet('kv', 'lesson'); if (d) { d = Object.assign({}, d, { autoShape: !!d.auto, auto: true }); delete d.id; } } // köhnə versiyadan keçid
+    if (!d || !d.pages || !d.pages.length) { A.newLessonMeta(); return false; }
+    applyLesson(d);
+    if (!id) { try { await A.save(true); await U.dbDel('kv', 'lesson'); } catch (e) { } }
     return true;
   };
+  A.lessonData = async id => U.dbGet('kv', 'L:' + id);
+  A.archiveList = async () => (await U.dbGet('kv', 'archive')) || [];
+  A.openLesson = async id => { const d = await U.dbGet('kv', 'L:' + id); if (!d) return false; await A.save(true); applyLesson(d); await U.dbPut('kv', 'current', id); return true; };
+  A.newLesson = async (skipSave) => {
+    if (!skipSave) await A.save(true);
+    const bg = JSON.parse(JSON.stringify(A.page().bg)); const p = newPage(); p.bg = bg; p._last = '[]';
+    ST.pages = [p]; ST.cur = 0; A.newLessonMeta(); thumbAt = 0; lastThumb = null;
+    await U.dbPut('kv', 'current', A.lesson.id);
+  };
+  A.renameLesson = async (id, title) => {
+    title = String(title || '').trim().slice(0, 80); if (!title) return;
+    if (A.lesson.id === id) { A.lesson.title = title; A.lesson.auto = false; }
+    const d = await U.dbGet('kv', 'L:' + id); if (d) { d.title = title; d.auto = false; await U.dbPut('kv', 'L:' + id, d); }
+    const list = await A.archiveList(); const m = list.find(x => x.id === id); if (m) { m.title = title; await U.dbPut('kv', 'archive', list); }
+  };
+  A.deleteLesson = async id => {
+    await U.dbDel('kv', 'L:' + id);
+    const list = (await A.archiveList()).filter(x => x.id !== id); await U.dbPut('kv', 'archive', list);
+  };
+  // fayl açılanda dərsin adı avtomatikdirsə, faylın adı olur
+  A.suggestTitle = name => { if (A.lesson.auto && name) { A.lesson.title = String(name).replace(/\.[^.]+$/, '').slice(0, 80); A.lesson.auto = false; } };
   A.newPage = newPage; A.defBg = defBg;
   A.addObj = (o, noCommit) => { o.id = o.id || U.uid(); A.page().objs.push(o); if (!noCommit) A.commit(); return o; };
   A.removeIds = ids => { const pg = A.page(); pg.objs = pg.objs.filter(o => !ids.has(o.id)); };

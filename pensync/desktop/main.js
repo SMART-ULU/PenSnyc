@@ -81,6 +81,14 @@ function createWindow(transparentMode) {
   };
   w.once('ready-to-show', reveal);
   setTimeout(reveal, 4000);
+  // Bağlamazdan əvvəl dərsi saxla (son yazılar itməsin)
+  w.on('close', e => {
+    if (w._flushed || w.webContents.isDestroyed()) return;
+    e.preventDefault();
+    if (w._flushing) return; w._flushing = true;
+    w.webContents.send('app:flush');
+    setTimeout(() => { if (!w.isDestroyed()) { w._flushed = true; w.close(); } }, 2500);
+  });
   w.on('closed', () => { if (win === w) { win = null; globalShortcut.unregisterAll(); } });
   w.loadURL(START_URL);
 }
@@ -153,6 +161,11 @@ ipcMain.handle('rec:finish', async (e, id, filename) => {
   fs.promises.unlink(tmp).catch(() => { });
   shell.showItemInFolder(dest);
   return { ok: true, where: dest };
+});
+
+ipcMain.on('app:flushed', e => {
+  const w = BrowserWindow.fromWebContents(e.sender);
+  if (w && w._flushing && !w._flushed) { w._flushed = true; w.close(); }
 });
 
 app.on('second-instance', () => {
