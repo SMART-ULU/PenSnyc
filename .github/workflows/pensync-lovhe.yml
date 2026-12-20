@@ -81,7 +81,8 @@ jobs:
 
       - name: APK yığ
         working-directory: ders-lovhesi/android/android
-        run: ./gradlew assembleDebug --no-daemon
+        # Maven serveri bəzən «çox sorğu» deyir: bir dəqiqə gözləyib yenə cəhd edirik
+        run: ./gradlew assembleDebug --no-daemon || (sleep 60 && ./gradlew assembleDebug --no-daemon) || (sleep 120 && ./gradlew assembleDebug --no-daemon)
 
       - name: APK faylını adlandır
         run: cp android/app/build/outputs/apk/debug/app-debug.apk ../../PenSync_v10_Android.apk
