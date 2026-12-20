@@ -3,6 +3,7 @@ name: PenSync 10 (yeni lövhə) yığımı
 on:
   push:
     branches: [ders-lovhesi]
+    tags: ['PenSync-*']
     paths:
       - 'ders-lovhesi/**'
       - '.github/workflows/pensync-lovhe.yml'
@@ -85,3 +86,26 @@ jobs:
           name: PenSync_v10_Android
           path: PenSync_v10_Android.apk
           if-no-files-found: error
+
+  release:
+    name: Releases səhifəsinə qoy (teq qoyulanda)
+    if: startsWith(github.ref, 'refs/tags/PenSync-')
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      # "prerelease": köhnə PenSync v9-un yeniləmə yoxlaması bunu yeni versiya kimi görmür
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: PenSync 10 (yeni lövhə)
+          prerelease: true
+          files: dist/*
+          body: |
+            **Windows:** PenSync_v10.0.0_Windows_Qurasdir.exe faylını yükləyin və işə salın. «Windows protected your PC» çıxsa: More info → Run anyway.
+            **Android:** PenSync_v10_Android.apk faylını telefonda yükləyin, açın və bu mənbədən quraşdırmağa icazə verin.
+            Köhnə PenSync v9 öz yerində qalır, ikisi yan-yana işləyə bilər.
