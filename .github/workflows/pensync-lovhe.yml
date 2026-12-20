@@ -8,6 +8,11 @@ on:
       - 'ders-lovhesi/**'
       - '.github/workflows/pensync-lovhe.yml'
   workflow_dispatch:
+    inputs:
+      release:
+        description: 'Faylları Releases səhifəsinə qoy'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -88,8 +93,8 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Releases səhifəsinə qoy (teq qoyulanda)
-    if: startsWith(github.ref, 'refs/tags/PenSync-')
+    name: Releases səhifəsinə qoy
+    if: startsWith(github.ref, 'refs/tags/PenSync-') || (github.event_name == 'workflow_dispatch' && inputs.release)
     needs: [windows, android]
     runs-on: ubuntu-latest
     permissions:
@@ -103,6 +108,8 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           name: PenSync 10 (yeni lövhə)
+          tag_name: PenSync-10.0.0
+          target_commitish: ${{ github.sha }}
           prerelease: true
           files: dist/*
           body: |
