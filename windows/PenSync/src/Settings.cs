@@ -7,9 +7,13 @@ namespace PenSync
 {
     internal static class AppInfo
     {
-        public const string Version = "9.3.1";
+        public const string Version = "9.9.1";
         /// <summary>GitHub Actions yığım zamanı reponun adı ilə əvəz edir (owner/repo).</summary>
         public const string UpdateRepo = "__PENSYNC_REPO__";
+        /// <summary>Rəylər bu ünvana gəlir (boşdursa düymə xəbərdarlıq göstərir).</summary>
+        public const string FeedbackEmail = "lbagirov83@gmail.com";
+        /// <summary>İstəyə görə: Google Form linki (boşdursa menyuda görünmür).</summary>
+        public const string FeedbackForm = "";
         public const string Name = "PenSync";
         public static string DataDir
         {
@@ -71,16 +75,30 @@ namespace PenSync
         public bool RulerSnap { get; set; } = true;
         public bool AutoSaveBoard { get; set; } = true;
         public bool LargeButtons { get; set; } = false;
+        public bool ShowThickness { get; set; } = true;   // qalınlıq (ölçü) göstəricisi görünsün
+        public bool ThicknessAtEnd { get; set; } = false; // ölçü göstəricisi panelin sonunda olsun
         public bool ShowPageStrip { get; set; } = false;
         public string Brush { get; set; } = "pen";
         public double Opacity { get; set; } = 1.0;
         public System.Collections.Generic.List<string> RecentColors { get; set; } = new System.Collections.Generic.List<string>();
+        // Paneldə birbaşa görünən 6 sabit rəng (dəyişdirilə bilər) — qələm və fon üçün ayrı
+        public System.Collections.Generic.List<string> QuickColors { get; set; } =
+            new System.Collections.Generic.List<string> { "#FF3B30", "#FF9500", "#FFCC00", "#34C759", "#007AFF", "#5856D6" };
+        public System.Collections.Generic.List<string> BgQuickColors { get; set; } =
+            new System.Collections.Generic.List<string> { "#FFFFFF", "#111111", "#0B2545", "#0B3D2E", "#3A2E12", "#1E1E1E" };
         public bool HoldToLine { get; set; } = true;
         public bool Recognize { get; set; } = false;
         public bool GridSnap { get; set; } = true;
         public string Language { get; set; } = "az";
         public DateTime LastUpdateCheck { get; set; } = DateTime.MinValue;
         public string RecordFolder { get; set; } = "";
+        public double EraserSize { get; set; } = 28;
+        public int EraseMode { get; set; } = 0;   // 0 = nöqtəvi, 1 = bütöv xətt, 2 = sahə
+        public double BgScale { get; set; } = 1.0;
+        public string BgColor { get; set; } = "";   // boş = fonun öz rəngi
+        public bool YieldToOtherApps { get; set; } = false;   // başqa proqram aktiv olanda PenSync arxaya keçsin
+        public System.Collections.Generic.List<string> ToolbarHidden { get; set; } = new();
+        public System.Collections.Generic.List<string> ToolbarOrder { get; set; } = new();
 
         private static string FilePath => Path.Combine(AppInfo.DataDir, "settings.json");
         private static readonly JsonSerializerOptions Opts = new JsonSerializerOptions { WriteIndented = true, AllowTrailingCommas = true, NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals };

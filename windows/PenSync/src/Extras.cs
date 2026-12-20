@@ -381,8 +381,10 @@ namespace PenSync
             _display = new TextBlock { Text = "05:00", FontFamily = new FontFamily("Consolas"), FontSize = 40, FontWeight = FontWeights.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(6, 0, 6, 4), Cursor = Cursors.SizeAll };
             _display.MouseLeftButtonDown += (s, e) => { try { DragMove(); } catch { } };
             var presets = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-            foreach (var (label, min) in new[] { ("1", 1), ("3", 3), ("5", 5), ("10", 10), ("⏱", 0) })
-                presets.Children.Add(Btn(label, min == 0 ? "Saniyəölçən" : $"{min} dəqiqə", () => Set(min)));
+            foreach (var (label, min) in new[] { ("1", 1), ("3", 3), ("5", 5), ("10", 10), ("15", 15) })
+                presets.Children.Add(Btn(label, $"{min} dəqiqə", () => Set(min)));
+            presets.Children.Add(Btn("⚙", "İstədiyiniz vaxt (dəqiqə, ya da dəq:san)", AskCustom));
+            presets.Children.Add(Btn("⏱", "Saniyəölçən", () => Set(0)));
             var ctrl = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) };
             _go = Btn("▶", "Başlat / dayandır", Toggle);
             _go.Background = Res.Hex("#1F6F33");
@@ -415,6 +417,34 @@ namespace PenSync
             _go.Content = "▶";
             _display.Foreground = Brushes.White;
             Update();
+        }
+
+        private void SetExact(double minutes)
+        {
+            _tick.Stop(); _running = false; _base = TimeSpan.Zero;
+            _down = minutes > 0; _total = TimeSpan.FromMinutes(minutes);
+            _go.Content = "▶";
+            _display.Foreground = Brushes.White;
+            Update();
+        }
+
+        private void AskCustom()
+        {
+            string def = ((int)Math.Round(_total.TotalMinutes)).ToString();
+            string v = InputDialog.Ask(this, Lang.T("Taymer"), Lang.T("Neçə dəqiqə? (məs. 20 — ya da 1:30)"), def);
+            if (string.IsNullOrWhiteSpace(v)) return;
+            v = v.Trim();
+            double min;
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            if (v.Contains(':'))
+            {
+                var parts = v.Split(':');
+                double.TryParse(parts[0], System.Globalization.NumberStyles.Any, ci, out double mm);
+                double ss = 0; if (parts.Length > 1) double.TryParse(parts[1], System.Globalization.NumberStyles.Any, ci, out ss);
+                min = mm + ss / 60;
+            }
+            else double.TryParse(v.Replace(',', '.'), System.Globalization.NumberStyles.Any, ci, out min);
+            if (min > 0) SetExact(min);
         }
 
         private void Toggle()

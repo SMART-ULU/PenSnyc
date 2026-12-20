@@ -1,0 +1,7 @@
+{
+  "appId": "az.qelem.app",
+  "appName": "Qələm",
+  "webDir": "www",
+  "backgroundColor": "#dfe4ec",
+  "android": { "allowMixedContent": false }
+}

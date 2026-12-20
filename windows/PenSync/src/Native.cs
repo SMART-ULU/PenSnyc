@@ -149,6 +149,8 @@ namespace PenSync
 
         public static IntPtr Hwnd(Window w) => new WindowInteropHelper(w).Handle;
 
+        [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+
         /// <summary>Pəncərəni piksel koordinatları ilə yerləşdirir.</summary>
         public static void PlacePixels(Window w, RECT r)
         {
@@ -157,10 +159,19 @@ namespace PenSync
             SetWindowPos(h, IntPtr.Zero, r.Left, r.Top, r.Width, r.Height, SWP_NOZORDER | SWP_NOACTIVATE);
         }
 
+        public static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);
+
         public static void BringTopmost(Window w)
         {
             var h = Hwnd(w);
             if (h != IntPtr.Zero) SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+
+        /// <summary>Pəncərəni "həmişə üstdə" rejimindən çıxarır (başqa proqram üstə gələ bilsin).</summary>
+        public static void SetNotTopmost(Window w)
+        {
+            var h = Hwnd(w);
+            if (h != IntPtr.Zero) SetWindowPos(h, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
 
         public static void SetClickThrough(Window w, bool on)

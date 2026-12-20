@@ -1,0 +1,56 @@
+{
+  "name": "qelem",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Qələm – dərs lövhəsi",
+  "author": "Qələm",
+  "main": "desktop/main.js",
+  "scripts": {
+    "start": "electron .",
+    "icons": "node scripts/icons.js",
+    "win": "electron-builder --win nsis --x64",
+    "android": "node scripts/android.js"
+  },
+  "build": {
+    "appId": "az.qelem.app",
+    "productName": "Qələm",
+    "artifactName": "Qelem-Qurasdir-${version}.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "desktop/**",
+      "www/**",
+      "!node_modules/**"
+    ],
+    "electronLanguages": [
+      "en-US",
+      "ru"
+    ],
+    "win": {
+      "icon": "assets/icon-512.png",
+      "executableName": "Qelem"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Qələm",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "sharp": "^0.35.6"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/share": "^8.0.3"
+  }
+}

@@ -1,0 +1,72 @@
+PENSYNC — İSTİFADƏÇİNİN İSTƏDİYİ XÜSUSİYYƏTLƏR (PLAN)
+=====================================================
+Bu sənəd istifadəçinin qeyd etdiyi xüsusiyyətlərin siyahısıdır.
+Mərhələ-mərhələ həyata keçirilir. Hər biri bitdikcə vəziyyəti yenilənir.
+
+Vəziyyət işarələri:  [ ] gözləyir   [~] davam edir   [x] bitdi
+
+ƏSAS PRİNSİP:
+Qələm rahat istifadə üçün əlçatan olsun.
+
+-----------------------------------------------------
+1. [ ] Bütün alətlər sadə və aydın dizayn edilsin — istifadəçi
+       üçün qarışıqlıq yaratmasın (interfeys sadəliyi / UX).
+
+2. [x] Fərqli qələm seçimi. Paneldə 6 müxtəlif rəng olsun.
+       (v9.8.8 — ✒️ qələm işarəsi, hover-açılan 6 rəng; Web + Windows)
+
+3. [x] İstəyə bağlı paneldəki (qələm) rənglərini dəyişmək mümkün olsun.
+       (v9.8.8 — hər rəng dairəsi dəyişdirilə bilir; Web + Windows)
+
+4. [~] Pozan qələmə yaxın olsun və 3 fərqli funksiyası olsun:
+         a) normal adi pozan kimi;        [x] (hər iki platformada)
+         b) bir toxunuşla hər şeyi silmək; [x] (bütöv xətt — hər iki platformada)
+         c) seçilən yeri (sahəni) silmək.  [x] Web / [ ] Windows (növbəti addım)
+       Qeyd: pozan onsuz da qələmin yanındadır.
+
+5. [ ] Yazılar/qeydlər itməsin: test izahları və ya hər hansı yazı
+       aparıldıqda, digər səhifəyə keçid edərkən yazılar silinməsin
+       (səhifələr arası davamlılıq / saxlanma).
+
+6. [ ] Ekranın altında açılan səhifələr kiçik formada (miniatür)
+       görünsün. İstəyə bağlı gizlətmək mümkün olsun.
+
+7. [x] Lövhənin fonunu dəyişmək mümkün olsun.
+       (v9.8.8 — 🪣 fon işarəsi, hover-açılan 6 dəyişdirilə bilən fon rəngi
+        + "İlkin fon"; Web + Windows. Fon növü/şəkil menyusu da qalır.)
+
+8. [ ] PDF və ya şəkil formatında test yükləmək; həmin testlərdəki
+       sualları ayrı-ayrı kəsib yeni test-sınaq hazırlamaq mümkün olsun.
+-----------------------------------------------------
+
+=====================================================
+TƏKMİLLƏŞDİRMƏ (2026-12-20) — istifadəçinin dəqiqləşdirdiyi dizayn
+=====================================================
+A) RƏNG PANELİ YENİDƏN (2 və 3 və 7 maddələrini əvəz edir):
+   • 6 rəng daima bir sırada DURMASIN. Onun yerinə cəmi 2 RƏNG İŞARƏSİ olsun:
+       1) QƏLƏM rəngi üçün bir işarə (öz ikonu ilə);
+       2) ARXA FON / lövhə rəngi üçün ayrı bir işarə (fərqli ikonla).
+   • İşarənin üzərinə qələm yaxınlaşanda (hover) rənglər AÇILSIN (6 rəng),
+     istənilən rəng ANINDA seçilsin. Toxunma cihazında: toxununca açılsın.
+   • Hər 6 rəng dəyişdirilə bilsin (həm qələm, həm fon üçün ayrı-ayrı).
+   • İkonlar fərqli olsun ki, hansı qələm, hansı fon — dərhal bilinsin.
+   • Məqsəd: çevik, rahat, "100 yer gəzmədən" dərhal seçim.
+
+B) [x] FİQUR AYARLARI PANELİ LƏĞV EDİLSİN: (v9.8.9 — Web + Windows)
+   • [x] Ölçü sürüşdürücüləri (en/hünd./dərinlik/dönmə/əyilim/qalınlıq) panelindən çıxarıldı.
+   • [x] Fiquru GÖVDƏSİNDƏN dartmaqla fırlatma: 3D=yaw/pitch 360°, 2D=müstəvidə dönmə.
+         Köçürmə ✚ tutacağı ilə, ölçü künc tutacağı ilə.
+   • [x] Tərəf (üz) rəngləmə qalır (🎨 Üz düyməsi / sel-face) — jestlə əlçatandır.
+   • Qeyd: hərəkət düymələri (maye, üz, xətt, çevir, kopyala, sil) web-dəki selbar
+     kimi qalır; istənsə panel büsbütün də gizlədilə bilər.
+
+C) [~] TEST BANKI (8-ci maddənin detalı): (v9.9.0 — Web hazır; Windows növbəti)
+   • [x] PDF / şəkil yüklənir → TEST BANKI yaranır (Web).
+   • [x] Proqram boş zərlərə görə sualları TƏK-TƏK avtomatik kəsir + əllə düzəliş.
+   • [x] Bankdan sual seçib "Yeni test qur" → yeni lövhə səhifələri.
+   • [ ] Windows portu.
+   • [ ] Word (.docx) dəstəyi (hazırda PDF/şəkil).
+
+QEYD (açıq məsələ):
+- "İkonlar görünmür" — hansı platformada olduğu hələ dəqiqləşməyib
+  (Windows .exe vs telefon/yayımlanmış web). Aydınlaşan kimi həll ediləcək.
