@@ -5,8 +5,8 @@ var LIC = (function () {
   const TRIAL_DAYS = 90, DAY = 86400000;
   const L = { TRIAL_DAYS };
   // sınaqdan sonra bağlanan funksiyalar (alət və düymə adları)
-  L.PRO = new Set(['shapes', 'paint', 'scissors', 'auto', 'lib', 'bank', 'open', 'send']);
-  L.NAMES = { shapes: 'Fiqurlar və 3D', paint: 'Boya', scissors: 'Qayçı', auto: 'Avto-fiqur', lib: 'Fənn kitabxanası', bank: 'Test bankı və sınaq hazırlama', open: 'PDF, Word, şəkil açma', send: 'PDF və şəkil kimi saxlama' };
+  L.PRO = new Set(['shapes', 'paint', 'scissors', 'auto', 'lib', 'bank', 'open', 'send', 'rec']);
+  L.NAMES = { shapes: 'Fiqurlar və 3D', paint: 'Boya', scissors: 'Qayçı', auto: 'Avto-fiqur', lib: 'Fənn kitabxanası', bank: 'Test bankı və sınaq hazırlama', open: 'PDF, Word, şəkil açma', send: 'PDF və şəkil kimi saxlama', rec: 'Dərsi video kimi yazma' };
   let start = null, last = null, licensed = false, preview = false;
   const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
   L.init = async () => {

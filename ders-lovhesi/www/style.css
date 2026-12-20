@@ -185,3 +185,14 @@ body.transparent #pages,body.transparent #zoomLbl{display:none!important}
 #topbar.v .tb{width:44px}
 #topbar.v .bar-sq{margin:0}
 #bubble img{width:58px;height:58px;border-radius:50%;display:block;pointer-events:none}
+
+/* video yazma */
+#topbar .tb.recording{background:rgba(239,68,68,.16);box-shadow:inset 0 0 0 2px #ef4444}
+#topbar .tb.recording span{color:#ef4444}
+.rec-pill{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;border-radius:999px}
+.rec-pill .dot{width:12px;height:12px;border-radius:50%;background:#ef4444;animation:recblink 1s infinite}
+.rec-pill.paused .dot{animation:none;background:#9ca3af}
+.rec-pill .t{font-variant-numeric:tabular-nums;min-width:52px}
+.rec-pill .btn{height:32px;padding:0 12px}
+@keyframes recblink{50%{opacity:.25}}
+.rec-count{position:fixed;inset:0;display:grid;place-items:center;z-index:70;font:800 120px/1 Manrope,system-ui,sans-serif;color:#ef4444;text-shadow:0 4px 30px rgba(0,0,0,.25);pointer-events:none}

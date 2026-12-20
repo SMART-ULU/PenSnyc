@@ -44,6 +44,16 @@
       },
     };
     window.claude = { use: async name => { if (name === 'desktop') return desktop; if (name === 'downloads') return downloads; throw new Error('unavailable'); } };
+    // Video hissə-hissə müvəqqəti fayla yazılır, sonda «Videolar\PenSync» qovluğuna qoyulur
+    window.PSNative = {
+      recSink: async ext => {
+        const id = await N.recBegin(ext);
+        return {
+          append: async blob => { await N.recAppend(id, await toBytes(blob)); },
+          finish: async name => N.recFinish(id, name),
+        };
+      },
+    };
     return;
   }
 
@@ -65,5 +75,30 @@
       },
     };
     window.claude = { use: async name => { if (name === 'downloads') return downloads; throw new Error('unavailable'); } };
+    // Video hissə-hissə yazılır: əvvəlcə «Documents/PenSync» qovluğuna, alınmasa proqramın öz yaddaşına
+    window.PSNative = {
+      recSink: async ext => {
+        if (!P.Filesystem) return null;
+        const tmp = 'PenSync_video.' + ext;
+        let dir = 'DOCUMENTS', path = 'PenSync/' + tmp, first = true;
+        try { await P.Filesystem.writeFile({ path, data: '', directory: dir, recursive: true }); }
+        catch (e) { dir = 'CACHE'; path = tmp; await P.Filesystem.writeFile({ path, data: '', directory: dir }); }
+        return {
+          append: async blob => {
+            const data = toBase64(await toBytes(blob));
+            if (first) { first = false; await P.Filesystem.writeFile({ path, data, directory: dir, recursive: true }); }
+            else await P.Filesystem.appendFile({ path, data, directory: dir });
+          },
+          finish: async name => {
+            const safe = String(name).replace(/[\\/:*?"<>|]+/g, '_');
+            const to = dir === 'DOCUMENTS' ? 'PenSync/' + safe : safe;
+            try { await P.Filesystem.rename({ from: path, to, directory: dir, toDirectory: dir }); } catch (e) { }
+            let uri = null; try { uri = (await P.Filesystem.getUri({ path: to, directory: dir })).uri; } catch (e) { }
+            if (uri && P.Share) { try { await P.Share.share({ title: safe, files: [uri], dialogTitle: 'Videonu göndər' }); } catch (e) { } }
+            return { ok: true, where: dir === 'DOCUMENTS' ? 'Documents/PenSync' : '' };
+          },
+        };
+      },
+    };
   }
 })();

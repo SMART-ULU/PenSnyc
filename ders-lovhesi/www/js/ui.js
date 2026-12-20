@@ -148,6 +148,7 @@
     lib: () => toggleDrawer('lib'), bank: () => toggleDrawer('bank'),
     fold: () => { ST.ui.folded = !ST.ui.folded; layoutBar(); A.save(); },
     transp: () => transparentDialog(),
+    rec: () => REC.toggle(),
     bg: () => { const sb = $('#subbar'); if (sb.dataset.mode === 'bg' && !sb.classList.contains('hidden')) { sb.classList.add('hidden'); sb.dataset.mode = ''; $('#bBg').classList.remove('on'); } else { sub('bg'); $('#bBg').classList.add('on'); } }, open: () => $('#fileIn').click(), timer: () => TIMER.show(), send: () => sendDialog(), menu: () => menuDialog()
   };
 
@@ -1240,6 +1241,8 @@
     ST.pages.forEach((p, i) => { if (i !== ST.cur) setTimeout(() => A.onThumb(i), 300 + i * 60); });
     setTimeout(() => A.onThumb(ST.cur), 200);
     capabilities();
+    REC.setup({ toast, modal, save: saveFile, board: () => cv, desktop: () => DESK, isTransparent: () => !!A.transparentWindow,
+      onState: on => { const b = $('#bRec'); if (b) { b.classList.toggle('on', on); b.classList.toggle('recording', on); const sp = b.querySelector('span'); if (sp) sp.textContent = on ? 'Dayan' : 'Video'; } } });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { PT.reset(); A.render(); });
     if (!localStorage.getItem('dl-welcome')) { try { localStorage.setItem('dl-welcome', '1'); } catch (e) { } setTimeout(() => toast('Xoş gəldiniz! Yuxarıdakı alətlərlə yazın, kitabxanadan fiqur və sxemlər əlavə edin.', 5000), 600); }
   }

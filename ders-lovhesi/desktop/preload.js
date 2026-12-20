@@ -12,4 +12,7 @@ contextBridge.exposeInMainWorld('dlNative', {
   registerShortcut: acc => ipcRenderer.invoke('desk:registerShortcut', String(acc)),
   onShortcut: fn => { ipcRenderer.on('desk:shortcut', (_e, acc) => fn(acc)); },
   saveFile: (name, bytes) => ipcRenderer.invoke('dl:save', String(name), bytes),
+  recBegin: ext => ipcRenderer.invoke('rec:begin', String(ext)),
+  recAppend: (id, bytes) => ipcRenderer.invoke('rec:append', String(id), bytes),
+  recFinish: (id, name) => ipcRenderer.invoke('rec:finish', String(id), String(name)),
 });

@@ -1,6 +1,6 @@
 // PenSync (yeni lövhə): Windows proqramı (Electron)
 'use strict';
-const { app, BrowserWindow, ipcMain, protocol, net, screen, dialog, shell, globalShortcut, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, net, screen, dialog, shell, globalShortcut, Menu, session, desktopCapturer } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -123,6 +123,34 @@ ipcMain.handle('dl:save', async (e, filename, bytes) => {
   return { ok: true, path: r.filePath };
 });
 
+// ---------- video yazma ----------
+// Video hissə-hissə müvəqqəti fayla yazılır (yaddaş dolmur), sonda «Videolar\\PenSync» qovluğuna köçürülür.
+const recs = new Map();
+ipcMain.handle('rec:begin', async (e, ext) => {
+  const id = String(Date.now()) + Math.random().toString(36).slice(2, 6);
+  const tmp = path.join(app.getPath('temp'), `pensync-video-${id}.${ext === 'mp4' ? 'mp4' : 'webm'}`);
+  await fs.promises.writeFile(tmp, Buffer.alloc(0));
+  recs.set(id, tmp);
+  return id;
+});
+ipcMain.handle('rec:append', async (e, id, bytes) => {
+  const tmp = recs.get(id); if (!tmp) return false;
+  await fs.promises.appendFile(tmp, Buffer.from(bytes));
+  return true;
+});
+ipcMain.handle('rec:finish', async (e, id, filename) => {
+  const tmp = recs.get(id); if (!tmp) return { ok: false };
+  recs.delete(id);
+  const dir = path.join(app.getPath('videos'), 'PenSync');
+  await fs.promises.mkdir(dir, { recursive: true });
+  const name = String(filename || path.basename(tmp)).replace(/[\\/:*?"<>|]+/g, '_');
+  const dest = path.join(dir, name);
+  await fs.promises.copyFile(tmp, dest);
+  fs.promises.unlink(tmp).catch(() => { });
+  shell.showItemInFolder(dest);
+  return { ok: true, where: dest };
+});
+
 app.on('second-instance', () => {
   if (!win) return;
   if (win.isMinimized()) win.restore();
@@ -131,6 +159,17 @@ app.on('second-instance', () => {
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
+  // Mikrofon və ekran yazma icazəsi (yalnız proqramın öz səhifəsi üçün)
+  const own = wc => wc && wc.getURL().startsWith('app://local/');
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(own(wc) && ['media', 'display-capture', 'clipboard-sanitized-write', 'fullscreen'].includes(perm)));
+  session.defaultSession.setPermissionCheckHandler((wc, perm) => !!wc && own(wc) && ['media', 'display-capture', 'clipboard-sanitized-write', 'fullscreen'].includes(perm));
+  session.defaultSession.setDisplayMediaRequestHandler((req, cb) => {
+    desktopCapturer.getSources({ types: ['screen'] }).then(srcs => {
+      const d = win ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay();
+      const src = srcs.find(x => String(x.display_id) === String(d.id)) || srcs[0];
+      cb(src ? { video: src } : {});
+    }).catch(() => cb({}));
+  });
   protocol.handle('app', req => {
     const u = new URL(req.url);
     let rel = decodeURIComponent(u.pathname);
