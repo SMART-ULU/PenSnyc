@@ -7,7 +7,7 @@ namespace PenSync
 {
     internal static class AppInfo
     {
-        public const string Version = "9.9.0";
+        public const string Version = "9.9.1";
         /// <summary>GitHub Actions yığım zamanı reponun adı ilə əvəz edir (owner/repo).</summary>
         public const string UpdateRepo = "__PENSYNC_REPO__";
         /// <summary>Rəylər bu ünvana gəlir (boşdursa düymə xəbərdarlıq göstərir).</summary>
@@ -75,6 +75,8 @@ namespace PenSync
         public bool RulerSnap { get; set; } = true;
         public bool AutoSaveBoard { get; set; } = true;
         public bool LargeButtons { get; set; } = false;
+        public bool ShowThickness { get; set; } = true;   // qalınlıq (ölçü) göstəricisi görünsün
+        public bool ThicknessAtEnd { get; set; } = false; // ölçü göstəricisi panelin sonunda olsun
         public bool ShowPageStrip { get; set; } = false;
         public string Brush { get; set; } = "pen";
         public double Opacity { get; set; } = 1.0;

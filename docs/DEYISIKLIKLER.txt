@@ -4,6 +4,14 @@ Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
   Versiya tək yerdə — VERSION faylında saxlanır: node scripts/bump-version.js 9.4.1
   main-ə düşən hər yeni versiya avtomatik GitHub Releases səhifəsində yayımlanır.
 
+v9.9.1  (2026-12) — Ölçü (qalınlıq) göstəricisi: köçürülə və gizlədilə bilir
+  • Windows: alət panelindəki "− 4px +" ölçü hissəsini SAĞ KLİK et →
+      "Panelin sonuna keçir" / "Gizlət". Ayarlar (⚙️) menyusunda da:
+      "🔢 Ölçü göstəricisi görünsün" və "↔ Ölçü göstəricisi panelin sonunda".
+  • Web: ☰ menyu → Ayarlar → "Qələm ölçüsü göstəricisi görünsün" ilə
+      qələm rəng işarəsindəki ölçü rəqəmini göstər/gizlət.
+      (Web-də rəqəm qələm işarəsinə bağlıdır; köçürmə Windows-a aiddir.)
+
 v9.9.0  (2026-12) — TEST BANKI (Web) — PDF/şəkil → sualları avtomatik kəs → yeni test
   • ☰ menyu → "📚 Test bankı".
   • "Test yüklə" ilə PDF və ya şəkil yüklə → proqram boş (ağ) zərlərə görə sualları

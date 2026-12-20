@@ -40,6 +40,8 @@ namespace PenSync
         }
 
         private TextBlock _thickTxt, _recIcon, _recTimer, _eraserGlyph, _pauseGlyph;
+        private StackPanel _thickGroup;   // − 4px + qrupu (ölçü göstəricisi) — köçürülə/gizlədilə bilir
+        private int _thickStartIndex;     // qrupun ilkin (sol) mövqeyi
         private Border _colorDot, _bgDot;
         private Button _btnBg;                 // fon rəngi işarəsi
         private Popup _penFly, _bgFly;         // qələm/fon rəng flyout-ları
@@ -236,13 +238,18 @@ namespace PenSync
 
             var minus = Btn("−", "Qalınlığı azalt ([)", "#38BDF8", () => C.ChangeThickness(-1), 14);
             minus.MinWidth = 24;
-            Add(minus);
-            _thickTxt = new TextBlock { Foreground = Res.Hex("#E2E8F0"), FontSize = 11, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MinWidth = 28, TextAlignment = TextAlignment.Center, Margin = new Thickness(1, 0, 1, 0), Background = Brushes.Transparent, ToolTip = "Qalınlıq (təkərlə dəyişin)" };
+            _thickTxt = new TextBlock { Foreground = Res.Hex("#E2E8F0"), FontSize = 11, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MinWidth = 28, TextAlignment = TextAlignment.Center, Margin = new Thickness(1, 0, 1, 0), Background = Brushes.Transparent, ToolTip = "Qalınlıq (təkərlə dəyişin · sağ klik: köçür/gizlət)" };
             _thickTxt.MouseWheel += (s, e) => C.ChangeThickness(e.Delta > 0 ? 1 : -1);
-            Add(_thickTxt);
+            _thickTxt.MouseRightButtonUp += (s, e) => { e.Handled = true; ShowThicknessMenu(_thickTxt); };
             var plus = Btn("+", "Qalınlığı artır (])", "#38BDF8", () => C.ChangeThickness(+1), 14);
             plus.MinWidth = 24;
-            Add(plus);
+            _thickGroup = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            _thickGroup.Children.Add(minus);
+            _thickGroup.Children.Add(_thickTxt);
+            _thickGroup.Children.Add(plus);
+            _thickStartIndex = _main.Children.Count;
+            Add(_thickGroup);
+            PlaceThickGroup();
             Sep();
 
             _btnRuler = Btn("📏", "Xətkeş (kənarından çəkilən xətt düz olur)", "#34D399", Gate("Xətkeş", C.ToggleRuler));
@@ -626,6 +633,27 @@ namespace PenSync
             });
         }
 
+        /// <summary>Ölçü (qalınlıq) göstəricisini göstərir/gizlədir və sol/sağ mövqeyini tətbiq edir.</summary>
+        private void PlaceThickGroup()
+        {
+            if (_thickGroup == null) return;
+            _thickGroup.Visibility = C.Settings.ShowThickness ? Visibility.Visible : Visibility.Collapsed;
+            if (_main.Children.Contains(_thickGroup)) _main.Children.Remove(_thickGroup);
+            if (C.Settings.ThicknessAtEnd) _main.Children.Add(_thickGroup);
+            else _main.Children.Insert(Math.Min(_thickStartIndex, _main.Children.Count), _thickGroup);
+        }
+
+        /// <summary>Ölçü göstəricisinə sağ klikdə sürətli menyu: köçür / gizlət.</summary>
+        private void ShowThicknessMenu(UIElement anchor)
+        {
+            var s = C.Settings;
+            ShowMenu(anchor, new object[]
+            {
+                Item(s.ThicknessAtEnd ? "⬅  Əvvələ keçir" : "➡  Panelin sonuna keçir", () => { s.ThicknessAtEnd = !s.ThicknessAtEnd; s.Save(); PlaceThickGroup(); }),
+                Item("🙈  Ölçü göstəricisini gizlət", () => { s.ShowThickness = false; s.Save(); PlaceThickGroup(); }),
+            });
+        }
+
         private void ShowSettingsMenu(UIElement anchor)
         {
             var s = C.Settings;
@@ -639,6 +667,8 @@ namespace PenSync
                 Item("🖊  Yalnız qələm (barmaq çəkməsin)", () => { s.PenOnly = !s.PenOnly; B.PenOnly = s.PenOnly; s.Save(); }, s.PenOnly),
                 Item("🔍  Böyük düymələr (əlçatanlıq)", () => { s.LargeButtons = !s.LargeButtons; s.Save(); ApplyScale(); }, s.LargeButtons),
                 Item("🔄  Paneli şaquli et", () => { s.ToolbarVertical = !s.ToolbarVertical; s.Save(); ApplyOrientation(); }, s.ToolbarVertical),
+                Item("🔢  Ölçü göstəricisi görünsün", () => { s.ShowThickness = !s.ShowThickness; s.Save(); PlaceThickGroup(); }, s.ShowThickness),
+                Item("↔  Ölçü göstəricisi panelin sonunda", () => { s.ThicknessAtEnd = !s.ThicknessAtEnd; s.Save(); PlaceThickGroup(); }, s.ThicknessAtEnd),
                 new Separator(),
                 Item("🎙  Videoda mikrofon səsi", () => { s.RecordMicrophone = !s.RecordMicrophone; s.Save(); }, s.RecordMicrophone),
                 Item("🎯  Videoda kursoru vurğula", () => { s.RecordCursor = !s.RecordCursor; s.Save(); }, s.RecordCursor),

@@ -1,7 +1,7 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.9.0';
+  const VERSION = '9.9.1';
   // GitHub Actions yığım zamanı bu yeri reponun adı ilə əvəz edir (owner/repo)
   const UPDATE_REPO = '__PENSYNC_REPO__';
   // Play Store yığımında CI bu yeri 'play' ilə əvəz edir: GitHub yeniləmə yoxlaması sönür, "Qiymətləndir" görünür
@@ -36,7 +36,7 @@
 
   // ------------------------------------------------------------------ ayarlar
   const loadJSON = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (_) { return {}; } };
-  const S = Object.assign({ collapsed: false, color: '#FF3B30', size: 4, eraserSize: 24, bgScale: 1, angles: true, penOnly: false, snap: true, online: true, mic: true, bottom: false, large: false, strip: false, brush: 'pen', opacity: 1, quickColors: ['#FF3B30', '#FF9500', '#FFCC00', '#34C759', '#007AFF', '#5856D6'], bgQuickColors: ['#FFFFFF', '#111111', '#0B2545', '#0B3D2E', '#3A2E12', '#1E1E1E'], recent: [], hold: true, recognize: false, gridSnap: true, lang: 'az', lastUpdateCheck: 0, toolbarHidden: [], toolbarOrder: [] }, loadJSON('pensync.settings'));
+  const S = Object.assign({ collapsed: false, color: '#FF3B30', size: 4, eraserSize: 24, bgScale: 1, angles: true, penOnly: false, snap: true, online: true, mic: true, bottom: false, large: false, strip: false, showSize: true, brush: 'pen', opacity: 1, quickColors: ['#FF3B30', '#FF9500', '#FFCC00', '#34C759', '#007AFF', '#5856D6'], bgQuickColors: ['#FFFFFF', '#111111', '#0B2545', '#0B3D2E', '#3A2E12', '#1E1E1E'], recent: [], hold: true, recognize: false, gridSnap: true, lang: 'az', lastUpdateCheck: 0, toolbarHidden: [], toolbarOrder: [] }, loadJSON('pensync.settings'));
   const saveSettings = () => { try { localStorage.setItem('pensync.settings', JSON.stringify(S)); } catch (_) { } };
 
   // ------------------------------------------------------------------ model
@@ -1533,6 +1533,7 @@
     $('.cur-swatch').style.setProperty('--sw', S.color);
     if (document.activeElement !== $('#hex-input')) $('#hex-input').value = S.color;
     $('#size-label').textContent = S.size;
+    $('#size-label').style.display = S.showSize === false ? 'none' : '';
     $$('#swatches button').forEach(b => b.classList.toggle('active', b.dataset.c === S.color));
     $('#size-range').value = S.size; $('#size-out').value = S.size;
     drawSizePreview();
@@ -1937,7 +1938,7 @@
     $$('[data-close]').forEach(b => b.addEventListener('click', () => { b.closest('.sheet').hidden = true; }));
     $$('[data-close-modal]').forEach(b => b.addEventListener('click', () => { b.closest('.modal').hidden = true; }));
 
-    const toggles = { 's-angles': 'angles', 's-penonly': 'penOnly', 's-snap': 'snap', 's-online': 'online', 's-mic': 'mic', 's-bottom': 'bottom', 's-large': 'large', 's-hold': 'hold', 's-recognize': 'recognize', 's-gridsnap': 'gridSnap' };
+    const toggles = { 's-angles': 'angles', 's-penonly': 'penOnly', 's-snap': 'snap', 's-online': 'online', 's-mic': 'mic', 's-bottom': 'bottom', 's-large': 'large', 's-hold': 'hold', 's-recognize': 'recognize', 's-gridsnap': 'gridSnap', 's-showsize': 'showSize' };
     for (const [id, key] of Object.entries(toggles)) {
       $('#' + id).addEventListener('change', e => {
         S[key] = e.target.checked; saveSettings();
