@@ -1,0 +1,69 @@
+// Dərs lövhəsi: Windows (Electron) və Android (Capacitor) proqramlarında
+// faylı saxlamaq və şəffaf ekran üçün körpü. Brauzerdə heç nə etmir.
+'use strict';
+(() => {
+  const toBytes = async data => {
+    if (data instanceof Blob) return new Uint8Array(await data.arrayBuffer());
+    if (data instanceof ArrayBuffer) return new Uint8Array(data);
+    if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    return new TextEncoder().encode(String(data));
+  };
+  const toBase64 = bytes => {
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  };
+  const declined = () => Object.assign(new Error('declined'), { code: 'declined' });
+
+  // ---------------- Windows ----------------
+  const N = window.dlNative;
+  if (N) {
+    document.documentElement.classList.add('native-desktop');
+    // Şəffaf rejimdə panel bütün pəncərəni sürüşdürməsin, panel öz yerində hərəkət edir
+    const st = document.createElement('style');
+    st.textContent = '#topbar,#topbar *{-webkit-app-region:no-drag!important;app-region:no-drag!important}';
+    document.addEventListener('DOMContentLoaded', () => document.head.appendChild(st));
+    const shortcuts = new Map();
+    N.onShortcut(acc => { const f = shortcuts.get(acc); if (f) f(); });
+    const desktop = {
+      window: {
+        getOptions: () => N.getOptions(),
+        setOptions: o => N.setOptions(o || {}),
+        setIgnoreMouseEvents: (on, o) => N.setIgnoreMouseEvents(!!on, o && o.forward ? { forward: true } : undefined),
+        getBounds: () => N.getBounds(),
+        setBounds: b => N.setBounds(b),
+      },
+      screen: { getAllDisplays: () => N.getAllDisplays() },
+      globalShortcut: { register: async (acc, fn) => { const ok = await N.registerShortcut(acc); if (ok) shortcuts.set(acc, fn); return ok; } },
+    };
+    const downloads = {
+      save: async ({ filename, data }) => {
+        const r = await N.saveFile(filename, await toBytes(data));
+        if (!r || !r.ok) throw declined();
+        return r;
+      },
+    };
+    window.claude = { use: async name => { if (name === 'desktop') return desktop; if (name === 'downloads') return downloads; throw new Error('unavailable'); } };
+    return;
+  }
+
+  // ---------------- Android ----------------
+  const cap = window.Capacitor;
+  if (cap && cap.isNativePlatform && cap.isNativePlatform()) {
+    document.documentElement.classList.add('native-android');
+    const P = cap.Plugins || {};
+    const downloads = {
+      save: async ({ filename, data }) => {
+        if (!P.Filesystem) throw new Error('no filesystem');
+        const name = String(filename || 'ders').replace(/[\\/:*?"<>|]+/g, '_');
+        const w = await P.Filesystem.writeFile({ path: name, data: toBase64(await toBytes(data)), directory: 'CACHE' });
+        if (P.Share) {
+          try { await P.Share.share({ title: name, files: [w.uri], dialogTitle: 'Faylı saxla və ya göndər' }); }
+          catch (e) { throw declined(); }
+        }
+        return { ok: true };
+      },
+    };
+    window.claude = { use: async name => { if (name === 'downloads') return downloads; throw new Error('unavailable'); } };
+  }
+})();

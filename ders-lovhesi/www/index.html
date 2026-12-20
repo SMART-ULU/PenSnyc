@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>PenSync</title>
+<meta name="claude:search" content="Müəllimlər, memarlar, rəssamlar və dizaynerlər üçün rəqəmsal dərs lövhəsi. Qələm, fırça, karandaş, pozan, qayçı, damalı və xətli fonlar, PDF, Word və şəkil açma, 2D və 3D fiqurlar, qrafik, fənn kitabxanaları, test bankı, taymer və PDF ixrac var. İnteraktiv ağ lövhə, smart board, online dərs alətidir.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["overlay", "shortcuts"]}</script>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="board"></canvas>
+  <div id="laser"></div>
+
+  <!-- yuxarı alətlər paneli -->
+  <div id="topbar" class="panel bar">
+    <button class="grip" id="grip" title="Paneli sürüşdürün: yuxarı, aşağı, sağa, sola və ya ortaya. Rəngini dəyişmək üçün iki dəfə toxunun" aria-label="Paneli sürüşdür"></button>
+    <button class="tb" data-tool="pen" title="Qələm. Digər qələmlər və qalınlıq üçün basıb saxlayın"><i></i><span>Qələm</span></button>
+    <div class="sq bar-sq" id="penSq" title="Qələmin rəngi. Dəyişmək üçün iki dəfə toxunun"></div>
+    <button class="tb" data-tool="magic" title="Sehrli qələm: yazılar bir neçə saniyədən sonra özü silinir"><i></i><span>Sehrli</span></button>
+    <button class="tb" data-tool="eraser" title="Pozan"><i></i><span>Pozan</span></button>
+    <button class="tb" id="bTrash" data-act="trash" title="Hamısını sil: bu səhifədəki bütün yazılar, fiqurlar və şəkillər silinir"><i></i><span>Sil</span></button>
+    <span data-key="sep1" class="sep"></span>
+    <button class="tb x2" data-tool="select" title="Seç və hərəkət et"><i></i><span>Seç</span></button>
+    <button class="tb x2" data-tool="hand" title="Lövhəni sürüşdür"><i></i><span>Sürüşdür</span></button>
+    <button class="tb x2" data-tool="shapes" title="Fiqurlar və xətlər"><i></i><span>Fiqur</span></button>
+    <button class="tb x2" data-tool="text" title="Mətn"><i></i><span>Mətn</span></button>
+    <button class="tb x2" data-tool="paint" title="Rəngləmə: fiqurun üzünü boya"><i></i><span>Boya</span></button>
+    <button class="tb x2" data-tool="scissors" title="Qayçı"><i></i><span>Qayçı</span></button>
+    <button class="tb x2" data-tool="laser" title="Lazer göstərici"><i></i><span>Lazer</span></button>
+    <button class="tb x2" id="bAuto" data-act="auto" title="Avto-fiqur: əllə çəkilən fiquru düzəlt"><i></i><span>Avto</span></button>
+    <span data-key="sep2" class="sep"></span>
+    <button class="tb" data-act="undo" title="Geri al"><i></i><span>Geri</span></button>
+    <button class="tb x2" data-act="redo" title="İrəli"><i></i><span>İrəli</span></button>
+    <span data-key="sep3" class="sep"></span>
+    <button class="tb" id="bBg" data-act="bg" title="Arxa fon: növü, xətləri, aralığı"><i></i><span>Fon</span></button>
+    <div class="sq bar-sq" id="bgSq" title="Fonun rəngi. Dəyişmək üçün iki dəfə toxunun"></div>
+    <button class="tb" id="bTransp" data-act="transp" title="Şəffaf ekran: ekranda görünənlərin üstündə yaz"><i></i><span>Şəffaf</span></button>
+    <span data-key="sep4" class="sep x2"></span>
+    <button class="tb x2" data-act="lib" title="Fənn kitabxanası"><i></i><span>Fənlər</span></button>
+    <button class="tb x2" data-act="open" title="PDF, Word, şəkil aç"><i></i><span>Aç</span></button>
+    <button class="tb x2" data-act="bank" title="Test bankı"><i></i><span>Testlər</span></button>
+    <button class="tb x2" data-act="timer" title="Taymer"><i></i><span>Taymer</span></button>
+    <button class="tb x2" data-act="send" title="Saxla və şagirdlərə göndər"><i></i><span>Göndər</span></button>
+    <button class="tb x2" data-act="menu" title="Menyu"><i></i><span>Menyu</span></button>
+    <button class="tb" id="bEdit" data-act="edit" title="Paneli düzənlə: kilidi açın, düymələri sürüşdürün, sonra yenə kilidləyin"><i></i><span>Düzən</span></button>
+    <button class="tb" id="bDock" data-act="dock" title="Panelin yerini dəyiş: sağ, sol, aşağı, yuxarı"><i></i><span>Yer</span></button>
+    <button class="tb" id="bFold" data-act="fold" title="Paneli yığ / aç"><i></i><span>Yığ</span></button>
+    <button class="tb" id="bMini" data-act="mini" title="Paneli loqoya yığ"><i></i><span>Loqo</span></button>
+  </div>
+
+  <!-- alətin alt paneli -->
+  <div id="subbar" class="panel bar hidden"></div>
+
+  <!-- seçilmiş obyektin xassələri -->
+  <div id="props" class="panel hidden"></div>
+
+  <!-- səhifələr -->
+  <div id="pages" class="panel">
+    <button class="pg-nav" id="pgPrev" title="Əvvəlki səhifə">‹</button>
+    <div id="pgList"></div>
+    <button class="pg-add" id="pgAdd" title="Yeni səhifə">+</button>
+    <button class="pg-nav" id="pgNext" title="Növbəti səhifə">›</button>
+    <span id="zoomLbl" title="Miqyası sıfırla">100%</span>
+  </div>
+
+  <!-- kitabxana -->
+  <aside id="lib" class="panel drawer hidden">
+    <div class="dhead"><b>Fənn kitabxanası</b><button class="x" data-close="lib">×</button></div>
+    <div id="libTabs" class="tabs"></div>
+    <div id="libBody"></div>
+  </aside>
+
+  <!-- test bankı -->
+  <aside id="bank" class="panel drawer right hidden">
+    <div class="dhead"><b>Test bankı</b><button class="x" data-close="bank">×</button></div>
+    <div id="bankBody"></div>
+  </aside>
+
+  <!-- taymer -->
+  <div id="timer" class="panel hidden">
+    <div class="tm-head"><span>Taymer</span><button class="x" id="tmClose">×</button></div>
+    <div id="tmFace">05:00</div>
+    <div class="tm-row" id="tmSet"></div>
+    <div class="tm-row">
+      <button id="tmStart" class="btn pri">Başla</button>
+      <button id="tmReset" class="btn">Sıfırla</button>
+      <button id="tmMode" class="btn">Saniyəölçən</button>
+    </div>
+  </div>
+
+  <div id="modal" class="hidden"><div class="mbox panel"></div></div>
+  <div id="toast" class="hidden"></div>
+  <div id="err" class="hidden"></div>
+  <input type="file" id="fileIn" multiple accept=".pdf,.docx,.json,image/*" hidden>
+  <input type="file" id="imgIn" accept="image/*" hidden>
+</div>
+
+<script src="lib/pdf.min.js"></script>
+<script src="lib/jspdf.umd.min.js"></script>
+<script src="lib/d3-array.min.js"></script>
+<script src="lib/d3-geo.min.js"></script>
+<script src="lib/topojson-client.min.js"></script>
+<script src="js/native.js"></script>
+<script src="js/logo.js"></script>
+<script src="js/util.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/license.js"></script>
+<script src="js/solids.js"></script>
+<script src="js/periodic.js"></script>
+<script src="js/library.js"></script>
+<script src="js/sims.js"></script>
+<script src="js/app.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

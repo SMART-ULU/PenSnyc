@@ -1,0 +1,15 @@
+// Səhifəyə yalnız bu bir neçə əməliyyat açılır (js/native.js bunları istifadə edir)
+'use strict';
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('dlNative', {
+  getOptions: () => ipcRenderer.invoke('desk:getOptions'),
+  setOptions: o => ipcRenderer.invoke('desk:setOptions', { transparent: !!(o && o.transparent) }),
+  setIgnoreMouseEvents: (on, o) => ipcRenderer.invoke('desk:setIgnoreMouseEvents', !!on, o && o.forward ? { forward: true } : undefined),
+  getBounds: () => ipcRenderer.invoke('desk:getBounds'),
+  setBounds: b => ipcRenderer.invoke('desk:setBounds', b && { x: b.x, y: b.y, width: b.width, height: b.height }),
+  getAllDisplays: () => ipcRenderer.invoke('desk:getAllDisplays'),
+  registerShortcut: acc => ipcRenderer.invoke('desk:registerShortcut', String(acc)),
+  onShortcut: fn => { ipcRenderer.on('desk:shortcut', (_e, acc) => fn(acc)); },
+  saveFile: (name, bytes) => ipcRenderer.invoke('dl:save', String(name), bytes),
+});

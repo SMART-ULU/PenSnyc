@@ -1,0 +1,146 @@
+// PenSync (yeni lövhə): Windows proqramı (Electron)
+'use strict';
+const { app, BrowserWindow, ipcMain, protocol, net, screen, dialog, shell, globalShortcut, Menu } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { pathToFileURL } = require('url');
+
+const WWW = path.join(__dirname, 'www');
+const ICON = path.join(__dirname, 'build', 'icon.png');
+const START_URL = 'app://local/index.html';
+
+// Proqramın fayllarını app:// ünvanından veririk: belə olanda xəritə faylları,
+// PDF oxuyucu və yaddaş (IndexedDB) brauzerdəki kimi işləyir.
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
+]);
+
+if (!app.requestSingleInstanceLock()) { app.quit(); }
+
+let win = null;
+let transparent = false;
+
+function createWindow(transparentMode) {
+  transparent = !!transparentMode;
+  const display = win ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay();
+  const common = {
+    icon: ICON,
+    title: 'PenSync',
+    show: false,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+    },
+  };
+  const opts = transparent
+    ? Object.assign(common, {
+      ...display.bounds,
+      frame: false,
+      transparent: true,
+      backgroundColor: '#00000000',
+      hasShadow: false,
+      resizable: false,
+      maximizable: false,
+      alwaysOnTop: true,
+      skipTaskbar: false,
+    })
+    : Object.assign(common, {
+      x: display.workArea.x + 40, y: display.workArea.y + 30,
+      width: Math.min(1400, display.workArea.width - 80),
+      height: Math.min(900, display.workArea.height - 60),
+      minWidth: 640, minHeight: 480,
+      backgroundColor: '#ffffff',
+    });
+
+  const old = win;
+  const w = new BrowserWindow(opts);
+  win = w;
+  if (transparent) w.setAlwaysOnTop(true, 'screen-saver');
+  w.webContents.setVisualZoomLevelLimits(1, 1).catch(() => { });
+
+  // Kənar keçidləri (WhatsApp Web, Gmail və s.) adi brauzerdə aç
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  w.webContents.on('will-navigate', (e, url) => {
+    if (!url.startsWith('app://local/')) { e.preventDefault(); if (/^https?:\/\//i.test(url)) shell.openExternal(url); }
+  });
+
+  w.once('ready-to-show', () => {
+    if (!transparent) w.maximize();
+    w.show();
+    w.focus();
+    if (old && !old.isDestroyed()) old.destroy();
+  });
+  w.on('closed', () => { if (win === w) { win = null; globalShortcut.unregisterAll(); } });
+  w.loadURL(START_URL);
+}
+
+function sender(e) { return BrowserWindow.fromWebContents(e.sender); }
+
+ipcMain.handle('desk:getOptions', () => ({ applied: { transparent, frame: !transparent, alwaysOnTop: transparent } }));
+ipcMain.handle('desk:setOptions', (e, o) => {
+  const want = !!(o && o.transparent);
+  globalShortcut.unregisterAll();
+  createWindow(want);
+  return { applied: { transparent: want } };
+});
+ipcMain.handle('desk:setIgnoreMouseEvents', (e, on, o) => {
+  const w = sender(e); if (!w) return false;
+  if (on) w.setIgnoreMouseEvents(true, o && o.forward ? { forward: true } : undefined);
+  else w.setIgnoreMouseEvents(false);
+  return true;
+});
+ipcMain.handle('desk:getBounds', e => { const w = sender(e); return w ? w.getBounds() : null; });
+ipcMain.handle('desk:setBounds', (e, b) => {
+  const w = sender(e); if (!w || !b) return false;
+  w.setBounds({ x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) });
+  return true;
+});
+ipcMain.handle('desk:getAllDisplays', () => screen.getAllDisplays().map(d => ({ id: d.id, bounds: d.bounds, workArea: d.workArea, scaleFactor: d.scaleFactor })));
+ipcMain.handle('desk:registerShortcut', (e, acc) => {
+  const wc = e.sender;
+  try {
+    if (globalShortcut.isRegistered(acc)) globalShortcut.unregister(acc);
+    return globalShortcut.register(acc, () => { if (!wc.isDestroyed()) wc.send('desk:shortcut', acc); });
+  } catch (err) { return false; }
+});
+
+const TYPES = { pdf: 'PDF', png: 'Şəkil (PNG)', jpg: 'Şəkil (JPG)', json: 'Dərs faylı', txt: 'Mətn' };
+ipcMain.handle('dl:save', async (e, filename, bytes) => {
+  const w = sender(e);
+  const name = String(filename || 'ders').replace(/[\\/:*?"<>|]+/g, '_');
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  const filters = TYPES[ext] ? [{ name: TYPES[ext], extensions: [ext] }, { name: 'Bütün fayllar', extensions: ['*'] }] : [];
+  const r = await dialog.showSaveDialog(w, { title: 'Faylı saxla', defaultPath: path.join(app.getPath('documents'), name), filters });
+  if (r.canceled || !r.filePath) return { ok: false };
+  await fs.promises.writeFile(r.filePath, Buffer.from(bytes));
+  return { ok: true, path: r.filePath };
+});
+
+app.on('second-instance', () => {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus();
+});
+
+app.whenReady().then(() => {
+  Menu.setApplicationMenu(null);
+  protocol.handle('app', req => {
+    const u = new URL(req.url);
+    let rel = decodeURIComponent(u.pathname);
+    if (!rel || rel === '/') rel = '/index.html';
+    const file = path.normalize(path.join(WWW, rel));
+    if (!file.startsWith(WWW)) return new Response('Not found', { status: 404 });
+    return net.fetch(pathToFileURL(file).toString());
+  });
+  createWindow(false);
+});
+
+app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('window-all-closed', () => app.quit());
