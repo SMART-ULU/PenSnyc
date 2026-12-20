@@ -199,6 +199,10 @@
       <button id="m-pdf-open">📄 PDF aç (hər səhifə ayrıca lövhə)</button>
       <button id="m-qr">🔳 QR kod yarat</button>
     </div>
+    <h4>Test bankı</h4>
+    <div class="grid list">
+      <button id="m-testbank">📚 Test bankı (PDF/şəkil → sualları kəs → yeni test)</button>
+    </div>
     <h4>Ayarlar</h4>
     <div class="toggles">
       <label class="check"><input type="checkbox" id="s-angles" /> Fiqurlarda bucaqları göstər</label>
@@ -293,6 +297,42 @@
   <input type="file" id="file-image" accept="image/*" hidden />
   <input type="file" id="file-pdf" accept="application/pdf,.pdf,.ppt,.pptx" hidden />
   <input type="file" id="file-project" accept=".pensync,.json,application/json,application/octet-stream" hidden />
+  <input type="file" id="tb-file" accept="image/*,application/pdf,.pdf" hidden />
+
+  <!-- Test bankı -->
+  <div id="tb-overlay" hidden>
+    <div class="tb-box">
+      <div class="tb-head">
+        <b>📚 Test bankı</b>
+        <div class="tb-tabs">
+          <button id="tb-tab-bank" class="tb-tab on">Bank</button>
+          <button id="tb-tab-cut" class="tb-tab">Kəsim</button>
+        </div>
+        <button id="tb-close" class="x">✕</button>
+      </div>
+      <div id="tb-pane-bank" class="tb-pane">
+        <div class="tb-bar">
+          <button id="tb-upload" class="primary">⬆ Test yüklə (PDF / şəkil)</button>
+          <span id="tb-count" class="tb-muted"></span>
+          <span class="tb-spacer"></span>
+          <button id="tb-selall">Hamısını seç</button>
+          <button id="tb-selnone">Təmizlə</button>
+          <button id="tb-del">🗑 Seçilənləri sil</button>
+          <button id="tb-build" class="primary">✔ Yeni test qur</button>
+        </div>
+        <div id="tb-grid" class="tb-grid"></div>
+        <p id="tb-empty" class="tb-muted">Bank boşdur. Yuxarıdan test yükləyin — suallar avtomatik kəsiləcək.</p>
+      </div>
+      <div id="tb-pane-cut" class="tb-pane" hidden>
+        <div class="tb-bar">
+          <span class="tb-muted">Boş zərlər avtomatik tapıldı. Xətti dartıb düzəldin · boş yerə toxunub xətt əlavə edin · xəttə toxunub silin.</span>
+          <span class="tb-spacer"></span>
+          <button id="tb-cut-add" class="primary">✔ Bankı doldur</button>
+        </div>
+        <div id="tb-cut-wrap" class="tb-cut-wrap"></div>
+      </div>
+    </div>
+  </div>
 
   <script src="js/i18n-data.js"></script>
   <script src="js/i18n.js"></script>

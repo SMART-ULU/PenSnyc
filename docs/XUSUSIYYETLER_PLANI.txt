@@ -60,10 +60,12 @@ B) [x] FİQUR AYARLARI PANELİ LƏĞV EDİLSİN: (v9.8.9 — Web + Windows)
    • Qeyd: hərəkət düymələri (maye, üz, xətt, çevir, kopyala, sil) web-dəki selbar
      kimi qalır; istənsə panel büsbütün də gizlədilə bilər.
 
-C) TEST BANKI (8-ci maddənin detalı):
-   • PDF / Word / şəkil formatında testlər yüklənsin → TEST BANKI yaransın.
-   • "Testi hazırla" deyəndə proqram sualları TƏK-TƏK avtomatik kəssin.
-   • Kəsilmiş sualları dəyişməklə fərqli yeni testlər qurmaq mümkün olsun.
+C) [~] TEST BANKI (8-ci maddənin detalı): (v9.9.0 — Web hazır; Windows növbəti)
+   • [x] PDF / şəkil yüklənir → TEST BANKI yaranır (Web).
+   • [x] Proqram boş zərlərə görə sualları TƏK-TƏK avtomatik kəsir + əllə düzəliş.
+   • [x] Bankdan sual seçib "Yeni test qur" → yeni lövhə səhifələri.
+   • [ ] Windows portu.
+   • [ ] Word (.docx) dəstəyi (hazırda PDF/şəkil).
 
 QEYD (açıq məsələ):
 - "İkonlar görünmür" — hansı platformada olduğu hələ dəqiqləşməyib

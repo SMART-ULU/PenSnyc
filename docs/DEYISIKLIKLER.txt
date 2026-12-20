@@ -4,6 +4,16 @@ Qayda: hər təkmilləşdirmədən sonra versiya nömrəsi artırılır.
   Versiya tək yerdə — VERSION faylında saxlanır: node scripts/bump-version.js 9.4.1
   main-ə düşən hər yeni versiya avtomatik GitHub Releases səhifəsində yayımlanır.
 
+v9.9.0  (2026-12) — TEST BANKI (Web) — PDF/şəkil → sualları avtomatik kəs → yeni test
+  • ☰ menyu → "📚 Test bankı".
+  • "Test yüklə" ilə PDF və ya şəkil yüklə → proqram boş (ağ) zərlərə görə sualları
+    TƏK-TƏK AVTOMATİK ayırır.
+  • "Kəsim" səhifəsində bölgünü əllə düzəlt: xətti dartıb köçür · boş yerə toxunub
+    yeni xətt əlavə et · xəttə toxunub sil. Sonra "Bankı doldur".
+  • Bankdan sualları seçib "Yeni test qur" → suallar yeni lövhə səhifələrinə düzülür,
+    üstündən qələmlə yazıb PDF kimi saxlaya bilərsən.
+  • Bank cihazda saxlanılır (localStorage). (Windows versiyası növbəti addımda.)
+
 v9.8.9  (2026-12) — Fiqurları qələmlə fırlatma + ayarlar sürüşdürücüləri ləğv (Web + Windows)
   • FİQURU GÖVDƏSİNDƏN DARTMAQLA fırladırsan — kiçik tutacaq axtarmağa ehtiyac yoxdur:
       3D fiqur: sağa/sola = yaw, yuxarı/aşağı = pitch (360° sərbəst).

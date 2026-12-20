@@ -1,7 +1,7 @@
 // PenSync v9 — Android / planşet / brauzer lövhəsi
 'use strict';
 (() => {
-  const VERSION = '9.8.9';
+  const VERSION = '9.9.0';
   // GitHub Actions yığım zamanı bu yeri reponun adı ilə əvəz edir (owner/repo)
   const UPDATE_REPO = '__PENSYNC_REPO__';
   // Play Store yığımında CI bu yeri 'play' ilə əvəz edir: GitHub yeniləmə yoxlaması sönür, "Qiymətləndir" görünür
@@ -1924,6 +1924,7 @@
     $('#file-pdf').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) importPdf(f); });
     $('#m-qr').addEventListener('click', gate(insertQr, T('QR kod')));
     $('#btn-qr').addEventListener('click', gate(insertQr, T('QR kod')));
+    tbWire();
     $('#m-update').addEventListener('click', () => { closeSheets(); checkUpdate(true); });
     $('#m-update').hidden = IS_PLAY;
     $('#m-feedback').addEventListener('click', () => { closeSheets(); sendFeedback(); });
@@ -2334,6 +2335,176 @@
       goPage(pi + 1);
       toast(`PDF açıldı: ${n} səhifə ✔`);
     } catch (e) { toast('PDF açılmadı: ' + (e.message || e)); }
+  }
+
+  // ------------------------------------------------------------------ Test bankı
+  const TB_KEY = 'pensync.testbank';
+  let tbBank = tbLoad();      // [{id, src, w, h}]
+  let tbPages = [];          // cari idxal: [{canvas, cuts:[y px]}]
+  const tbSel = new Set();   // qurulacaq test üçün seçilmiş bank id-ləri
+  function tbLoad() { try { return JSON.parse(localStorage.getItem(TB_KEY) || '[]'); } catch { return []; } }
+  function tbSave() { try { localStorage.setItem(TB_KEY, JSON.stringify(tbBank)); } catch (e) { toast('Bank yaddaşı doludur — bəzi sualları silin'); } }
+  const tbLoadImg = src => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
+  function tbImgCanvas(img, maxW) { const k = Math.min(1, maxW / img.naturalWidth); const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c; }
+
+  function tbOpen() { closeSheets(); $('#tb-overlay').hidden = false; tbShowTab('bank'); tbRenderBank(); }
+  function tbClose() { $('#tb-overlay').hidden = true; tbPages = []; }
+  function tbShowTab(which) {
+    $('#tb-tab-bank').classList.toggle('on', which === 'bank');
+    $('#tb-tab-cut').classList.toggle('on', which === 'cut');
+    $('#tb-pane-bank').hidden = which !== 'bank';
+    $('#tb-pane-cut').hidden = which !== 'cut';
+  }
+
+  // Boş (ağ) üfüqi zərlərə görə avtomatik kəsim nöqtələri
+  function tbAutoCuts(c) {
+    const g = c.getContext('2d'), w = c.width, h = c.height;
+    const data = g.getImageData(0, 0, w, h).data;
+    const dark = new Float32Array(h), step = 2, cols = Math.ceil(w / step);
+    for (let y = 0; y < h; y++) {
+      let d = 0, row = y * w * 4;
+      for (let x = 0; x < w; x += step) { const i = row + x * 4; const lum = data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114; if (lum < 150) d++; }
+      dark[y] = d / cols;
+    }
+    const minGap = Math.max(10, h * 0.012), minQ = Math.max(40, h * 0.035);
+    const raw = []; let bandStart = -1;
+    for (let y = 0; y <= h; y++) {
+      const blank = y < h && dark[y] < 0.012;
+      if (blank && bandStart < 0) bandStart = y;
+      else if (!blank && bandStart >= 0) { const bh = y - bandStart; if (bh >= minGap && bandStart > 0 && y < h) raw.push(Math.round((bandStart + y) / 2)); bandStart = -1; }
+    }
+    const res = []; let prev = 0;
+    for (const cy of raw) { if (cy - prev >= minQ) { res.push(cy); prev = cy; } }
+    return res;
+  }
+
+  async function tbImport(file) {
+    try {
+      tbPages = [];
+      if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|bmp)$/i.test(file.name)) {
+        const img = await tbLoadImg(await readAsDataURL(file));
+        const c = tbImgCanvas(img, 1600);
+        tbPages.push({ canvas: c, cuts: tbAutoCuts(c) });
+      } else if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+        if (!window.pdfjsLib) await loadScript('lib/pdf.min.js');
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
+        const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+        for (let i = 1; i <= doc.numPages; i++) {
+          toast(`PDF: ${i} / ${doc.numPages}`);
+          const pg = await doc.getPage(i), v1 = pg.getViewport({ scale: 1 });
+          const scale = Math.min(2.5, 1600 / v1.width), vp = pg.getViewport({ scale });
+          const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+          const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+          await pg.render({ canvasContext: g, viewport: vp }).promise; pg.cleanup();
+          tbPages.push({ canvas: c, cuts: tbAutoCuts(c) });
+        }
+      } else { toast('Yalnız şəkil və ya PDF'); return; }
+      tbShowTab('cut'); tbRenderCut();
+      toast('Suallar avtomatik ayrıldı — yoxlayın və "Bankı doldur"');
+    } catch (e) { toast('Yüklənmədi: ' + (e.message || e)); }
+  }
+
+  function tbRenderCut() {
+    const wrap = $('#tb-cut-wrap'); wrap.innerHTML = '';
+    const availW = Math.min(820, (wrap.clientWidth || 820) - 8);
+    tbPages.forEach((p, pi2) => {
+      const scale = Math.min(1, availW / p.canvas.width);
+      const dw = Math.round(p.canvas.width * scale), dh = Math.round(p.canvas.height * scale);
+      const box = document.createElement('div'); box.className = 'tb-cut-page'; box.style.width = dw + 'px';
+      const cv = document.createElement('canvas'); cv.width = dw; cv.height = dh;
+      cv.getContext('2d').drawImage(p.canvas, 0, 0, dw, dh);
+      box.appendChild(cv);
+      p._scale = scale; p._dh = dh;
+      function drawLines() {
+        box.querySelectorAll('.tb-cut-line').forEach(n => n.remove());
+        p.cuts.forEach((cy, ci) => {
+          const ln = document.createElement('div'); ln.className = 'tb-cut-line'; ln.style.top = Math.round(cy * scale) + 'px';
+          ln.addEventListener('pointerdown', ev => {
+            ev.stopPropagation();
+            const rect = cv.getBoundingClientRect();
+            let moved = false;
+            const mv = e2 => { moved = true; let ny = (e2.clientY - rect.top) / scale; ny = Math.max(4, Math.min(p.canvas.height - 4, ny)); p.cuts[ci] = Math.round(ny); ln.style.top = Math.round(p.cuts[ci] * scale) + 'px'; };
+            const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); if (!moved) { p.cuts.splice(ci, 1); drawLines(); } else { p.cuts.sort((a, b) => a - b); } };
+            document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
+          });
+          box.appendChild(ln);
+        });
+      }
+      cv.addEventListener('click', ev => {
+        const rect = cv.getBoundingClientRect(); const y = Math.round((ev.clientY - rect.top) / scale);
+        p.cuts.push(Math.max(4, Math.min(p.canvas.height - 4, y))); p.cuts.sort((a, b) => a - b); drawLines();
+      });
+      drawLines();
+      wrap.appendChild(box);
+    });
+  }
+
+  function tbFillBank() {
+    let added = 0;
+    for (const p of tbPages) {
+      const ys = [0, ...p.cuts.filter(c => c > 2 && c < p.canvas.height - 2).sort((a, b) => a - b), p.canvas.height];
+      for (let i = 0; i < ys.length - 1; i++) {
+        const y0 = ys[i], y1 = ys[i + 1], sh = y1 - y0;
+        if (sh < 24) continue;
+        // boş dilimləri at
+        const slice = document.createElement('canvas'); slice.width = p.canvas.width; slice.height = sh;
+        slice.getContext('2d').drawImage(p.canvas, 0, y0, p.canvas.width, sh, 0, 0, p.canvas.width, sh);
+        if (tbBlank(slice)) continue;
+        const maxW = 1000, k = Math.min(1, maxW / slice.width);
+        const out = document.createElement('canvas'); out.width = Math.round(slice.width * k); out.height = Math.round(sh * k);
+        out.getContext('2d').drawImage(slice, 0, 0, out.width, out.height);
+        tbBank.push({ id: 'q' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), src: out.toDataURL('image/jpeg', 0.82), w: out.width, h: out.height });
+        added++;
+      }
+    }
+    tbSave(); tbPages = []; tbShowTab('bank'); tbRenderBank();
+    toast(added ? `${added} sual banka əlavə olundu ✔` : 'Sual tapılmadı');
+  }
+  function tbBlank(c) {
+    const g = c.getContext('2d'), w = c.width, h = c.height, d = g.getImageData(0, 0, w, h).data;
+    let dark = 0, tot = 0;
+    for (let i = 0; i < d.length; i += 4 * 7) { tot++; const lum = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114; if (lum < 150) dark++; }
+    return dark / Math.max(1, tot) < 0.002;
+  }
+
+  function tbRenderBank() {
+    const grid = $('#tb-grid'); grid.innerHTML = '';
+    $('#tb-count').textContent = tbBank.length ? `${tbBank.length} sual · ${tbSel.size} seçili` : '';
+    $('#tb-empty').hidden = tbBank.length > 0;
+    tbBank.forEach((q, i) => {
+      const d = document.createElement('div'); d.className = 'tb-q' + (tbSel.has(q.id) ? ' sel' : '');
+      d.innerHTML = `<span class="tb-num">${i + 1}</span><span class="tb-chk">${tbSel.has(q.id) ? '✓' : ''}</span><img src="${q.src}" alt="sual ${i + 1}">`;
+      d.addEventListener('click', () => { if (tbSel.has(q.id)) tbSel.delete(q.id); else tbSel.add(q.id); tbRenderBank(); });
+      grid.appendChild(d);
+    });
+  }
+
+  function tbBuild() {
+    const chosen = tbBank.filter(q => tbSel.has(q.id));
+    if (!chosen.length) { toast('Əvvəlcə sual seçin'); return; }
+    const margin = 40, gap = 22, maxW = W - 2 * margin, out = []; let pg = newPage('white'), y = 70;
+    out.push(pg);
+    for (const q of chosen) {
+      let w = q.w, h = q.h; const k = Math.min(1, maxW / w); w *= k; h *= k;
+      if (y + h > H - 40 && y > 70) { pg = newPage('white'); out.push(pg); y = 70; }
+      pg.items.push({ type: 'image', id: nextId++, x: (W - w) / 2, y, w, h, src: q.src }); y += h + gap;
+    }
+    pages.splice(pi + 1, 0, ...out); $('#ps-tiles').innerHTML = ''; goPage(pi + 1); tbClose();
+    toast(`Yeni test: ${chosen.length} sual, ${out.length} səhifə ✔`);
+  }
+
+  function tbWire() {
+    $('#m-testbank').addEventListener('click', tbOpen);
+    $('#tb-close').addEventListener('click', tbClose);
+    $('#tb-tab-bank').addEventListener('click', () => tbShowTab('bank'));
+    $('#tb-tab-cut').addEventListener('click', () => { if (tbPages.length) { tbShowTab('cut'); tbRenderCut(); } else toast('Əvvəlcə test yükləyin'); });
+    $('#tb-upload').addEventListener('click', () => $('#tb-file').click());
+    $('#tb-file').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) tbImport(f); });
+    $('#tb-cut-add').addEventListener('click', tbFillBank);
+    $('#tb-selall').addEventListener('click', () => { tbBank.forEach(q => tbSel.add(q.id)); tbRenderBank(); });
+    $('#tb-selnone').addEventListener('click', () => { tbSel.clear(); tbRenderBank(); });
+    $('#tb-del').addEventListener('click', () => { if (!tbSel.size) return; tbBank = tbBank.filter(q => !tbSel.has(q.id)); tbSel.clear(); tbSave(); tbRenderBank(); });
+    $('#tb-build').addEventListener('click', tbBuild);
   }
 
   // ------------------------------------------------------------------ QR kod
