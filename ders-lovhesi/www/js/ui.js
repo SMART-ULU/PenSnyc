@@ -1013,6 +1013,20 @@
   };
   function goPage(i) { if (editing) editing.finish(); sqKey = ''; ST.cur = U.clamp(i, 0, ST.pages.length - 1); SEL.clear(); onSel(); A.baseline(); renderPages(); zoomLbl(); if ($('#subbar').dataset.mode === 'bg') sub('bg'); A.render(); A.changed(); }
   A.goPage = goPage;
+  // bütün səhifələri bir dəfəyə silmək
+  function clearAllPages() {
+    const n = ST.pages.length;
+    modal(`<h3>Bütün səhifələr silinsin?</h3><p>${n} səhifə və üzərindəki bütün yazılar, PDF-lər və şəkillər silinəcək. Bunu geri qaytarmaq olmur. Dərsi saxlamaq istəyirsinizsə, əvvəlcə «Göndər» ilə PDF və ya dərs faylı kimi saxlayın.</p>
+      <div class="acts"><button class="btn" data-close="0">Ləğv et</button><button class="btn dan" data-clr>Hamısını sil</button></div>`, (m, close) => {
+      m.querySelector('[data-clr]').onclick = () => {
+        close(null); if (editing) editing.finish(); A.magicClear && A.magicClear();
+        const bg = JSON.parse(JSON.stringify(A.page().bg)); const p = A.newPage(); p.bg = bg;
+        ST.pages.splice(0, ST.pages.length, p); ST.cur = 0; SEL.clear(); onSel();
+        goPage(0); A.save && A.save(); toast('Bütün səhifələr silindi');
+      };
+    });
+  }
+  $('#pgClear').onclick = clearAllPages;
   let pgPress = 0;
   $('#pgList').addEventListener('pointerdown', e => { const b = e.target.closest('[data-pg]'); if (!b) return; clearTimeout(pgPress); pgPress = setTimeout(() => { pgPress = -1; pageMenu(+b.dataset.pg); }, 600); });
   $('#pgList').addEventListener('pointerup', e => { const b = e.target.closest('[data-pg]'); if (pgPress === -1) { pgPress = 0; return; } clearTimeout(pgPress); if (b) goPage(+b.dataset.pg); });
@@ -1060,7 +1074,7 @@
     if (mode === 'pages') { renderPages(); goPage(ST.pages.indexOf(ids[0])); } else { A.commit(); }
     A.changed();
   }
-  // PDF: soruşmadan açılır, hər PDF səhifəsi lövhədə ayrı səhifə olur.
+  // PDF: soruşmadan açılır və adi sənəd kimi bu səhifədə alt-alta düzülür: yuxarı-aşağı sürüşdürəndə digər səhifələrə keçilir.
   // Birinci səhifə dərhal görünür, qalanları arxada bir-bir əlavə olunur, ona görə proqram donmur.
   const idle = () => new Promise(r => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 120 }) : setTimeout(r, 16)));
   let pdfBusy = false;
@@ -1073,12 +1087,10 @@
       const buf = await f.arrayBuffer(); const docId = 'pdf' + U.uid();
       U.dbPut('blobs', docId, new Blob([buf], { type: 'application/pdf' })).catch(e => console.warn(e));
       const doc = await pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise; A.registerPdf(docId, doc);
-      const N = doc.numPages;
-      const vr = A.viewRect(); const W0 = Math.min(vr.w * 0.86, 1000);
-      const z = Math.min((A.view().w - 40) / (W0 + 80), 1.4);
-      const px = Math.max(1200, Math.min(2400, W0 * z * (window.devicePixelRatio || 1) * 1.1));
-      const bgTpl = JSON.stringify(A.page().bg);
-      let prev = null;
+      const N = doc.numPages, target = A.page();
+      const vr = A.viewRect(); const W0 = Math.min(vr.w * 0.86, 1000); const x0 = vr.x + (vr.w - W0) / 2;
+      const px = Math.max(1200, Math.min(2400, W0 * target.cam.z * (window.devicePixelRatio || 1) * 1.1));
+      let y = vr.y + 30;
       for (let i = 1; i <= N; i++) {
         const pg = await doc.getPage(i); const v1 = pg.getViewport({ scale: 1 });
         const vp = pg.getViewport({ scale: Math.min(px / v1.width, 4) });
@@ -1087,17 +1099,14 @@
         await pg.render({ canvasContext: x, viewport: vp }).promise;
         const id = await A.storeImage(await U.canvasBlob(c, 'image/jpeg', 0.92));
         const h = W0 * c.height / c.width; c.width = 0; c.height = 0; pg.cleanup && pg.cleanup();
-        const o = { id: U.uid(), type: 'image', x: 40, y: 30, w: W0, h, img: id, border: true, pdf: { doc: docId, page: i } };
-        let page;
-        if (i === 1 && !A.page().objs.length) page = A.page();
-        else { page = A.newPage(); page.bg = JSON.parse(bgTpl); const at = prev ? ST.pages.indexOf(prev) + 1 : ST.cur + 1; ST.pages.splice(at > 0 ? at : ST.pages.length, 0, page); }
-        page.objs.push(o); page.cam = { x: 0, y: 0, z }; page._last = JSON.stringify(page.objs); prev = page;
-        if (i === 1) { renderPages(); goPage(ST.pages.indexOf(page)); A.changed(); if (N > 1) toast(`PDF açıldı. Qalan ${N - 1} səhifə əlavə olunur…`, 2500); }
-        else if (i % 3 === 0 || i === N) renderPages();
+        target.objs.push({ id: U.uid(), type: 'image', x: x0, y, w: W0, h, img: id, border: true, pdf: { doc: docId, page: i } });
+        y += h + 24;
+        A.render();
+        if (i === 1 && N > 1) toast(`PDF açıldı. Qalan ${N - 1} səhifə aşağıda əlavə olunur…`, 2500);
         await idle();
       }
-      A.changed();
-      toast(N > 1 ? `${N} səhifə açıldı. Aşağıdakı səhifələrdən keçə bilərsiniz.` : 'PDF açıldı. Böyütdükcə keyfiyyət itmir.', 3500);
+      if (A.page() === target) A.commit(); A.changed();
+      toast(N > 1 ? `${N} səhifə alt-alta açıldı. Yuxarı-aşağı sürüşdürün.` : 'PDF açıldı. Böyütdükcə keyfiyyət itmir.', 3500);
     } finally { pdfBusy = false; }
   }
   async function importDocx(f) {
@@ -1113,7 +1122,7 @@
       const big = await html2canvas(box, { scale: 2.5, backgroundColor: '#ffffff', logging: false });
       const pageH = Math.round(1123 * 2.5), out = [];
       for (let y = 0; y < big.height; y += pageH) { const h = Math.min(pageH, big.height - y); const c = document.createElement('canvas'); c.width = big.width; c.height = h; c.getContext('2d').drawImage(big, 0, y, big.width, h, 0, 0, big.width, h); out.push(c); }
-      const mode = out.length > 1 ? 'pages' : 'stack';
+      const mode = 'stack';
       await placeImages(out, mode); toast('Word faylı açıldı');
     } finally { box.remove(); }
   }

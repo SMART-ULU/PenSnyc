@@ -196,3 +196,7 @@ body.transparent #pages,body.transparent #zoomLbl{display:none!important}
 .rec-pill .btn{height:32px;padding:0 12px}
 @keyframes recblink{50%{opacity:.25}}
 .rec-count{position:fixed;inset:0;display:grid;place-items:center;z-index:70;font:800 120px/1 Manrope,system-ui,sans-serif;color:#ef4444;text-shadow:0 4px 30px rgba(0,0,0,.25);pointer-events:none}
+
+/* bütün səhifələri silmək */
+#pages .pg-clear{display:flex;align-items:center;gap:4px;height:34px;padding:0 10px;border:1px solid rgba(239,68,68,.35);border-radius:9px;background:transparent;color:#dc2626;font:600 12px Manrope,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+#pages .pg-clear:hover{background:rgba(239,68,68,.1)}
