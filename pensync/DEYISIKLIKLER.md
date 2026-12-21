@@ -1,5 +1,9 @@
 # PenSync — dəyişikliklər
 
+## 10.3.1 (21 dekabr 2026)
+- Şəffaf ekranda paneldəki oxu (Seç) seçəndə siçan birbaşa ekrandakı proqramlarla işləyir. Qələmi və ya başqa aləti seçəndə yenə ekranın üstündə yazılır.
+- Windows: panelin sonunda «Bağla» (X) düyməsi. Proqramı bağlayır, dərs arxivdə saxlanır.
+
 ## 10.3.0 (21 dekabr 2026)
 - Arxiv: paneldə yeni «Arxiv» düyməsi. Keçdiyiniz hər dərs açdığınız PDF, Word, şəkillər və üzərindəki yazılarla birlikdə avtomatik saxlanır.
 - Arxivdə dərslər kiçik şəkil, ad və tarixlə görünür. Toxunanda dərs olduğu kimi açılır. Axtarış, adını dəyişmə və silmə var.

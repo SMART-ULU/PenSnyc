@@ -66,10 +66,12 @@
     });
   });
   function setTool(t) {
+    // şəffaf ekranda: ox (Seç) seçiləndə siçan arxadakı proqramlara keçir, başqa alət seçiləndə yenə lövhəyə yazılır
+    if (A.transparentWindow && A.setThrough) { if (t === 'select') { if (!A.isThrough()) A.setThrough(true); } else if (A.isThrough()) A.setThrough(false); }
     if (LIC.locked(t)) { lockedDialog(t); return; }
     ST.tool = t; if (t !== 'select') { SEL.clear(); onSel(); }
     const bgb = document.getElementById('bBg'); if (bgb) bgb.classList.remove('on');
-    if (through && t !== 'hand') setThrough(false);
+    if (through && t !== 'hand' && t !== 'select') setThrough(false);
     $$('#topbar [data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
     sub(t); A.setOverlay(null); A.render();
     updateCursor();
@@ -150,6 +152,7 @@
     transp: () => transparentDialog(),
     rec: () => REC.toggle(),
     archive: () => archiveDialog(),
+    quit: async () => { try { await A.save(true); } catch (e) { } window.close(); },
     bg: () => { const sb = $('#subbar'); if (sb.dataset.mode === 'bg' && !sb.classList.contains('hidden')) { sb.classList.add('hidden'); sb.dataset.mode = ''; $('#bBg').classList.remove('on'); } else { sub('bg'); $('#bBg').classList.add('on'); } }, open: () => $('#fileIn').click(), timer: () => TIMER.show(), send: () => sendDialog(), menu: () => menuDialog()
   };
 
@@ -1270,11 +1273,11 @@
   async function setThrough(on) {
     if (!DESK || !DESK.window || !A.transparentWindow) return; through = on; barHot = false;
     try { await DESK.window.setIgnoreMouseEvents(on, on ? { forward: true } : undefined); } catch (e) { through = false; toast('Bu kompüterdə alınmadı: ' + (e.message || e)); }
-    $('#bTransp').classList.toggle('on', A.transparentWindow && !through); if (on) toast('Siçan indi arxadakı proqramlarla işləyir. Yazmaq üçün paneldə qələmi seçin. Qısayol: Ctrl+Shift+L', 5000);
+    $('#bTransp').classList.toggle('on', A.transparentWindow && !through); if (on) toast('Ox seçildi: siçan ekrandakı proqramlarla işləyir. Yazmaq üçün paneldə qələmi seçin', 4000);
   }
   A.setThrough = setThrough; A.isThrough = () => through;
   document.addEventListener('mousemove', e => {
-    if (!through) return; const over = e.target && e.target.closest && e.target.closest('#topbar,#subbar,#pages,#timer,#modal,.drawer');
+    if (!through) return; const over = e.target && e.target.closest && e.target.closest('#topbar,#subbar,#pages,#timer,#modal,.drawer,#bubble,.rec-pill,.fly,#toast');
     if (over && !barHot) { barHot = true; DESK.window.setIgnoreMouseEvents(false).catch(() => { }); }
     else if (!over && barHot) { barHot = false; DESK.window.setIgnoreMouseEvents(true, { forward: true }).catch(() => { }); }
   });

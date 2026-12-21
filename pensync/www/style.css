@@ -219,3 +219,7 @@ body.transparent #pages,body.transparent #zoomLbl{display:none!important}
 .arc .ops{display:flex;gap:6px;margin-top:2px}
 .arc .ops .btn{height:30px;padding:0 10px;font-size:12px}
 .arch .empty{grid-column:1/-1;padding:24px 8px;text-align:center}
+
+/* bağla düyməsi yalnız Windows proqramında */
+#topbar #bClose{display:none}
+html.native-desktop #topbar #bClose{display:flex}
