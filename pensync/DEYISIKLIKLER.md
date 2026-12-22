@@ -1,5 +1,11 @@
 # PenSync — dəyişikliklər
 
+## 10.4.0 (22 dekabr 2026)
+- «Şəffaf» düyməsi: bir basışla ekran şəffaf olur, yenə basanda əvvəlki vəziyyətə qayıdır. Arada heç bir pəncərə çıxmır.
+- Ox (Seç) həmişə paneldə görünür. Şəffaf ekranda oxu basanda siçan ekrandakı proqramlarla işləyir, panel də işləyir.
+- Qayçı: kəsilən hissə dərhal ekranın sol yuxarı küncünə (panelin altına) düşür və seçili olur, istədiyiniz yerə sürüşdürə bilərsiniz. Yanında «Test bankına da at» və «Sil» var.
+- «Vərəq» düyməsi: açıq PDF səhifəsinin yanına təmiz ağ köməkçi vərəq qoyur və ikisini birlikdə ekrana sığdırır: solda sənəd, sağda izah. Yenə basanda yeni vərəq əlavə olunur.
+
 ## 10.3.1 (21 dekabr 2026)
 - Şəffaf ekranda paneldəki oxu (Seç) seçəndə siçan birbaşa ekrandakı proqramlarla işləyir. Qələmi və ya başqa aləti seçəndə yenə ekranın üstündə yazılır.
 - Windows: panelin sonunda «Bağla» (X) düyməsi. Proqramı bağlayır, dərs arxivdə saxlanır.

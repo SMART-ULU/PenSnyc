@@ -33,6 +33,7 @@ var ICONS2 = (function () {
     rec: S('<rect x="3" y="9" width="18" height="14" rx="3" fill="#e0e7ff"/><path d="M21 14l7-4v12l-7-4z" fill="#a5b4fc"/><circle cx="12" cy="16" r="3.6" fill="#ef4444" stroke="none"/>'),
     archive: S('<path d="M4 10a2 2 0 012-2h6l2.4 2.6H26a2 2 0 012 2V25a2 2 0 01-2 2H6a2 2 0 01-2-2z" fill="#fde68a"/><rect x="8" y="4" width="16" height="9" rx="1.5" fill="#fff"/><path d="M11 7.5h10M11 10h6" stroke="#60a5fa"/><path d="M4 14h24" stroke="#d97706"/>'),
     quit: S('<circle cx="16" cy="16" r="12" fill="#fecaca" stroke="#ef4444"/><path d="M11.5 11.5l9 9M20.5 11.5l-9 9" stroke="#dc2626" stroke-width="2.6"/>'),
+    sheet: S('<rect x="3" y="6" width="11" height="16" rx="1.5" fill="#dbeafe"/><path d="M5.5 10h6M5.5 13h6M5.5 16h4" stroke="#3b82f6"/><rect x="16" y="6" width="13" height="18" rx="1.5" fill="#fff"/><path d="M22.5 11.5v7M19 15h7" stroke="#16a34a" stroke-width="2.2"/>'),
     timer: S('<circle cx="16" cy="18" r="10" fill="#fff7ed"/><path d="M16 18V12.5M16 18l4 2.5" stroke="#ea580c" stroke-width="2.4"/><path d="M13 4h6M16 4v4M25 8l2 2"/>'),
     send: S('<path d="M28 4L3 14l9 4 4 9z" fill="#93c5fd"/><path d="M28 4L12 18" /><path d="M12 18l4 9 2.5-6.5" fill="#3b82f6"/>'),
     menu: S('<circle cx="8" cy="16" r="2.2" fill="currentColor"/><circle cx="16" cy="16" r="2.2" fill="currentColor"/><circle cx="24" cy="16" r="2.2" fill="currentColor"/>'),

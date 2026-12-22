@@ -65,9 +65,9 @@
       else { const i = +b.dataset.bsq; if (dbl) { editBgColor(i); return; } const bg = A.page().bg; bg.color = bg.colors[i]; if (bg.type === 'transparent') bg.type = 'plain'; A.changed(); A.renderBarSq(); }
     });
   });
-  function setTool(t) {
+  function setTool(t, opts) {
     // şəffaf ekranda: ox (Seç) seçiləndə siçan arxadakı proqramlara keçir, başqa alət seçiləndə yenə lövhəyə yazılır
-    if (A.transparentWindow && A.setThrough) { if (t === 'select') { if (!A.isThrough()) A.setThrough(true); } else if (A.isThrough()) A.setThrough(false); }
+    if (A.transparentWindow && A.setThrough && !(opts && opts.noThrough)) { if (t === 'select') { if (!A.isThrough()) A.setThrough(true); } else if (A.isThrough()) A.setThrough(false); }
     if (LIC.locked(t)) { lockedDialog(t); return; }
     ST.tool = t; if (t !== 'select') { SEL.clear(); onSel(); }
     const bgb = document.getElementById('bBg'); if (bgb) bgb.classList.remove('on');
@@ -98,6 +98,7 @@
   $('#topbar').addEventListener('click', e => {
     const b = e.target.closest('.tb'); if (!b) return;
     const lk = b.dataset.tool || b.dataset.act; if (LIC.locked(lk)) { lockedDialog(lk); return; }
+    if (b.dataset.tool === 'select' && A.transparentWindow && A.setThrough) { if (ST.tool !== 'select') setTool('select'); else if (!A.isThrough()) A.setThrough(true); return; }
     if (b.dataset.tool) { if (b.dataset.tool === ST.tool && !$('#subbar').classList.contains('hidden')) { $('#subbar').classList.add('hidden'); return; } setTool(b.dataset.tool); }
     else ACTS[b.dataset.act] && ACTS[b.dataset.act](b);
   });
@@ -152,6 +153,7 @@
     transp: () => transparentDialog(),
     rec: () => REC.toggle(),
     archive: () => archiveDialog(),
+    sheet: () => addSheet(),
     quit: async () => { try { await A.save(true); } catch (e) { } window.close(); },
     bg: () => { const sb = $('#subbar'); if (sb.dataset.mode === 'bg' && !sb.classList.contains('hidden')) { sb.classList.add('hidden'); sb.dataset.mode = ''; $('#bBg').classList.remove('on'); } else { sub('bg'); $('#bBg').classList.add('on'); } }, open: () => $('#fileIn').click(), timer: () => TIMER.show(), send: () => sendDialog(), menu: () => menuDialog()
   };
@@ -578,17 +580,61 @@
     A.drawScene(c.getContext('2d'), A.page(), r, sc, { bg: false, white });
     return c;
   }
-  function cutPopup(r) {
-    const s = A.toScreen(r.x + r.w, r.y + r.h), v = A.view();
-    const pop = U.el('div', { class: 'cut-pop panel' }, `<button class="btn pri" data-c="board">Lövhəyə çıxar</button><button class="btn" data-c="bank">Test bankına at</button><button class="btn" data-c="both">Hər ikisi</button><button class="btn" data-c="no">Ləğv</button>`);
-    pop.style.left = U.clamp(s[0] - 340, 8, v.w - 360) + 'px'; pop.style.top = U.clamp(s[1] + 8, 60, v.h - 70) + 'px';
+  // ekranın panel və səhifə zolağı ilə örtülməyən hissəsi (ekran pikselləri)
+  function freeArea() {
+    const v = A.view(); let L = 12, T = 12, R = v.w - 12, B = v.h - 12;
+    const bar = document.getElementById('topbar');
+    if (bar && !bar.classList.contains('hidden') && !ST.ui.mini) {
+      const r = bar.getBoundingClientRect(), d = ST.ui.dock;
+      if (d === 'top') T = Math.max(T, r.bottom + 10); else if (d === 'bottom') B = Math.min(B, r.top - 10);
+      else if (d === 'left') L = Math.max(L, r.right + 10); else if (d === 'right') R = Math.min(R, r.left - 10);
+    }
+    const pg = document.getElementById('pages');
+    if (pg && getComputedStyle(pg).display !== 'none') { const r = pg.getBoundingClientRect(); if (r.height) B = Math.min(B, r.top - 8); }
+    return { L, T, R, B, w: Math.max(100, R - L), h: Math.max(100, B - T) };
+  }
+  // qayçı: kəsilən hissə dərhal ekranın sol yuxarı küncünə qoyulur, sonra istədiyiniz yerə sürüşdürə bilərsiniz
+  async function cutPopup(r) {
+    A.setOverlay(null);
+    const c = await renderRegion(r, true); const id = await A.storeImage(await U.canvasBlob(c));
+    const z = A.page().cam.z, fa = freeArea();
+    let w = r.w, h = r.h; const maxW = fa.w * 0.6 / z, maxH = fa.h * 0.7 / z; const k = Math.min(1, maxW / w, maxH / h); w *= k; h *= k;
+    const tl = A.toWorld(fa.L + 8, fa.T + 8);
+    const o = A.addObj({ type: 'image', x: tl[0], y: tl[1], w, h, img: id, border: true, cut: true });
+    setTool('select', { noThrough: true }); SEL.clear(); SEL.add(o.id); onSel(); A.render();
+    const s = A.toScreen(o.x + o.w, o.y + o.h), v = A.view();
+    const pop = U.el('div', { class: 'cut-pop panel' }, `<span class="cap" style="align-self:center">Kəsildi. Sürüşdürüb istədiyiniz yerə qoyun.</span><button class="btn" data-c="bank">Test bankına da at</button><button class="btn" data-c="del">Sil</button>`);
+    pop.style.left = U.clamp(s[0] - 120, 8, v.w - 420) + 'px'; pop.style.top = U.clamp(s[1] + 8, 60, v.h - 70) + 'px';
     document.getElementById('app').appendChild(pop);
+    setTimeout(() => pop.remove(), 7000);
     pop.onclick = async e => {
-      const b = e.target.closest('button'); if (!b) return; const k = b.dataset.c; pop.remove(); A.setOverlay(null);
-      if (k === 'no') return;
-      if (k === 'board' || k === 'both') { const c = await renderRegion(r, false); const id = await A.storeImage(await U.canvasBlob(c)); const o = A.addObj({ type: 'image', x: r.x + 24 / A.page().cam.z, y: r.y + 24 / A.page().cam.z, w: r.w, h: r.h, img: id, border: true }); setTool('select'); SEL.clear(); SEL.add(o.id); onSel(); }
-      if (k === 'bank' || k === 'both') { const c = await renderRegion(r, true); await BANK.add(c); toast('Sual test bankına əlavə olundu'); }
+      const b = e.target.closest('button'); if (!b) return; const kk = b.dataset.c; pop.remove();
+      if (kk === 'del') { A.removeIds(new Set([o.id])); SEL.clear(); onSel(); A.commit(); A.changed(); }
+      if (kk === 'bank') { const c2 = await renderRegion(r, true); await BANK.add(c2); toast('Sual test bankına əlavə olundu'); }
     };
+  }
+
+  // köməkçi ağ vərəq: açıq PDF səhifəsinin yanına qoyulur, ikisi birlikdə ekrana sığdırılır
+  let sheetImg = null;
+  async function addSheet() {
+    const pg = A.page(), vr = A.viewRect();
+    const inter = b => Math.max(0, Math.min(b.x + b.w, vr.x + vr.w) - Math.max(b.x, vr.x)) * Math.max(0, Math.min(b.y + b.h, vr.y + vr.h) - Math.max(b.y, vr.y));
+    let anchor = null, best = 0;
+    for (const o of pg.objs) { if (o.type !== 'image' || o.sheet || o.cut) continue; const b = A.bounds(o), a = inter(b); if (a > best) { best = a; anchor = b; } }
+    if (!anchor) { const fa = freeArea(), a0 = A.toWorld(fa.L, fa.T), a1 = A.toWorld(fa.R, fa.B); const w0 = (a1[0] - a0[0]) / 2 - 30; anchor = { x: a0[0] + 10, y: a0[1] + 10, w: w0, h: a1[1] - a0[1] - 20 }; }
+    const gap = Math.max(30, anchor.w * 0.05), w = anchor.w, h = anchor.h;
+    let x = anchor.x + anchor.w + gap; const y = anchor.y;
+    const hits = xx => pg.objs.some(o => { if (!o.sheet) return false; const b = A.bounds(o); return xx < b.x + b.w && xx + w > b.x && y < b.y + b.h && y + h > b.y; });
+    for (let n = 0; n < 20 && hits(x); n++) x += w + gap;
+    if (!sheetImg) { const c = document.createElement('canvas'); c.width = 20; c.height = 28; const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 20, 28); sheetImg = await A.storeImage(await U.canvasBlob(c)); }
+    const o = A.addObj({ type: 'image', x, y, w, h, img: sheetImg, border: true, sheet: true });
+    // PDF səhifəsi və vərəq yan-yana görünsün
+    const fa = freeArea(), bx = Math.min(anchor.x, x), by = Math.min(anchor.y, y), bw = Math.max(anchor.x + anchor.w, x + w) - bx, bh = Math.max(anchor.y + anchor.h, y + h) - by;
+    const zz = U.clamp(Math.min((fa.w - 20) / bw, (fa.h - 20) / bh), 0.05, 4);
+    pg.cam.z = zz; pg.cam.x = bx + bw / 2 - (fa.L + fa.w / 2) / zz; pg.cam.y = by - (fa.T + 10) / zz;
+    setTool('pen'); zoomLbl(); A.changed();
+    toast('Ağ vərəq açıldı: solda sənəd, sağda izah üçün yer. Yeni vərəq üçün düyməni yenə basın', 4500);
+    return o;
   }
   function closePops() { $$('.cut-pop,.ptable-pop').forEach(p => { p.remove(); }); if (ST.tool === 'scissors') A.setOverlay(null); }
 
@@ -866,13 +912,13 @@
     if (sp.type === 'icon' && !sp.key) sp = Object.assign({}, sp, { key: id });
     if (sp.type === 'ptable' || sp.type === 'map') { box.x = vr.x + vr.w * 0.06; box.w = vr.w * 0.88; box.y = vr.y + vr.h * 0.1; box.h = vr.h * 0.78; }
     const o = specToObj(sp, box); if (!o) return;
-    A.addObj(o); setTool('select'); SEL.clear(); SEL.add(o.id); onSel();
+    A.addObj(o); setTool('select', { noThrough: true }); SEL.clear(); SEL.add(o.id); onSel();
   }
   async function insertImageBlob(blob, at) {
     const id = await A.storeImage(blob); const e = A.IMG.get(id); const vr = A.viewRect();
     let w = vr.w * 0.6, h = w * e.h / e.w; if (h > vr.h * 0.8) { h = vr.h * 0.8; w = h * e.w / e.h; }
     const o = A.addObj({ type: 'image', x: at ? at[0] : vr.x + (vr.w - w) / 2, y: at ? at[1] : vr.y + (vr.h - h) / 2, w, h, img: id });
-    setTool('select'); SEL.clear(); SEL.add(o.id); onSel(); return o;
+    setTool('select', { noThrough: true }); SEL.clear(); SEL.add(o.id); onSel(); return o;
   }
 
   /* ================= test bankı ================= */
@@ -1277,13 +1323,13 @@
   }
   A.setThrough = setThrough; A.isThrough = () => through;
   document.addEventListener('mousemove', e => {
-    if (!through) return; const over = e.target && e.target.closest && e.target.closest('#topbar,#subbar,#pages,#timer,#modal,.drawer,#bubble,.rec-pill,.fly,#toast');
+    if (!through) return; const over = e.target && e.target.closest && e.target.closest('#topbar,#subbar,#pages,#timer,#modal,.drawer,#bubble,.rec-pill,.fly,#toast,#props,.cut-pop');
     if (over && !barHot) { barHot = true; DESK.window.setIgnoreMouseEvents(false).catch(() => { }); }
     else if (!over && barHot) { barHot = false; DESK.window.setIgnoreMouseEvents(true, { forward: true }).catch(() => { }); }
   });
   async function transparentDialog() {
     if (DESK && DESK.window) {
-      if (!A.transparentWindow) { setTransparent(true); return; }
+      setTransparent(!A.transparentWindow); return;
       modal(`<h3>Şəffaf ekran açıqdır</h3><p>Ekranda görünən hər şeyin üstündə yaza bilərsiniz. Arxadakı proqramla (məsələn, PDF və ya brauzerlə) işləmək üçün siçanı ora keçirin, sonra yenidən qələmi seçin.</p>
         <div class="acts" style="justify-content:flex-start"><button class="btn ${through ? '' : 'pri'}" data-tw="draw">Ekranın üstündə yaz</button><button class="btn ${through ? 'pri' : ''}" data-tw="through">Siçan arxadakı proqrama keçsin</button><button class="btn" data-tw="clear">Yazıları təmizlə</button><button class="btn dan" data-tw="off">Şəffaf ekrandan çıx</button></div><div class="acts"><button class="btn" data-close="0">Bağla</button></div>`, (m, close) => {
         m.querySelectorAll('[data-tw]').forEach(b => b.onclick = async () => { const k = b.dataset.tw; close(null); if (k === 'draw') { await setThrough(false); setTool('pen'); } if (k === 'through') setThrough(true); if (k === 'clear') { A.page().objs = []; A.commit(); } if (k === 'off') setTransparent(false); });
