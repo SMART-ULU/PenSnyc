@@ -114,6 +114,23 @@ ipcMain.handle('desk:setBounds', (e, b) => {
   w.setBounds({ x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) });
   return true;
 });
+// Şəffaf ekranda qayçı: pəncərəni bir anlıq gizlədib arxadakı ekranın həmin hissəsinin şəklini götürür
+ipcMain.handle('desk:capture', async (e, r) => {
+  const w = sender(e); if (!w || !r || !(r.width > 2) || !(r.height > 2)) return null;
+  const cb = w.getContentBounds(), d = screen.getDisplayMatching(cb), sf = d.scaleFactor || 1;
+  w.setOpacity(0);
+  try {
+    await new Promise(res => setTimeout(res, 180));
+    const srcs = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(d.size.width * sf), height: Math.round(d.size.height * sf) } });
+    const src = srcs.find(x => String(x.display_id) === String(d.id)) || srcs[0]; if (!src) return null;
+    const img = src.thumbnail, size = img.getSize(), k = size.width / d.size.width;
+    const x = Math.max(0, Math.round((cb.x - d.bounds.x + r.x) * k)), y = Math.max(0, Math.round((cb.y - d.bounds.y + r.y) * k));
+    const width = Math.min(size.width - x, Math.round(r.width * k)), height = Math.min(size.height - y, Math.round(r.height * k));
+    if (width < 2 || height < 2) return null;
+    return img.crop({ x, y, width, height }).toPNG();
+  } catch (err) { return null; }
+  finally { if (!w.isDestroyed()) w.setOpacity(1); }
+});
 ipcMain.handle('desk:getAllDisplays', () => screen.getAllDisplays().map(d => ({ id: d.id, bounds: d.bounds, workArea: d.workArea, scaleFactor: d.scaleFactor })));
 ipcMain.handle('desk:registerShortcut', (e, acc) => {
   const wc = e.sender;

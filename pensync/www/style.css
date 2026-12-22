@@ -223,3 +223,6 @@ body.transparent #pages,body.transparent #zoomLbl{display:none!important}
 /* bağla düyməsi yalnız Windows proqramında */
 #topbar #bClose{display:none}
 html.native-desktop #topbar #bClose{display:flex}
+
+/* paneldə izah yazıları göstərilmir */
+#subbar .cap{display:none!important}

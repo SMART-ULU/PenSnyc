@@ -36,7 +36,7 @@
 
   /* ================= alətlər paneli ================= */
   function paintIcons() {
-    $$('#topbar .tb').forEach(b => { const k = b.dataset.tool || b.dataset.act; const i = b.querySelector('i'); if (!i) return; let svg = k === 'mini' ? `<img src="${LOGO_PNG}" alt="" style="width:24px;height:24px;border-radius:50%;display:block">` : k === 'pen' ? ICONS2.pen(ST.pen.type, A.color()) : k === 'edit' ? ICONS2.I[barEditing ? 'editOpen' : 'edit'] : k === 'fold' ? ICONS2.I[ST.ui.folded ? 'unfold' : 'fold'] : (ICONS2.I[k] || U.ICON[k] || ''); if (i._svg !== svg) { i.innerHTML = svg; i._svg = svg; } b.setAttribute('aria-label', b.title); });
+    $$('#topbar .tb').forEach(b => { const k = b.dataset.tool || b.dataset.act; const i = b.querySelector('i'); if (!i) return; let svg = k === 'mini' ? `<img src="${LOGO_PNG}" alt="" style="width:24px;height:24px;border-radius:50%;display:block">` : k === 'pen' ? ICONS2.pen(ST.pen.type, A.color()) : k === 'edit' ? ICONS2.I[barEditing ? 'editOpen' : 'edit'] : k === 'fold' ? ICONS2.I[ST.ui.folded ? 'unfold' : 'fold'] : (ICONS2.I[k] || U.ICON[k] || ''); if (i._svg !== svg) { i.innerHTML = svg; i._svg = svg; } if (b.title) { b.dataset.tip = b.title; b.removeAttribute('title'); } b.setAttribute('aria-label', b.dataset.tip || ''); });
     const pb = $('#topbar [data-tool=pen]'); if (pb && !pb.querySelector('.pmark')) pb.appendChild(U.el('b', { class: 'pmark' }));
     const bb = $('#bBg'); if (bb) bb.style.setProperty('--bgc', A.page().bg.type === 'transparent' ? '#e5e7eb' : A.page().bg.color);
   }
@@ -594,26 +594,30 @@
     return { L, T, R, B, w: Math.max(100, R - L), h: Math.max(100, B - T) };
   }
   // qayçı: kəsilən hissə dərhal ekranın sol yuxarı küncünə qoyulur, sonra istədiyiniz yerə sürüşdürə bilərsiniz
+  // şəffaf ekranda kəsiləndə: arxadakı ekranın həmin hissəsi + lövhədəki yazılar birlikdə götürülür
+  async function captureCut(r) {
+    const s0 = A.toScreen(r.x, r.y), s1 = A.toScreen(r.x + r.w, r.y + r.h);
+    const box = { x: Math.round(s0[0]), y: Math.round(s0[1]), width: Math.round(s1[0] - s0[0]), height: Math.round(s1[1] - s0[1]) };
+    const bytes = await window.dlNative.captureRect(box); if (!bytes || !bytes.length) return null;
+    const shot = await U.loadImg(URL.createObjectURL(new Blob([bytes], { type: 'image/png' })));
+    const c = document.createElement('canvas'); c.width = shot.width; c.height = shot.height; const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(shot, 0, 0);
+    A.drawScene(g, A.page(), r, c.width / r.w, { bg: false });
+    return c;
+  }
+  // qayçı: kəsilən hissə heç nə soruşmadan dərhal ekranın sol yuxarı küncünə qoyulur və seçilir
   async function cutPopup(r) {
-    A.setOverlay(null);
-    const c = await renderRegion(r, true); const id = await A.storeImage(await U.canvasBlob(c));
+    A.setOverlay(null); A.render();
+    let c = null;
+    if (A.transparentWindow && window.dlNative && window.dlNative.captureRect) { try { await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res))); c = await captureCut(r); } catch (e) { console.warn(e); } }
+    if (!c) c = await renderRegion(r, true);
+    const id = await A.storeImage(await U.canvasBlob(c));
     const z = A.page().cam.z, fa = freeArea();
     let w = r.w, h = r.h; const maxW = fa.w * 0.6 / z, maxH = fa.h * 0.7 / z; const k = Math.min(1, maxW / w, maxH / h); w *= k; h *= k;
     const tl = A.toWorld(fa.L + 8, fa.T + 8);
     const o = A.addObj({ type: 'image', x: tl[0], y: tl[1], w, h, img: id, border: true, cut: true });
-    setTool('select', { noThrough: true }); SEL.clear(); SEL.add(o.id); onSel(); A.render();
-    const s = A.toScreen(o.x + o.w, o.y + o.h), v = A.view();
-    const pop = U.el('div', { class: 'cut-pop panel' }, `<span class="cap" style="align-self:center">Kəsildi. Sürüşdürüb istədiyiniz yerə qoyun.</span><button class="btn" data-c="bank">Test bankına da at</button><button class="btn" data-c="del">Sil</button>`);
-    pop.style.left = U.clamp(s[0] - 120, 8, v.w - 420) + 'px'; pop.style.top = U.clamp(s[1] + 8, 60, v.h - 70) + 'px';
-    document.getElementById('app').appendChild(pop);
-    setTimeout(() => pop.remove(), 7000);
-    pop.onclick = async e => {
-      const b = e.target.closest('button'); if (!b) return; const kk = b.dataset.c; pop.remove();
-      if (kk === 'del') { A.removeIds(new Set([o.id])); SEL.clear(); onSel(); A.commit(); A.changed(); }
-      if (kk === 'bank') { const c2 = await renderRegion(r, true); await BANK.add(c2); toast('Sual test bankına əlavə olundu'); }
-    };
+    setTool('select', { noThrough: true }); SEL.clear(); SEL.add(o.id); onSel(); A.changed();
   }
-
   // köməkçi ağ vərəq: açıq PDF səhifəsinin yanına qoyulur, ikisi birlikdə ekrana sığdırılır
   let sheetImg = null;
   async function addSheet() {
@@ -789,7 +793,7 @@
         if (o.kind === 'globe') h += `<div class="row">${chip('gl:grid', 'Dərəcə toru', o.p.grid)}${chip('gl:lines', 'Ekvator, tropiklər', o.p.lines)}${chip('gl:spin', 'Özü fırlansın', o.p.spin)}</div><div class="cap">Qlobusu barmaqla istənilən tərəfə fırladın.</div>`;
       }
       if (o.type === 'person') h += `<div class="row">${chip('photo', o.photo ? 'Şəkli dəyiş' : 'Şəkil əlavə et')}</div><label class="rng">Ad <input type="text" data-k="name" value="${U.esc(o.name)}"></label><label class="rng">İllər <input type="text" data-k="years" value="${U.esc(o.years)}"></label><textarea data-k="works" rows="3">${U.esc(o.works)}</textarea>`;
-      if (o.type === 'image') h += `<div class="row">${chip('split', 'Testlərə avtomatik böl')}${chip('tobank', 'Bütöv test bankına')}${chip('t:border', 'Çərçivə', o.border)}</div>`;
+      if (o.type === 'image') h += `<div class="row">${chip('split', 'Testlərə avtomatik böl')}${chip('tobank', 'Test bankına göndər')}${chip('t:border', 'Çərçivə', o.border)}</div>`;
       if (o.type === 'ptable') h += '<div class="cap">Elementə yenidən toxunun: haqqında məlumat açılacaq.</div>';
     }
     h += `<div class="row">${chip('dup', U.ICON.copy + 'Təkrarla')}${chip('front', U.ICON.front + 'Önə')}${chip('back', 'Arxaya')}${chip('lock', '🔒 Kilidlə'.replace('🔒 ', ''))}${chip('del', U.ICON.trash + 'Sil')}</div>`;

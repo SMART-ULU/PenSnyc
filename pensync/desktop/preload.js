@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('dlNative', {
   getBounds: () => ipcRenderer.invoke('desk:getBounds'),
   setBounds: b => ipcRenderer.invoke('desk:setBounds', b && { x: b.x, y: b.y, width: b.width, height: b.height }),
   getAllDisplays: () => ipcRenderer.invoke('desk:getAllDisplays'),
+  captureRect: r => ipcRenderer.invoke('desk:capture', r && { x: +r.x, y: +r.y, width: +r.width, height: +r.height }),
   registerShortcut: acc => ipcRenderer.invoke('desk:registerShortcut', String(acc)),
   onShortcut: fn => { ipcRenderer.on('desk:shortcut', (_e, acc) => fn(acc)); },
   onFlush: fn => { ipcRenderer.on('app:flush', async () => { try { await fn(); } catch (e) { } ipcRenderer.send('app:flushed'); }); },

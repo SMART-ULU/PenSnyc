@@ -1,5 +1,10 @@
 # PenSync — dəyişikliklər
 
+## 10.4.1 (23 dekabr 2026)
+- Qayçı şəffaf ekranda da işləyir: arxadakı proqramda (məsələn, PDF oxuyucuda) açıq testi kəsəndə testin özü götürülür, boş səhifə çıxmır. Üzərindəki yazılar da birlikdə götürülür.
+- Kəsən kimi hissə heç nə soruşmadan sol yuxarı küncə çıxır. Test bankına göndərmək istəsəniz, hissəni seçin və yanındakı «Test bankına göndər» düyməsini basın.
+- Paneldə düymələrin altında çıxan izah yazıları və alət seçəndə çıxan izah sətirləri götürüldü.
+
 ## 10.4.0 (22 dekabr 2026)
 - «Şəffaf» düyməsi: bir basışla ekran şəffaf olur, yenə basanda əvvəlki vəziyyətə qayıdır. Arada heç bir pəncərə çıxmır.
 - Ox (Seç) həmişə paneldə görünür. Şəffaf ekranda oxu basanda siçan ekrandakı proqramlarla işləyir, panel də işləyir.
