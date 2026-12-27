@@ -1,5 +1,15 @@
 # PenSync — dəyişikliklər
 
+## 10.6.0 (27 dekabr 2026)
+- Qələmlər artıq bir-birindən aydın fərqlənir:
+  - Qələm: təmiz xətt, basqıya görə yüngülcə qalınlaşıb incəlir.
+  - Fırça: basdıqca qalınlaşır, yüngül toxunanda incəlir, başı və sonu sivri, mürəkkəb kimi.
+  - Marker: enli, bir az şəffaf, düz kənarlı.
+  - Karandaş: dənəli, açıq, kağız üzərində qrafit kimi.
+  - Hüsnü-xət: maili ucluq.
+  - Vurğulayıcı: şəffaf, düz uclu, altındakı yazı görünür.
+- Siçanla yazanda qalınlıq sürətə görə dəyişir: tez çəkəndə incə, yavaş çəkəndə qalın.
+
 ## 10.5.0 (27 dekabr 2026)
 - Qayçı (Windows): basan kimi PenSync bir anlıq gizlənir və kompüterin ekranı tam görünür: açıq PDF, Word, Excel, şəkil, nə varsa. Testi işarələyən kimi lövhənin sol yuxarı küncünə gəlir. Esc ləğv edir, «Lövhədən kəs» isə lövhədəki hissəni kəsir.
 - Növbəti testi kəsəndə əvvəlki test, onun vərəqi və bütün qeydləri ayrıca səhifədə saxlanır (aşağıdakı səhifələrdə görünür, arxivə də düşür). Yeni test təmiz halda, yanında heç nə olmadan sol yuxarıda açılır.

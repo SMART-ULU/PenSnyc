@@ -10,7 +10,7 @@ var APP = (function () {
   const newPage = () => ({ id: U.uid(), bg: defBg(), objs: [], cam: { x: 0, y: 0, z: 1 }, undo: [], redo: [] });
   const ST = A.ST = {
     pages: [newPage()], cur: 0, tool: 'pen',
-    pen: { type: 'pen', colors: ['#1b1d22', '#e11d48', '#2563eb', '#16a34a'], ci: 0, size: { pen: 3, marker: 8, brush: 10, pencil: 2, callig: 10, hl: 18 } },
+    pen: { type: 'pen', colors: ['#1b1d22', '#e11d48', '#2563eb', '#16a34a'], ci: 0, size: { pen: 3, marker: 10, brush: 9, pencil: 2.5, callig: 10, hl: 22 } },
     eraser: { mode: 'part', size: 26 }, magic: { size: 6, sec: 4, together: true }, ui: { dock: 'top', x: null, y: null, color: null, folded: false }, shape: 'rect', textSize: 28, auto: false, stylusOnly: false, laserColor: '#ff1744'
   };
   A.page = () => ST.pages[ST.cur];
@@ -117,23 +117,70 @@ var APP = (function () {
     for (let i = 1; i < pts.length - 1; i++) { const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2; c.quadraticCurveTo(pts[i][0], pts[i][1], mx, my); }
     const l = pts[pts.length - 1]; c.lineTo(l[0], l[1]);
   }
+  /* Qələm növləri (Samsung qeydlərindəki kimi hərəsi öz izini verir):
+     qələm: basqıya görə bir az qalınlaşıb incələn təmiz xətt; fırça: güclü qalın-incə, ucları sivri, mürəkkəb kimi;
+     marker: enli, yarımşəffaf, düz kənarlı; karandaş: dənəli, açıq, kağız üzərində kimi;
+     hüsnü-xət: maili ucluq; vurğulayıcı: şəffaf, düz uclu, altındakı yazı görünür. */
+  function widths(p, base, lo, hi, taper, smooth) {
+    const n = p.length, w = new Array(n);
+    for (let i = 0; i < n; i++) { let s = 0, k = 0; for (let j = Math.max(0, i - smooth); j <= Math.min(n - 1, i + smooth); j++) { s += (p[j][2] || 0.5); k++; } w[i] = base * (lo + (hi - lo) * (s / k)); }
+    if (taper > 0 && n > 3) { const t = Math.min(taper, Math.floor(n / 3)); for (let i = 0; i < n; i++) { const f = Math.min(1, (i + 1) / (t + 1), (n - i) / (t + 1)); w[i] *= 0.25 + 0.75 * Math.sqrt(f); } }
+    return w;
+  }
+  function ribbon(c, p, w) {
+    const n = p.length;
+    if (n === 1) { c.beginPath(); c.arc(p[0][0], p[0][1], w[0] / 2, 0, TAU); c.fill(); return; }
+    const L = [], R = [];
+    for (let i = 0; i < n; i++) {
+      const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)]; let dx = b[0] - a[0], dy = b[1] - a[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+      const h = w[i] / 2; L.push([p[i][0] - dy * h, p[i][1] + dx * h]); R.push([p[i][0] + dy * h, p[i][1] - dx * h]);
+    }
+    c.beginPath(); c.moveTo(L[0][0], L[0][1]);
+    for (let i = 1; i < n - 1; i++) c.quadraticCurveTo(L[i][0], L[i][1], (L[i][0] + L[i + 1][0]) / 2, (L[i][1] + L[i + 1][1]) / 2);
+    c.lineTo(L[n - 1][0], L[n - 1][1]); c.lineTo(R[n - 1][0], R[n - 1][1]);
+    for (let i = n - 2; i > 0; i--) c.quadraticCurveTo(R[i][0], R[i][1], (R[i][0] + R[i - 1][0]) / 2, (R[i][1] + R[i - 1][1]) / 2);
+    c.lineTo(R[0][0], R[0][1]); c.closePath(); c.fill();
+    c.beginPath(); c.arc(p[0][0], p[0][1], w[0] / 2, 0, TAU); c.arc(p[n - 1][0], p[n - 1][1], w[n - 1] / 2, 0, TAU); c.fill();
+  }
+  const GRAIN = new Map();
+  function grain(c, color) {
+    let pat = GRAIN.get(color); if (pat) return pat;
+    const g = document.createElement('canvas'); g.width = g.height = 48; const x = g.getContext('2d'); x.fillStyle = color;
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 900; i++) { x.globalAlpha = 0.25 + rnd() * 0.75; x.fillRect(Math.floor(rnd() * 48), Math.floor(rnd() * 48), 1, 1 + (rnd() < 0.3 ? 1 : 0)); }
+    pat = c.createPattern(g, 'repeat'); GRAIN.set(color, pat); return pat;
+  }
   function drawStroke(c, o) {
-    const p = o.pts; c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = c.fillStyle = o.color;
+    const p = o.pts; if (!p.length) return; c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = c.fillStyle = o.color;
     switch (o.tool) {
-      case 'marker': c.globalAlpha = 0.92; c.lineWidth = o.size; strokePath(c, p); c.stroke(); break;
-      case 'hl': c.globalAlpha = 0.38; c.lineCap = 'butt'; c.lineWidth = o.size; strokePath(c, p); c.stroke(); break;
-      case 'brush':
-        for (let i = 1; i < p.length; i++) { const pr = p[i][2] || 0.5; c.lineWidth = o.size * (0.25 + 1.4 * pr); c.beginPath(); c.moveTo(p[i - 1][0], p[i - 1][1]); c.lineTo(p[i][0], p[i][1]); c.stroke(); }
-        if (p.length === 1) { c.beginPath(); c.arc(p[0][0], p[0][1], o.size / 2, 0, TAU); c.fill(); }
-        break;
-      case 'pencil': c.globalAlpha = 0.78; c.lineWidth = o.size; strokePath(c, p); c.stroke(); c.globalAlpha = 0.22; c.lineWidth = o.size * 0.5;
-        c.save(); c.translate(o.size * 0.35, o.size * 0.3); strokePath(c, p); c.stroke(); c.restore(); c.save(); c.translate(-o.size * 0.3, -o.size * 0.25); strokePath(c, p); c.stroke(); c.restore(); break;
-      case 'callig': {
-        const nx = Math.cos(-Math.PI / 4) * o.size / 2, ny = Math.sin(-Math.PI / 4) * o.size / 2;
-        for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i]; c.beginPath(); c.moveTo(a[0] + nx, a[1] + ny); c.lineTo(b[0] + nx, b[1] + ny); c.lineTo(b[0] - nx, b[1] - ny); c.lineTo(a[0] - nx, a[1] - ny); c.closePath(); c.fill(); c.lineWidth = 0.8; c.stroke(); }
+      case 'marker': {
+        // keçə uclu marker: enli, bir az şəffaf, kənarları düz
+        c.globalAlpha = 0.72; c.lineCap = 'square'; c.lineJoin = 'bevel'; c.lineWidth = o.size; strokePath(c, p); c.stroke(); break;
+      }
+      case 'hl': {
+        c.globalAlpha = 0.33; c.globalCompositeOperation = 'multiply'; c.lineCap = 'butt'; c.lineJoin = 'bevel'; c.lineWidth = o.size; strokePath(c, p); c.stroke(); break;
+      }
+      case 'brush': {
+        // fırça: basqıya görə çox qalınlaşıb incəlir, başı və sonu sivri
+        ribbon(c, p, widths(p, o.size, 0.1, 1.9, 8, 2)); break;
+      }
+      case 'pencil': {
+        // karandaş: dənəli, açıq, qrafit kimi
+        c.lineWidth = Math.max(o.size * 1.1, 1.2); c.globalAlpha = 0.55; strokePath(c, p); c.stroke();
+        c.globalAlpha = 0.9; c.strokeStyle = grain(c, o.color); c.lineWidth = Math.max(o.size * 1.6, 1.6); strokePath(c, p); c.stroke();
         break;
       }
-      default: c.lineWidth = o.size; strokePath(c, p); c.stroke();
+      case 'callig': {
+        const nx = Math.cos(-Math.PI / 4) * o.size / 2, ny = Math.sin(-Math.PI / 4) * o.size / 2;
+        c.lineWidth = 0.8;
+        for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i]; c.beginPath(); c.moveTo(a[0] + nx, a[1] + ny); c.lineTo(b[0] + nx, b[1] + ny); c.lineTo(b[0] - nx, b[1] - ny); c.lineTo(a[0] - nx, a[1] - ny); c.closePath(); c.fill(); c.stroke(); }
+        if (p.length === 1) { c.beginPath(); c.moveTo(p[0][0] + nx, p[0][1] + ny); c.lineTo(p[0][0] - nx, p[0][1] - ny); c.lineWidth = 2; c.stroke(); }
+        break;
+      }
+      default: {
+        // qələm: təmiz, basqıya görə yüngülcə dəyişən xətt, ucları azca incə
+        ribbon(c, p, widths(p, o.size, 0.75, 1.2, 2, 2));
+      }
     }
     c.restore();
   }
