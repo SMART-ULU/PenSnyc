@@ -388,6 +388,7 @@ var APP = (function () {
     }
     if (live) { try { A.drawObj(ctx, live, cam.z, now); } catch (e) { } }
     if (overlay) overlay(ctx, cam.z);
+    if (A.onFrameScreen) { ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); try { A.onFrameScreen(ctx); } catch (e) { } ctx.restore(); }
     // lazer
     const tnow = performance.now(); while (LASER.length && tnow - LASER[0][2] > 1100) LASER.shift();
     if (LASER.length) {

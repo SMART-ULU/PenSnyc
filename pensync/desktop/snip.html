@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="az"><head><meta charset="utf-8"><title>PenSync qayçı</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#000;cursor:crosshair;user-select:none;font:600 14px system-ui,sans-serif}
+#shot{position:fixed;inset:0;width:100%;height:100%;object-fit:fill}
+#cv{position:fixed;inset:0}
+#bar{position:fixed;top:14px;left:50%;transform:translateX(-50%);display:flex;gap:8px;padding:6px;border-radius:12px;background:rgba(20,24,32,.88);box-shadow:0 6px 20px rgba(0,0,0,.35);cursor:default}
+#bar button{height:34px;padding:0 14px;border:0;border-radius:9px;background:#2b3240;color:#fff;font:inherit;cursor:pointer}
+#bar button:hover{background:#3a4354}
+</style></head>
+<body>
+<img id="shot" alt="">
+<canvas id="cv"></canvas>
+<div id="bar"><button id="board">Lövhədən kəs</button><button id="cancel">Ləğv (Esc)</button></div>
+<script>
+(() => {
+  const cv = document.getElementById('cv'), g = cv.getContext('2d'), shot = document.getElementById('shot');
+  let a = null, b = null;
+  const size = () => { cv.width = innerWidth; cv.height = innerHeight; draw(); };
+  function draw() {
+    g.clearRect(0, 0, cv.width, cv.height); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, cv.width, cv.height);
+    if (a && b) {
+      const x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]), w = Math.abs(b[0] - a[0]), h = Math.abs(b[1] - a[1]);
+      g.clearRect(x, y, w, h); g.strokeStyle = '#ff5a1f'; g.lineWidth = 2; g.setLineDash([8, 6]); g.strokeRect(x + 1, y + 1, w - 2, h - 2); g.setLineDash([]);
+    }
+  }
+  window.snip.onImage(url => { shot.src = url; });
+  addEventListener('resize', size); size();
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); a = [e.clientX, e.clientY]; b = a.slice(); draw(); });
+  cv.addEventListener('pointermove', e => { if (!a) return; b = [e.clientX, e.clientY]; draw(); });
+  cv.addEventListener('pointerup', () => {
+    if (!a) return; const x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]), w = Math.abs(b[0] - a[0]), h = Math.abs(b[1] - a[1]); a = b = null;
+    if (w < 8 || h < 8) { draw(); return; }
+    window.snip.done({ x, y, width: w, height: h, vw: innerWidth, vh: innerHeight });
+  });
+  document.getElementById('cancel').onclick = () => window.snip.done(null);
+  document.getElementById('board').onclick = () => window.snip.done({ board: true });
+  addEventListener('keydown', e => { if (e.key === 'Escape') window.snip.done(null); });
+  addEventListener('contextmenu', e => { e.preventDefault(); window.snip.done(null); });
+})();
+</script>
+</body></html>

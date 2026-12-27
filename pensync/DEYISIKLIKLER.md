@@ -1,5 +1,12 @@
 # PenSync — dəyişikliklər
 
+## 10.5.0 (27 dekabr 2026)
+- Qayçı (Windows): basan kimi PenSync bir anlıq gizlənir və kompüterin ekranı tam görünür: açıq PDF, Word, Excel, şəkil, nə varsa. Testi işarələyən kimi lövhənin sol yuxarı küncünə gəlir. Esc ləğv edir, «Lövhədən kəs» isə lövhədəki hissəni kəsir.
+- Növbəti testi kəsəndə əvvəlki test, onun vərəqi və bütün qeydləri ayrıca səhifədə saxlanır (aşağıdakı səhifələrdə görünür, arxivə də düşür). Yeni test təmiz halda, yanında heç nə olmadan sol yuxarıda açılır.
+- Vərəq və kəsilən test: yuxarıdakı «Daşı» tutacağı ilə yerini dəyişmək, aşağı künclərdən tutub böyütmək olur. Bu, qələm seçili olanda da işləyir. Vərəqi daşıyanda üstündəki qeydlər də onunla gedir.
+- «Vərəq» düyməsi testin yanında, kameranı tərpətmədən ağ vərəq açır.
+- Şəffaf ekranda da aşağıdakı səhifələr zolağı görünür.
+
 ## 10.4.1 (23 dekabr 2026)
 - Qayçı şəffaf ekranda da işləyir: arxadakı proqramda (məsələn, PDF oxuyucuda) açıq testi kəsəndə testin özü götürülür, boş səhifə çıxmır. Üzərindəki yazılar da birlikdə götürülür.
 - Kəsən kimi hissə heç nə soruşmadan sol yuxarı küncə çıxır. Test bankına göndərmək istəsəniz, hissəni seçin və yanındakı «Test bankına göndər» düyməsini basın.

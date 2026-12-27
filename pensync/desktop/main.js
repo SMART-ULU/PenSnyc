@@ -131,6 +131,42 @@ ipcMain.handle('desk:capture', async (e, r) => {
   } catch (err) { return null; }
   finally { if (!w.isDestroyed()) w.setOpacity(1); }
 });
+// Qayçı: PenSync bir anlıq gizlənir, kompüterin ekranının şəkli tam ekranda göstərilir, müəllim testi işarələyir
+ipcMain.handle('desk:snip', async e => {
+  const w = sender(e); if (!w) return null;
+  const d = screen.getDisplayMatching(w.getBounds()), sf = d.scaleFactor || 1;
+  let img = null;
+  w.setOpacity(0);
+  try {
+    await new Promise(res => setTimeout(res, 200));
+    const srcs = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(d.size.width * sf), height: Math.round(d.size.height * sf) } });
+    const src = srcs.find(x => String(x.display_id) === String(d.id)) || srcs[0]; img = src ? src.thumbnail : null;
+  } catch (err) { img = null; }
+  if (!img || img.isEmpty()) { w.setOpacity(1); return null; }
+  const r = await new Promise(res => {
+    const sw = new BrowserWindow({
+      x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height, frame: false, resizable: false, movable: false,
+      minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, show: false, backgroundColor: '#000000',
+      webPreferences: { preload: path.join(__dirname, 'snip-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    });
+    sw.setAlwaysOnTop(true, 'screen-saver'); sw.setMenu(null);
+    let done = false;
+    const fin = v => { if (done) return; done = true; ipcMain.removeListener('snip:result', onRes); if (!sw.isDestroyed()) sw.destroy(); res(v); };
+    const onRes = (ev, v) => { if (ev.sender === sw.webContents) fin(v); };
+    ipcMain.on('snip:result', onRes);
+    sw.on('closed', () => fin(null));
+    sw.webContents.once('did-finish-load', () => { sw.webContents.send('snip:image', img.toDataURL()); sw.show(); sw.focus(); });
+    sw.loadFile(path.join(__dirname, 'snip.html'));
+  });
+  if (!w.isDestroyed()) { w.setOpacity(1); w.focus(); }
+  if (!r) return null;
+  if (r.board) return { board: true };
+  const size = img.getSize(), kx = size.width / (r.vw || d.bounds.width), ky = size.height / (r.vh || d.bounds.height);
+  const x = Math.max(0, Math.round(r.x * kx)), y = Math.max(0, Math.round(r.y * ky));
+  const width = Math.min(size.width - x, Math.round(r.width * kx)), height = Math.min(size.height - y, Math.round(r.height * ky));
+  if (width < 2 || height < 2) return null;
+  return { png: img.crop({ x, y, width, height }).toPNG(), cssW: r.width, cssH: r.height };
+});
 ipcMain.handle('desk:getAllDisplays', () => screen.getAllDisplays().map(d => ({ id: d.id, bounds: d.bounds, workArea: d.workArea, scaleFactor: d.scaleFactor })));
 ipcMain.handle('desk:registerShortcut', (e, acc) => {
   const wc = e.sender;

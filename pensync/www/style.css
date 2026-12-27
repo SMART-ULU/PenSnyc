@@ -155,7 +155,7 @@ body.dock-right #props,body.dock-right #timer{right:auto;left:8px}
 .fly .sizes button{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--pan2);display:grid;place-items:center;cursor:pointer}
 .fly .sizes button.on{border-color:var(--acc)}
 .fly .sizes b{display:block;border-radius:50%;background:var(--ink)}
-body.transparent #pages,body.transparent #zoomLbl{display:none!important}
+body.transparent #zoomLbl{display:none!important}
 #bubble{position:fixed;z-index:40;width:58px;height:58px;border-radius:50%;border:0;padding:0;background:transparent;box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer;touch-action:none}
 #bubble svg{width:58px;height:58px;display:block}
 #topbar .tb.locked i{opacity:.4}

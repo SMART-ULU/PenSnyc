@@ -26,6 +26,8 @@
     "files": [
       "main.js",
       "preload.js",
+      "snip.html",
+      "snip-preload.js",
       "package.json",
       "www/**/*"
     ],

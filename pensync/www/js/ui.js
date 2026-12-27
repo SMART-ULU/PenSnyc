@@ -69,6 +69,7 @@
     // şəffaf ekranda: ox (Seç) seçiləndə siçan arxadakı proqramlara keçir, başqa alət seçiləndə yenə lövhəyə yazılır
     if (A.transparentWindow && A.setThrough && !(opts && opts.noThrough)) { if (t === 'select') { if (!A.isThrough()) A.setThrough(true); } else if (A.isThrough()) A.setThrough(false); }
     if (LIC.locked(t)) { lockedDialog(t); return; }
+    if (t === 'scissors' && !(opts && opts.board) && window.dlNative && window.dlNative.snip) { snipFlow(); return; }
     ST.tool = t; if (t !== 'select') { SEL.clear(); onSel(); }
     const bgb = document.getElementById('bBg'); if (bgb) bgb.classList.remove('on');
     if (through && t !== 'hand' && t !== 'select') setThrough(false);
@@ -401,6 +402,52 @@
   const ptrs = new Map(); let act = null, pinch = null, space = false, sawPen = false;
   const W = e => { const r = cv.getBoundingClientRect(); return A.toWorld(e.clientX - r.left, e.clientY - r.top); };
   const S = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  /* vərəq və kəsilən test: üstündəki tutacaqla yerini dəyiş, küncündən böyüt (istənilən alətlə işləyir) */
+  const HS = 22;
+  const handleObjs = () => A.page().objs.filter(o => (o.sheet || o.cut) && !o._hidden);
+  function handleRects(o) {
+    const a = A.toScreen(o.x, o.y), b = A.toScreen(o.x + o.w, o.y + o.h);
+    const ty = a[1] - 28 >= 0 ? a[1] - 28 : a[1] + 2;
+    return { move: { x: a[0], y: ty, w: 78, h: 26 }, br: { x: b[0] - HS, y: b[1] - HS, w: HS, h: HS }, bl: { x: a[0], y: b[1] - HS, w: HS, h: HS }, a, b };
+  }
+  const inR = (p, r) => p[0] >= r.x && p[0] <= r.x + r.w && p[1] >= r.y && p[1] <= r.y + r.h;
+  function hitGrab(sp) {
+    const list = handleObjs();
+    for (let i = list.length - 1; i >= 0; i--) { const o = list[i], r = handleRects(o); for (const k of ['move', 'br', 'bl']) if (inR(sp, r[k])) return { o, kind: k }; }
+    return null;
+  }
+  const centerIn = (b, r) => { const cx = b.x + b.w / 2, cy = b.y + b.h / 2; return cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h; };
+  function grabAct(h, p0) {
+    const o = h.o, b0 = { x: o.x, y: o.y, w: o.w, h: o.h }, z = A.page().cam.z, min = 80 / z, ratio = b0.h / b0.w;
+    const attached = h.kind === 'move' ? A.page().objs.filter(x => x !== o && !x.sheet && !x.cut && !(x.type === 'image' && x.pdf) && centerIn(A.bounds(x), b0)) : [];
+    return {
+      move: (ev, q) => {
+        const dx = q[0] - p0[0], dy = q[1] - p0[1];
+        if (h.kind === 'move') { const mx = b0.x + dx - o.x, my = b0.y + dy - o.y; A.moveObj(o, mx, my); attached.forEach(a => A.moveObj(a, mx, my)); }
+        else {
+          let nw = Math.max(min, h.kind === 'br' ? b0.w + dx : b0.w - dx);
+          o.w = nw; o.h = o.cut ? nw * ratio : Math.max(min, b0.h + dy);
+          o.x = h.kind === 'bl' ? b0.x + b0.w - nw : b0.x;
+        }
+        A.render();
+      },
+      up: () => { A.commit(); A.changed(); },
+      cancel: () => { Object.assign(o, b0); A.render(); },
+    };
+  }
+  A.onFrameScreen = c => {
+    if (window.REC && REC.active()) return;
+    for (const o of handleObjs()) {
+      const r = handleRects(o);
+      c.save(); c.fillStyle = o.sheet ? 'rgba(37,99,235,.92)' : 'rgba(255,90,31,.92)';
+      c.beginPath(); if (c.roundRect) c.roundRect(r.move.x, r.move.y, r.move.w, r.move.h, 7); else c.rect(r.move.x, r.move.y, r.move.w, r.move.h); c.fill();
+      c.fillStyle = '#fff'; c.font = '600 12px Manrope, system-ui, sans-serif'; c.textBaseline = 'middle';
+      c.fillText('✥ Daşı', r.move.x + 10, r.move.y + r.move.h / 2 + 1);
+      for (const k of ['br', 'bl']) { const q = r[k]; c.fillStyle = 'rgba(255,255,255,.95)'; c.strokeStyle = o.sheet ? '#2563eb' : '#ff5a1f'; c.lineWidth = 2; c.fillRect(q.x + 3, q.y + 3, q.w - 6, q.h - 6); c.strokeRect(q.x + 3, q.y + 3, q.w - 6, q.h - 6); }
+      c.restore();
+    }
+  };
+  let handleHover = false;
   cv.addEventListener('pointerdown', e => {
     if (e.pointerType === 'pen') sawPen = true;
     cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { s: S(e), type: e.pointerType });
@@ -411,6 +458,7 @@
     const touchPan = ST.stylusOnly && sawPen && e.pointerType === 'touch' && !['select', 'hand'].includes(ST.tool);
     if (e.button === 1 || space || ST.tool === 'hand' || touchPan) { act = panAct(e); return; }
     if (e.button === 2) return;
+    { const hh = hitGrab(S(e)); if (hh) { act = grabAct(hh, p); return; } }
     act = (TOOLS[ST.tool] || TOOLS.select)(e, p, z);
   });
   cv.addEventListener('pointermove', e => {
@@ -418,6 +466,7 @@
     if (pinch) { movePinch(); return; }
     if (ST.tool === 'laser' && e.pointerType !== 'touch' && !act) { const p = W(e); A.laser(p[0], p[1]); }
     if (ST.tool === 'eraser' && !act) { const p = W(e), r = ST.eraser.size / 2 / A.page().cam.z; A.setOverlay((c, z) => { c.strokeStyle = '#ff5a1f'; c.lineWidth = 1.5 / z; c.beginPath(); c.arc(p[0], p[1], ST.eraser.mode === 'lasso' ? 4 / z : r, 0, Math.PI * 2); c.stroke(); }); }
+    if (!act && e.pointerType !== 'touch') { const hh = hitGrab(S(e)); if (hh) { cv.style.cursor = hh.kind === 'move' ? 'move' : (hh.kind === 'br' ? 'nwse-resize' : 'nesw-resize'); handleHover = true; } else if (handleHover) { handleHover = false; updateCursor(); } }
     if (!act || !act.move) return;
     const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
     if (evs && evs.length > 1 && act.fine) for (const ce of evs) act.move(ce, W(ce)); else act.move(e, W(e));
@@ -611,17 +660,65 @@
     let c = null;
     if (A.transparentWindow && window.dlNative && window.dlNative.captureRect) { try { await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res))); c = await captureCut(r); } catch (e) { console.warn(e); } }
     if (!c) c = await renderRegion(r, true);
-    const id = await A.storeImage(await U.canvasBlob(c));
+    await placeCut(await U.canvasBlob(c), r.w, r.h);
+  }
+  // kəsilən test: əvvəlki test səhifəsi ilə saxlanır, yenisi təmiz halda sol yuxarı küncə qoyulur
+  async function placeCut(blob, w, h) {
+    const id = await A.storeImage(blob);
+    keepPrevious();
     const z = A.page().cam.z, fa = freeArea();
-    let w = r.w, h = r.h; const maxW = fa.w * 0.6 / z, maxH = fa.h * 0.7 / z; const k = Math.min(1, maxW / w, maxH / h); w *= k; h *= k;
-    const tl = A.toWorld(fa.L + 8, fa.T + 8);
-    const o = A.addObj({ type: 'image', x: tl[0], y: tl[1], w, h, img: id, border: true, cut: true });
-    setTool('select', { noThrough: true }); SEL.clear(); SEL.add(o.id); onSel(); A.changed();
+    const maxW = fa.w * 0.6 / z, maxH = fa.h * 0.7 / z; const k = Math.min(1, maxW / w, maxH / h); w *= k; h *= k;
+    const tl = A.toWorld(fa.L + 8, fa.T + 34);
+    A.addObj({ type: 'image', x: tl[0], y: tl[1], w, h, img: id, border: true, cut: true });
+    SEL.clear(); onSel(); setTool('pen'); A.changed();
+  }
+  // Windows: qayçı basılan kimi kompüterin ekranı görünür, test oradan işarələnib kəsilir
+  let snipping = false;
+  async function snipFlow() {
+    if (snipping) return; snipping = true;
+    try {
+      if (editing) editing.finish();
+      await A.save();
+      const r = await window.dlNative.snip();
+      if (!r) return;
+      if (r.board) { setTool('scissors', { board: true }); return; }
+      const z = A.page().cam.z;
+      await placeCut(new Blob([r.png], { type: 'image/png' }), r.cssW / z, r.cssH / z);
+    } catch (e) { console.warn(e); toast('Ekrandan kəsmək alınmadı: ' + (e.message || e), 5000); }
+    finally { snipping = false; }
+  }
+  // əvvəlki kəsilən test, onun vərəqi və üzərindəki qeydlər silinmir: ayrıca səhifəyə köçürülür
+  function keepPrevious() {
+    const pg = A.page(), olds = pg.objs.filter(o => o.cut || o.sheet); if (!olds.length) return false;
+    const grp = new Set(olds.map(o => o.id)), boxes = olds.map(o => A.bounds(o));
+    for (const o of pg.objs) if (!grp.has(o.id) && !(o.type === 'image' && o.pdf) && boxes.some(bx => centerIn(A.bounds(o), bx))) grp.add(o.id);
+    const np = A.newPage(); np.bg = JSON.parse(JSON.stringify(pg.bg)); np.cam = Object.assign({}, pg.cam);
+    np.objs = pg.objs.filter(o => grp.has(o.id)); pg.objs = pg.objs.filter(o => !grp.has(o.id)); np._last = JSON.stringify(np.objs);
+    ST.pages.splice(ST.cur, 0, np); ST.cur += 1; SEL.clear(); onSel(); A.commit(); renderPages();
+    setTimeout(() => A.onThumb(ST.cur - 1), 100);
+    toast(`Əvvəlki test vərəqi və qeydləri ilə ${ST.cur}-ci səhifədə saxlandı`, 3500);
+    return olds.some(o => o.sheet);
   }
   // köməkçi ağ vərəq: açıq PDF səhifəsinin yanına qoyulur, ikisi birlikdə ekrana sığdırılır
   let sheetImg = null;
+  async function sheetImgId() {
+    if (!sheetImg) { const c = document.createElement('canvas'); c.width = 20; c.height = 28; const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 20, 28); sheetImg = await A.storeImage(await U.canvasBlob(c)); }
+    return sheetImg;
+  }
   async function addSheet() {
     const pg = A.page(), vr = A.viewRect();
+    const cuts = pg.objs.filter(o => o.cut);
+    if (cuts.length) {
+      // testin yanında, kameranı tərpətmədən
+      const t = cuts[cuts.length - 1], z = pg.cam.z, fa = freeArea(), ts = A.toScreen(t.x, t.y), te = A.toScreen(t.x + t.w, t.y + t.h), gap = 16;
+      let x, y, w, h;
+      if (fa.R - te[0] - gap * 2 >= 320) { x = t.x + t.w + gap / z; y = t.y; w = (fa.R - te[0] - gap * 2) / z; h = Math.max(300, fa.B - ts[1] - gap) / z; }
+      else { x = t.x; y = t.y + t.h + gap / z; w = Math.max(t.w, 400 / z); h = Math.max(300, fa.B - te[1] - gap * 2) / z; }
+      const o = A.addObj({ type: 'image', x, y, w, h, img: await sheetImgId(), border: true, sheet: true });
+      setTool('pen'); A.changed();
+      toast('Testin yanında ağ vərəq açıldı. Yerini dəyişmək üçün «Daşı», böyütmək üçün küncdən tutun', 4000);
+      return o;
+    }
     const inter = b => Math.max(0, Math.min(b.x + b.w, vr.x + vr.w) - Math.max(b.x, vr.x)) * Math.max(0, Math.min(b.y + b.h, vr.y + vr.h) - Math.max(b.y, vr.y));
     let anchor = null, best = 0;
     for (const o of pg.objs) { if (o.type !== 'image' || o.sheet || o.cut) continue; const b = A.bounds(o), a = inter(b); if (a > best) { best = a; anchor = b; } }
@@ -630,14 +727,13 @@
     let x = anchor.x + anchor.w + gap; const y = anchor.y;
     const hits = xx => pg.objs.some(o => { if (!o.sheet) return false; const b = A.bounds(o); return xx < b.x + b.w && xx + w > b.x && y < b.y + b.h && y + h > b.y; });
     for (let n = 0; n < 20 && hits(x); n++) x += w + gap;
-    if (!sheetImg) { const c = document.createElement('canvas'); c.width = 20; c.height = 28; const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 20, 28); sheetImg = await A.storeImage(await U.canvasBlob(c)); }
-    const o = A.addObj({ type: 'image', x, y, w, h, img: sheetImg, border: true, sheet: true });
+    const o = A.addObj({ type: 'image', x, y, w, h, img: await sheetImgId(), border: true, sheet: true });
     // PDF səhifəsi və vərəq yan-yana görünsün
     const fa = freeArea(), bx = Math.min(anchor.x, x), by = Math.min(anchor.y, y), bw = Math.max(anchor.x + anchor.w, x + w) - bx, bh = Math.max(anchor.y + anchor.h, y + h) - by;
     const zz = U.clamp(Math.min((fa.w - 20) / bw, (fa.h - 20) / bh), 0.05, 4);
     pg.cam.z = zz; pg.cam.x = bx + bw / 2 - (fa.L + fa.w / 2) / zz; pg.cam.y = by - (fa.T + 10) / zz;
     setTool('pen'); zoomLbl(); A.changed();
-    toast('Ağ vərəq açıldı: solda sənəd, sağda izah üçün yer. Yeni vərəq üçün düyməni yenə basın', 4500);
+    toast('Ağ vərəq açıldı. Yerini dəyişmək üçün «Daşı», böyütmək üçün küncdən tutun', 4500);
     return o;
   }
   function closePops() { $$('.cut-pop,.ptable-pop').forEach(p => { p.remove(); }); if (ST.tool === 'scissors') A.setOverlay(null); }
