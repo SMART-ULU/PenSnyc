@@ -74,7 +74,7 @@
     const bgb = document.getElementById('bBg'); if (bgb) bgb.classList.remove('on');
     if (through && t !== 'hand' && t !== 'select') setThrough(false);
     $$('#topbar [data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
-    sub(t); A.setOverlay(null); A.render();
+    sub(t); if (!(opts && opts.showSub)) $('#subbar').classList.add('hidden'); A.setOverlay(null); A.render();
     updateCursor();
   }
   /* kursor: böyük artı işarəsi əvəzinə qələmin ucu kimi kiçik nöqtə (rəngi və ölçüsü qələmdən) */
@@ -96,11 +96,23 @@
   }
   A.updateCursor = updateCursor;
   A.setTool = setTool;
+  // panel: bir basış aləti seçir, basıb saxlayanda (və ya sağ düymə ilə) onun seçimləri açılır
+  let toolLp = false;
+  document.getElementById('topbar').addEventListener('pointerdown', e => {
+    const b = e.target.closest('.tb[data-tool]'); if (!b || barEditing) return; const t = b.dataset.tool;
+    if (t === 'pen' || t === 'scissors') return; toolLp = false;
+    longPress(b, () => { toolLp = true; if (LIC.locked(t)) return; setTool(t, { showSub: true }); });
+  });
+  document.getElementById('topbar').addEventListener('contextmenu', e => {
+    const b = e.target.closest('.tb[data-tool]'); if (!b) return; e.preventDefault(); const t = b.dataset.tool;
+    if (t === 'pen' || t === 'scissors' || LIC.locked(t)) return; toolLp = true; setTool(t, { showSub: true });
+  });
   $('#topbar').addEventListener('click', e => {
     const b = e.target.closest('.tb'); if (!b) return;
+    if (b.dataset.tool && toolLp) { toolLp = false; lpFired = false; return; }
     const lk = b.dataset.tool || b.dataset.act; if (LIC.locked(lk)) { lockedDialog(lk); return; }
     if (b.dataset.tool === 'select' && A.transparentWindow && A.setThrough) { if (ST.tool !== 'select') setTool('select'); else if (!A.isThrough()) A.setThrough(true); return; }
-    if (b.dataset.tool) { if (b.dataset.tool === ST.tool && !$('#subbar').classList.contains('hidden')) { $('#subbar').classList.add('hidden'); return; } setTool(b.dataset.tool); }
+    if (b.dataset.tool) { if (b.dataset.tool === ST.tool) { $('#subbar').classList.add('hidden'); if (b.dataset.tool !== 'scissors') return; } setTool(b.dataset.tool); }
     else ACTS[b.dataset.act] && ACTS[b.dataset.act](b);
   });
   /* ---------- panelin düzəni: kilidi aç, sürüşdür, kilidlə ---------- */
@@ -330,7 +342,7 @@
   A.sub = sub;
   let swTap = { i: -1, t: 0 }, lp = null, lpFired = false;
   /* basıb saxlama: rəng kvadratı → palitra, qələm → digər qələmlər */
-  function longPress(el, fn) { lpFired = false; clearTimeout(lp); lp = setTimeout(() => { lpFired = true; fn(); }, 450); const stop = () => { clearTimeout(lp); el.removeEventListener('pointerup', stop); el.removeEventListener('pointerleave', stop); el.removeEventListener('pointercancel', stop); }; el.addEventListener('pointerup', stop); el.addEventListener('pointerleave', stop); el.addEventListener('pointercancel', stop); }
+  function longPress(el, fn) { lpFired = false; clearTimeout(lp); lp = setTimeout(() => { lpFired = true; fn(); }, 520); const stop = () => { clearTimeout(lp); el.removeEventListener('pointerup', stop); el.removeEventListener('pointerleave', stop); el.removeEventListener('pointercancel', stop); }; el.addEventListener('pointerup', stop); el.addEventListener('pointerleave', stop); el.addEventListener('pointercancel', stop); }
   function closeFly() { $$('.fly').forEach(f => f.remove()); }
   function penFlyout(anchor) {
     closeFly(); const r = anchor.getBoundingClientRect(), d = ST.ui.dock;
@@ -498,18 +510,20 @@
     const pt = ptrs.get(e.pointerId); if (pt) pt.s = S(e);
     if (pinch) { movePinch(); return; }
     if (ST.tool === 'laser' && e.pointerType !== 'touch' && !act) { const p = W(e); A.laser(p[0], p[1]); }
-    if (ST.tool === 'eraser' && !act) { const p = W(e), r = ST.eraser.size / 2 / A.page().cam.z; A.setOverlay((c, z) => { c.strokeStyle = '#ff5a1f'; c.lineWidth = 1.5 / z; c.beginPath(); c.arc(p[0], p[1], ST.eraser.mode === 'lasso' ? 4 / z : r, 0, Math.PI * 2); c.stroke(); }); }
+    if (ST.tool === 'eraser' && !act && e.pointerType !== 'touch') { const p = W(e), r = ST.eraser.size / 2 / A.page().cam.z; A.setOverlay((c, z) => { c.strokeStyle = '#ff5a1f'; c.lineWidth = 1.5 / z; c.beginPath(); c.arc(p[0], p[1], ST.eraser.mode === 'lasso' ? 4 / z : r, 0, Math.PI * 2); c.stroke(); }); }
     if (!act && e.pointerType !== 'touch') { const hh = hitGrab(S(e)); if (hh) { cv.style.cursor = hh.kind === 'move' ? 'move' : (hh.kind === 'br' ? 'nwse-resize' : 'nesw-resize'); handleHover = true; } else if (handleHover) { handleHover = false; updateCursor(); } }
     if (!act || !act.move) return;
     const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
     if (evs && evs.length > 1 && act.fine) for (const ce of evs) act.move(ce, W(ce)); else act.move(e, W(e));
+    if (act && act.predict && e.getPredictedEvents) { try { act.predict(e.getPredictedEvents().map(pe => W(pe))); } catch (er) { } }
   });
   const endPtr = e => {
     ptrs.delete(e.pointerId);
     if (pinch) { if (ptrs.size < 2) { pinch = null; A.changed(); } return; }
     if (act && act.up) act.up(e, W(e)); act = null;
   };
-  cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', e => { if (act && act.cancel) act.cancel(); act = null; ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; });
+  cv.addEventListener('pointerup', endPtr);
+  A.busy = () => !!act || ptrs.size > 0; cv.addEventListener('pointercancel', e => { if (act && act.cancel) act.cancel(); act = null; ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; });
   cv.addEventListener('pointerleave', () => { if (ST.tool === 'eraser' && !act) A.setOverlay(null); });
   cv.addEventListener('contextmenu', e => e.preventDefault());
   cv.addEventListener('dblclick', e => { const p = W(e), o = A.topAt(p, 6 / A.page().cam.z); if (o && o.type === 'text') editText(o); });
@@ -542,19 +556,25 @@
     const o = { type: 'stroke', tool: type, color: A.color(), size: size / Math.max(0.25, z) * (type === 'hl' ? 1 : 1), pts: [] };
     o.size = size; // ölçü dünya vahidində: böyüdəndə də eyni qalınlıqda görünsün deyə miqyasa bölmürük
     if (z !== 1) o.size = size / z;
-    let last = null, lastT = performance.now(), speed = 0, holdT = 0, snapped = false;
+    let last = null, lastT = performance.now(), speed = 0, holdT = 0, snapped = false, sm = null, raw = null, lastPr = 0.5;
+    const r2 = v => Math.round(v * 100) / 100;
     const add = (ev, q) => {
       if (snapped) return;
+      raw = q;
+      // yüngül hamarlama: əlin və sensorun titrəməsi itir, sürətli yazıda gecikmə olmur
+      if (sm) { const d = U.dist(q, sm) * z, a = U.clamp(0.4 + d * 0.05, 0.4, 1); q = [sm[0] + (q[0] - sm[0]) * a, sm[1] + (q[1] - sm[1]) * a]; } sm = q;
       if (last && U.dist(q, last) < 0.7 / z) return;
       const now = performance.now(); if (last) { const v = U.dist(q, last) * z / Math.max(1, now - lastT); speed = speed * 0.7 + v * 0.3; } lastT = now;
       const pr = ev.pointerType === 'pen' && ev.pressure > 0 ? ev.pressure : U.clamp(1 - speed / 2.5, 0.25, 1);
-      o.pts.push([q[0], q[1], Math.round(pr * 100) / 100]); last = q; A.setLive(o);
+      lastPr = Math.round(pr * 100) / 100; o.pts.push([r2(q[0]), r2(q[1]), lastPr]); last = q; o._pred = null; A.setLive(o);
       clearTimeout(holdT); if (type !== 'hl' && type !== 'callig') holdT = setTimeout(() => { if (o.pts.length > 8) { const r = shapeFrom(o); if (r) { snapped = true; A.setLive(r); o._shape = r; } } }, 650);
     };
     add(e, p);
     return {
       fine: true, move: (ev, q) => add(ev, q),
-      up: () => { clearTimeout(holdT); A.setLive(null); if (!o.pts.length) return; let res = o._shape || ((ST.auto && type !== 'hl' && type !== 'callig') ? shapeFrom(o) : null); if (res) { delete o._shape; A.addObj(res); } else A.addObj(o); },
+      // qələmin gedəcəyi yer əvvəlcədən göstərilir: xətt qələmin ucundan geri qalmır
+      predict: qs => { if (snapped || !qs.length || !last) return; o._pred = qs.slice(-2).map(q => [q[0], q[1], lastPr]); A.setLive(o); },
+      up: () => { clearTimeout(holdT); delete o._pred; if (raw && last && !snapped && U.dist(raw, last) > 0.4 / z) o.pts.push([r2(raw[0]), r2(raw[1]), lastPr]); A.setLive(null); if (!o.pts.length) return; let res = o._shape || ((ST.auto && type !== 'hl' && type !== 'callig') ? shapeFrom(o) : null); if (res) { delete o._shape; A.addObj(res); } else A.addObj(o); },
       cancel: () => { clearTimeout(holdT); A.setLive(null); }
     };
   };
@@ -609,8 +629,11 @@
       pg.objs = out;
       A.setOverlay((c, zz) => { c.strokeStyle = '#ff5a1f'; c.lineWidth = 1.5 / zz; c.beginPath(); c.arc(q[0], q[1], r, 0, Math.PI * 2); c.stroke(); });
     };
-    erase(p);
-    return { fine: true, move: (ev, q) => erase(q), up: () => { if (changed) { SEL.clear(); onSel(); A.commit(); } else A.render(); }, cancel: () => { } };
+    erase(p); let lastQ = p;
+    // aralıq nöqtələr: sürətli hərəkətdə boşluq qalmasın, amma hər kiçik hərəkətdə bütün lövhə yoxlanmasın
+    const step = q => { const d = U.dist(q, lastQ), st = Math.max(r * 0.7, 1 / z); if (d < st * 0.35) return; const n = Math.min(12, Math.ceil(d / st)); for (let i = 1; i <= n; i++) erase([lastQ[0] + (q[0] - lastQ[0]) * i / n, lastQ[1] + (q[1] - lastQ[1]) * i / n]); lastQ = q; };
+    const done = () => { A.setOverlay(null); if (changed) { SEL.clear(); onSel(); A.commit(); } else A.render(); };
+    return { move: (ev, q) => step(q), up: done, cancel: () => A.setOverlay(null) };
   };
   TOOLS.shapes = (e, p, z) => {
     const k = ST.shape, col = A.color(), lw = Math.max(2, ST.pen.size.pen) / z; let o = null;
@@ -680,7 +703,8 @@
   async function captureCut(r) {
     const s0 = A.toScreen(r.x, r.y), s1 = A.toScreen(r.x + r.w, r.y + r.h);
     const box = { x: Math.round(s0[0]), y: Math.round(s0[1]), width: Math.round(s1[0] - s0[0]), height: Math.round(s1[1] - s0[1]) };
-    const bytes = await window.dlNative.captureRect(box); if (!bytes || !bytes.length) return null;
+    const capFn = (window.dlNative && window.dlNative.captureRect) || (window.PSNative && window.PSNative.captureRect);
+    const bytes = await capFn(box); if (!bytes || !bytes.length) return null;
     const shot = await U.loadImg(URL.createObjectURL(new Blob([bytes], { type: 'image/png' })));
     const c = document.createElement('canvas'); c.width = shot.width; c.height = shot.height; const g = c.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(shot, 0, 0);
@@ -691,7 +715,7 @@
   async function cutPopup(r) {
     A.setOverlay(null); A.render();
     let c = null;
-    if (A.transparentWindow && window.dlNative && window.dlNative.captureRect) { try { await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res))); c = await captureCut(r); } catch (e) { console.warn(e); } }
+    if (A.transparentWindow && ((window.dlNative && window.dlNative.captureRect) || (window.PSNative && window.PSNative.captureRect))) { try { await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res))); c = await captureCut(r); } catch (e) { console.warn(e); toast(String(e && e.message || e).includes('denied') ? 'Ekranı çəkməyə icazə verilmədi, test lövhədən kəsildi' : 'Ekrandan kəsmək alınmadı, test lövhədən kəsildi', 5000); } }
     if (!c) c = await renderRegion(r, true);
     await placeCut(await U.canvasBlob(c), r.w, r.h);
   }
@@ -820,8 +844,22 @@
   function handleAct(h, p, z, e) {
     const ids = [...SEL], objs = ids.map(A.byId).filter(Boolean), o = objs[0];
     const single = objs.length === 1;
-    if (h.k === 'v') return { move: (ev, q) => { o.pts[h.i] = q; A.render(); }, up: () => A.commit() };
-    if (h.k === 'a' || h.k === 'b') return { move: (ev, q) => { o[h.k] = q; A.render(); }, up: () => A.commit() };
+    if (h.k === 'v' || h.k === 'a' || h.k === 'b') {
+      // uc başqa xəttin ucuna, fiqurun təpəsinə və ya dairənin mərkəzinə yaxınlaşanda düz onun üstünə oturur
+      const set = q => { if (h.k === 'v') o.pts[h.i] = q; else o[h.k] = q; };
+      return {
+        move: (ev, q) => {
+          const zz = A.page().cam.z, tol = 12 / zz; let best = null, bd = tol;
+          for (const ob of A.page().objs) {
+            const P = ob.type === 'line' ? [ob.a, ob.b] : ob.type === 'poly' ? ob.pts : ob.type === 'ellipse' ? [[ob.x + ob.w / 2, ob.y + ob.h / 2]] : null; if (!P) continue;
+            P.forEach((pt, i) => { if (ob === o && (h.k === 'v' ? i === h.i : (h.k === 'a' ? i === 0 : i === 1))) return; const d = U.dist(pt, q); if (d < bd) { bd = d; best = pt; } });
+          }
+          const s = best ? [best[0], best[1]] : q; set(s);
+          A.setOverlay(best ? (c, z2) => { c.save(); c.strokeStyle = '#16a34a'; c.lineWidth = 1.6 / z2; c.beginPath(); c.arc(s[0], s[1], 8 / z2, 0, Math.PI * 2); c.stroke(); c.restore(); } : null);
+        },
+        up: () => { A.setOverlay(null); A.commit(); }, cancel: () => A.setOverlay(null)
+      };
+    }
     if (h.k === 'move') { let last = p; return { move: (ev, q) => { A.moveObj(o, q[0] - last[0], q[1] - last[1]); last = q; A.render(); }, up: () => A.commit() }; }
     if (h.k === 'rot') {
       const b = o.type === 'poly' ? U.bbox(o.pts) : A.bounds(o); const c = A.isBox(o) ? [o.x + o.w / 2, o.y + o.h / 2] : [b.x + b.w / 2, b.y + b.h / 2];
@@ -895,7 +933,12 @@
     const objs = [...SEL].map(A.byId).filter(Boolean); if (!objs.length) { props.classList.add('hidden'); return; }
     const o = objs[0], one = objs.length === 1; let h = '';
     const head = one ? ({ stroke: 'Yazı / çəkiliş', poly: 'Çoxbucaqlı', ellipse: 'Dairə / ellips', line: 'Xətt', text: 'Mətn', image: 'Şəkil', icon: 'Sxem', solid: SOLIDS.KINDS[o.kind] ? SOLIDS.KINDS[o.kind].name : '3D fiqur', graph: 'Qrafik', ptable: 'Mendeleyev cədvəli', sim: (SIM.DEF[o.kind] || {}).name || 'Model', map: 'Xəritə', person: 'Sənətkar kartı', sheet: 'Vərəq' }[o.type] || 'Obyekt') : `${objs.length} obyekt seçilib`;
-    h += `<h4>${U.esc(head)}</h4>`;
+    if (!ST.ui.propsOpen) {
+      props.innerHTML = `<div class="ph"><b>${U.esc(head)}</b><button class="chip" data-pmin>${U.ICON.gear || ''}Ayarlar</button><button class="chip ic" data-a="del" title="Sil" aria-label="Sil">${U.ICON.trash}</button></div>`;
+      props.classList.add('min'); props.classList.remove('hidden'); return;
+    }
+    props.classList.remove('min');
+    h += `<div class="ph"><b>${U.esc(head)}</b><button class="chip ic" data-pmin title="Kiçilt" aria-label="Kiçilt">–</button></div>`;
     if (one) {
       if (o.type === 'stroke' || o.type === 'line' || o.type === 'text') h += `<div class="row">${colorRow('color', o.color)}</div>` + (o.type === 'text' ? rng('size', 'Ölçü', 10, 160, 1, o.size) : rng('lw', 'Qalınlıq', 1, 40, 0.5, o.type === 'line' ? o.lw : o.size));
       if (o.type === 'line') h += `<div class="row">${[['line', 'Xətt'], ['arrow', 'Ox'], ['dim', 'Ölçü'], ...ULK].map(([k, n]) => chip('lk:' + k, n, o.kind === k)).join('')}</div>` + (o.kind === 'dim' ? `<label class="rng">Yazı <input type="text" data-k="label" value="${U.esc(o.label || '')}" placeholder="avtomatik" style="width:110px"></label>` : '');
@@ -946,6 +989,7 @@
   function colorRow(k, val) { return `<button class="sw" data-ck="${k}" style="background:${val}" title="Rəng seçin"></button>`; }
   props.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.pmin != null) { ST.ui.propsOpen = !ST.ui.propsOpen; renderProps(); A.save(); return; }
     const objs = [...SEL].map(A.byId).filter(Boolean), o = objs[0]; if (!o) return;
     if (b.dataset.ck) {
       const k = b.dataset.ck; const cur = k.startsWith('p:') ? o.p[k.slice(2)] : o[k];
@@ -1200,6 +1244,7 @@
 
   /* ================= səhifələr ================= */
   function renderPages() {
+    const pc = $('#pgCount'); if (pc) pc.textContent = `${ST.cur + 1} / ${ST.pages.length}`;
     $('#pgList').innerHTML = ST.pages.map((p, i) => `<button class="pg ${i === ST.cur ? 'on' : ''}" data-pg="${i}" style="${p._thumb ? `background-image:url(${p._thumb})` : ''}" aria-label="Səhifə ${i + 1}"><span>${i + 1}</span></button>`).join('');
     const on = $('#pgList .pg.on'); on && on.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   }
@@ -1223,9 +1268,16 @@
     });
   }
   $('#pgClear').onclick = clearAllPages;
+  // kiçik səhifə göstəricisi: «3 / 10» və oxlar; rəqəmə basanda bütün səhifələr açılır
+  const pagesEl = $('#pages'); let pgHide = 0;
+  const pagesOpen = on => { clearTimeout(pgHide); pagesEl.classList.toggle('open', on); if (on) renderPages(); };
+  $('#pgCount').onclick = () => pagesOpen(!pagesEl.classList.contains('open'));
+  pagesEl.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') pagesOpen(true); });
+  pagesEl.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { clearTimeout(pgHide); pgHide = setTimeout(() => pagesOpen(false), 500); } });
+  document.addEventListener('pointerdown', e => { if (pagesEl.classList.contains('open') && !e.target.closest('#pages') && !e.target.closest('#modal')) pagesOpen(false); }, true);
   let pgPress = 0;
   $('#pgList').addEventListener('pointerdown', e => { const b = e.target.closest('[data-pg]'); if (!b) return; clearTimeout(pgPress); pgPress = setTimeout(() => { pgPress = -1; pageMenu(+b.dataset.pg); }, 600); });
-  $('#pgList').addEventListener('pointerup', e => { const b = e.target.closest('[data-pg]'); if (pgPress === -1) { pgPress = 0; return; } clearTimeout(pgPress); if (b) goPage(+b.dataset.pg); });
+  $('#pgList').addEventListener('pointerup', e => { const b = e.target.closest('[data-pg]'); if (pgPress === -1) { pgPress = 0; return; } clearTimeout(pgPress); if (b) { goPage(+b.dataset.pg); if (e.pointerType !== 'mouse') pagesOpen(false); } });
   $('#pgList').addEventListener('contextmenu', e => { e.preventDefault(); const b = e.target.closest('[data-pg]'); if (b) { clearTimeout(pgPress); pgPress = -1; pageMenu(+b.dataset.pg); } });
   $('#pgAdd').onclick = () => { const pg = A.newPage(); pg.bg = JSON.parse(JSON.stringify(A.page().bg)); pg.bg.image = null; ST.pages.splice(ST.cur + 1, 0, pg); goPage(ST.cur + 1); };
   $('#pgPrev').onclick = () => goPage(ST.cur - 1); $('#pgNext').onclick = () => { if (ST.cur === ST.pages.length - 1) $('#pgAdd').click(); else goPage(ST.cur + 1); };
@@ -1458,7 +1510,17 @@
       });
     });
   }
+  // Android: pəncərə şəffaf olur, arxadakı proqram görünür; qayçı arxadakı ekrandan kəsir
+  const ANDROID_TR = () => !!(window.PSNative && window.PSNative.setTranslucent);
+  async function androidTransparent(on) {
+    try { await window.PSNative.setTranslucent(on); } catch (e) { toast('Şəffaf ekran açılmadı: ' + (e.message || e), 5000); return; }
+    A.transparentWindow = on; document.body.classList.toggle('transparent', on); document.documentElement.classList.toggle('transparent', on);
+    $('#bTransp').classList.toggle('on', on); SEL.clear(); onSel(); A.render();
+    if (on && !ST.ui.andTip) { ST.ui.andTip = 1; A.save(); modal(`<h3>Şəffaf ekran</h3><p>Arxada başqa proqramın (məsələn, PDF və ya şəkil) görünməsi üçün həmin proqramı açın, sonra «Son proqramlar» düyməsi ilə PenSync-ə qayıdın. Onun üstündə yazacaqsınız.</p><p>Bu ekranda qayçı arxadakı proqramdan kəsir. Android ilk dəfə ekranı çəkməyə icazə soruşacaq.</p><div class="acts"><button class="btn pri" data-close="0">Aydındır</button></div>`); }
+    if (!on && window.PSNative.stopCapture) window.PSNative.stopCapture().catch(() => { });
+  }
   async function setTransparent(on) {
+    if ((!DESK || !DESK.window) && ANDROID_TR()) return androidTransparent(!!on);
     if (!DESK || !DESK.window) return;
     try {
       if (on) { await A.save(); toast('Şəffaf ekran açılır…'); await DESK.window.setOptions({ frame: false, transparent: true, alwaysOnTop: true, dragHeight: 0 }); }
@@ -1479,6 +1541,7 @@
     else if (!over && barHot) { barHot = false; DESK.window.setIgnoreMouseEvents(true, { forward: true }).catch(() => { }); }
   });
   async function transparentDialog() {
+    if ((!DESK || !DESK.window) && ANDROID_TR()) { setTransparent(!A.transparentWindow); return; }
     if (DESK && DESK.window) {
       setTransparent(!A.transparentWindow); return;
       modal(`<h3>Şəffaf ekran açıqdır</h3><p>Ekranda görünən hər şeyin üstündə yaza bilərsiniz. Arxadakı proqramla (məsələn, PDF və ya brauzerlə) işləmək üçün siçanı ora keçirin, sonra yenidən qələmi seçin.</p>

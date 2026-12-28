@@ -1,5 +1,15 @@
 # PenSync — dəyişikliklər
 
+## 10.8.0 (29 dekabr 2026)
+- Qələm daha sürətli və hamar yazır: yazarkən lövhənin qalan hissəsi yenidən çəkilmir, qələmin gedəcəyi yer əvvəlcədən göstərilir, əl titrəməsi hamarlanır, xətt qələmin qalxdığı yerdə bitir. Saxlama və kiçik şəkillər yazı vaxtı yox, qələm qalxandan sonra edilir. Geri al yaddaşı məhdudlaşdırıldı ki, uzun dərsdə proqram yavaşlamasın.
+- Barmaqla və pozanla pozanda dairəvi iz qalmır.
+- Paneldə düyməyə bir dəfə basanda alət seçilir. Seçimləri (fırça, karandaş, pozanın növü, fiqurlar və s.) basıb saxlayanda açılır.
+- Fiqur və xətt ayarları kiçik zolaqdadır. «Ayarlar» basanda tam açılır.
+- Xəttin və oxun ucundakı nöqtələr kiçikdir. Uc başqa xəttin ucuna, fiqurun təpəsinə və ya dairənin mərkəzinə yaxınlaşanda düz onun üstünə oturur.
+- Səhifə göstəricisi kiçildi: aşağıda «3 / 10» və iki ox görünür. Rəqəmə basanda bütün səhifələr açılır.
+- Android: şəffaf ekran işləyir. Başqa proqramı açıb «Son proqramlar» ilə PenSync-ə qayıdanda o proqram arxada görünür.
+- Android: şəffaf ekranda qayçı arxadakı proqramdan kəsir. İlk dəfə Android ekranı çəkməyə icazə soruşur.
+
 ## 10.7.0 (28 dekabr 2026)
 - Kırpma: kəsilən testin yuxarısındakı «Kırp» düyməsini basın, kənarlardakı yaşıl tutacaqları içəri çəkib artıq hissələri kəsin. Çölə çəkəndə kəsilən hissə geri gəlir. Bitəndə «Hazırdır» basın.
 - Vərəqin rəngi və fonu: vərəqin yuxarısındakı «Fon» düyməsi ilə rəng (ağ, krem, sarı, yaşıl, mavi, boz, qara, yaşıl lövhə və istənilən rəng) və fon (sadə, xətli, damalı, nöqtəli) seçilir.

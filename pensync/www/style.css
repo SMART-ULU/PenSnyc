@@ -241,3 +241,24 @@ html.native-desktop #topbar #bClose{display:flex}
 .sheet-pop .sw.on{box-shadow:0 0 0 2px var(--acc)}
 .sheet-pop .sw.pick{position:relative;overflow:hidden;background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)}
 .sheet-pop .sw.pick input{position:absolute;inset:0;opacity:0;cursor:pointer}
+
+/* kiçik səhifə göstəricisi: «3 / 10» və oxlar; rəqəmə basanda səhifələr açılır */
+#pages{padding:3px 4px;gap:3px;opacity:.92}
+#pages:not(.open) #pgList,#pages:not(.open) #pgAdd,#pages:not(.open) #pgClear,#pages:not(.open) #zoomLbl{display:none}
+#pages:not(.open) .pg-nav{width:28px;height:28px;font-size:17px;border-radius:7px;background:transparent}
+.pg-count{height:28px;min-width:52px;padding:0 8px;border:0;border-radius:7px;background:var(--pan2);color:var(--ink);font:800 12px Manrope,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+#pages.open{padding:6px;gap:6px;opacity:1}
+#pages.open .pg-count{background:var(--acc);color:#fff}
+/* fiqur ayarları: kiçik zolaq, «Ayarlar» basanda açılır */
+#props{width:220px;padding:8px;gap:6px;font-size:12px}
+#props .ph{display:flex;align-items:center;gap:6px}
+#props .ph b{flex:1;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#props .chip{height:30px;padding:0 8px;font-size:12px}
+#props .sw{width:24px;height:24px}
+#props div.cap{display:none}
+#props .rng input[type=range]{width:110px}
+#props.min{width:auto;max-width:calc(100vw - 16px);padding:4px 6px;max-height:none;overflow:visible}
+#props.min .ph b{max-width:150px}
+#props .chip.ic{width:30px;padding:0;justify-content:center}
+#props .chip svg{width:16px;height:16px}
+@media(max-width:700px){#props.min{left:auto;right:8px;bottom:auto;top:auto;bottom:52px}}

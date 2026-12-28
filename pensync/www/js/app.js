@@ -110,8 +110,8 @@ var APP = (function () {
   A.isBox = o => BOX.has(o.type);
   const ROT = new Set(['ellipse', 'text', 'image', 'icon', 'person', 'sheet']);
   A.canRotate = o => ROT.has(o.type) || o.type === 'poly' || o.type === 'line';
-  function strokePath(c, pts) {
-    c.beginPath(); if (!pts.length) return;
+  function strokePath(c, pts, isPath) {
+    if (!isPath) c.beginPath(); if (!pts.length) return;
     c.moveTo(pts[0][0], pts[0][1]);
     if (pts.length < 3) { for (const p of pts) c.lineTo(p[0], p[1]); if (pts.length === 1) c.lineTo(pts[0][0] + 0.01, pts[0][1]); return; }
     for (let i = 1; i < pts.length - 1; i++) { const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2; c.quadraticCurveTo(pts[i][0], pts[i][1], mx, my); }
@@ -126,6 +126,41 @@ var APP = (function () {
     for (let i = 0; i < n; i++) { let s = 0, k = 0; for (let j = Math.max(0, i - smooth); j <= Math.min(n - 1, i + smooth); j++) { s += (p[j][2] || 0.5); k++; } w[i] = base * (lo + (hi - lo) * (s / k)); }
     if (taper > 0 && n > 3) { const t = Math.min(taper, Math.floor(n / 3)); for (let i = 0; i < n; i++) { const f = Math.min(1, (i + 1) / (t + 1), (n - i) / (t + 1)); w[i] *= 0.25 + 0.75 * Math.sqrt(f); } }
     return w;
+  }
+  const HAS_P2 = typeof Path2D !== 'undefined';
+  const sKey = o => { const p = o.pts, n = p.length, l = p[n - 1]; return n + '|' + p[0][0] + '|' + p[0][1] + '|' + l[0] + '|' + l[1] + '|' + o.size + '|' + o.tool; };
+  // hazır yazıların konturu yadda saxlanır: lövhə sürüşəndə və böyüyəndə hər dəfə yenidən hesablanmır
+  function cached(o, slot, build) {
+    if (!HAS_P2 || o._pred || o.id === 'live' || !o.id) return null;
+    const k = sKey(o); let C = o._pc; if (!C || C.k !== k) { C = o._pc = { k }; }
+    if (!C[slot]) C[slot] = build();
+    return C[slot];
+  }
+  function ribbonPaths(p, w) {
+    const n = p.length, body = new Path2D(), caps = new Path2D();
+    if (n === 1) { caps.arc(p[0][0], p[0][1], w[0] / 2, 0, TAU); return [null, caps]; }
+    const L = [], R = [];
+    for (let i = 0; i < n; i++) {
+      const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)]; let dx = b[0] - a[0], dy = b[1] - a[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+      const h = w[i] / 2; L.push([p[i][0] - dy * h, p[i][1] + dx * h]); R.push([p[i][0] + dy * h, p[i][1] - dx * h]);
+    }
+    body.moveTo(L[0][0], L[0][1]);
+    for (let i = 1; i < n - 1; i++) body.quadraticCurveTo(L[i][0], L[i][1], (L[i][0] + L[i + 1][0]) / 2, (L[i][1] + L[i + 1][1]) / 2);
+    body.lineTo(L[n - 1][0], L[n - 1][1]); body.lineTo(R[n - 1][0], R[n - 1][1]);
+    for (let i = n - 2; i > 0; i--) body.quadraticCurveTo(R[i][0], R[i][1], (R[i][0] + R[i - 1][0]) / 2, (R[i][1] + R[i - 1][1]) / 2);
+    body.lineTo(R[0][0], R[0][1]); body.closePath();
+    caps.arc(p[0][0], p[0][1], w[0] / 2, 0, TAU); caps.moveTo(p[n - 1][0] + w[n - 1] / 2, p[n - 1][1]); caps.arc(p[n - 1][0], p[n - 1][1], w[n - 1] / 2, 0, TAU);
+    return [body, caps];
+  }
+  function ribbonO(c, o, p, lo, hi, taper, smooth) {
+    const P = cached(o, 'rib', () => ribbonPaths(p, widths(p, o.size, lo, hi, taper, smooth)));
+    if (P) { if (P[0]) c.fill(P[0]); c.fill(P[1]); return; }
+    ribbon(c, p, widths(p, o.size, lo, hi, taper, smooth));
+  }
+  function strokeO(c, o, p) {
+    const P = cached(o, 'line', () => { const q = new Path2D(); strokePath(q, p, true); return q; });
+    if (P) { c.stroke(P); return; }
+    strokePath(c, p); c.stroke();
   }
   function ribbon(c, p, w) {
     const n = p.length;
@@ -162,23 +197,23 @@ var APP = (function () {
     if (o.border !== false) { c.strokeStyle = dark ? '#475569' : '#cbd5e1'; c.lineWidth = 1; c.strokeRect(o.x, o.y, o.w, o.h); }
   }
   function drawStroke(c, o) {
-    const p = o.pts; if (!p.length) return; c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = c.fillStyle = o.color;
+    const p = o._pred && o._pred.length ? o.pts.concat(o._pred) : o.pts; if (!p.length) return; c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = c.fillStyle = o.color;
     switch (o.tool) {
       case 'marker': {
         // keçə uclu marker: enli, bir az şəffaf, kənarları düz
-        c.globalAlpha = 0.72; c.lineCap = 'square'; c.lineJoin = 'bevel'; c.lineWidth = o.size; strokePath(c, p); c.stroke(); break;
+        c.globalAlpha = 0.72; c.lineCap = 'square'; c.lineJoin = 'bevel'; c.lineWidth = o.size; strokeO(c, o, p); break;
       }
       case 'hl': {
-        c.globalAlpha = 0.33; c.globalCompositeOperation = 'multiply'; c.lineCap = 'butt'; c.lineJoin = 'bevel'; c.lineWidth = o.size; strokePath(c, p); c.stroke(); break;
+        c.globalAlpha = 0.33; c.globalCompositeOperation = 'multiply'; c.lineCap = 'butt'; c.lineJoin = 'bevel'; c.lineWidth = o.size; strokeO(c, o, p); break;
       }
       case 'brush': {
         // fırça: basqıya görə çox qalınlaşıb incəlir, başı və sonu sivri
-        ribbon(c, p, widths(p, o.size, 0.1, 1.9, 8, 2)); break;
+        ribbonO(c, o, p, 0.1, 1.9, 8, 2); break;
       }
       case 'pencil': {
         // karandaş: dənəli, açıq, qrafit kimi
-        c.lineWidth = Math.max(o.size * 1.1, 1.2); c.globalAlpha = 0.55; strokePath(c, p); c.stroke();
-        c.globalAlpha = 0.9; c.strokeStyle = grain(c, o.color); c.lineWidth = Math.max(o.size * 1.6, 1.6); strokePath(c, p); c.stroke();
+        c.lineWidth = Math.max(o.size * 1.1, 1.2); c.globalAlpha = 0.55; strokeO(c, o, p);
+        c.globalAlpha = 0.9; c.strokeStyle = grain(c, o.color); c.lineWidth = Math.max(o.size * 1.6, 1.6); strokeO(c, o, p);
         break;
       }
       case 'callig': {
@@ -190,7 +225,7 @@ var APP = (function () {
       }
       default: {
         // qələm: təmiz, basqıya görə yüngülcə dəyişən xətt, ucları azca incə
-        ribbon(c, p, widths(p, o.size, 0.75, 1.2, 2, 2));
+        ribbonO(c, o, p, 0.75, 1.2, 2, 2);
       }
     }
     c.restore();
@@ -384,7 +419,7 @@ var APP = (function () {
 
   /* ---------------- sərhədlər və toxunma yoxlaması ---------------- */
   A.bounds = function (o) {
-    if (o.type === 'stroke') { const b = U.bbox(o.pts); const p = o.size / 2; return { x: b.x - p, y: b.y - p, w: b.w + 2 * p, h: b.h + 2 * p }; }
+    if (o.type === 'stroke') { if (!o.pts.length) return { x: 0, y: 0, w: 0, h: 0 }; const k = sKey(o); if (o._bk === k) return o._bb; const b = U.bbox(o.pts); const p = o.size / 2; o._bk = k; return (o._bb = { x: b.x - p, y: b.y - p, w: b.w + 2 * p, h: b.h + 2 * p }); }
     if (o.type === 'poly') return U.bbox(o.pts);
     if (o.type === 'line') { const b = U.bbox([o.a, o.b]); return { x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 }; }
     if (o.rot) { const c = [o.x + o.w / 2, o.y + o.h / 2]; return U.bbox([[o.x, o.y], [o.x + o.w, o.y], [o.x + o.w, o.y + o.h], [o.x, o.y + o.h]].map(p => U.rot(p, c, o.rot))); }
@@ -421,7 +456,7 @@ var APP = (function () {
 
   /* ---------------- geri al / irəli ---------------- */
   const snap = () => JSON.stringify(A.page().objs, (k, v) => k.startsWith('_') ? undefined : v);
-  A.commit = () => { const pg = A.page(); pg.undo.push(pg._last || '[]'); if (pg.undo.length > 80) pg.undo.shift(); pg.redo = []; pg._last = snap(); A.changed(); };
+  A.commit = () => { const pg = A.page(); pg.undo.push(pg._last || '[]'); let tot = 0; for (const u of pg.undo) tot += u.length; while (pg.undo.length > 80 || (pg.undo.length > 8 && tot > 12e6)) tot -= pg.undo.shift().length; pg.redo = []; pg._last = snap(); A.changed(); };
   A.undo = () => { const pg = A.page(); if (!pg.undo.length) return; pg.redo.push(snap()); pg.objs = JSON.parse(pg.undo.pop()); pg._last = snap(); SEL.clear(); A.changed(); A.onSel(); };
   A.redo = () => { const pg = A.page(); if (!pg.redo.length) return; pg.undo.push(snap()); pg.objs = JSON.parse(pg.redo.pop()); pg._last = snap(); SEL.clear(); A.changed(); A.onSel(); };
   A.baseline = () => { A.page()._last = snap(); };
@@ -431,22 +466,39 @@ var APP = (function () {
   A.magicStart = o => { const e = { o, end: null }; MAGIC.push(e); A.render(); return e; };
   A.magicEnd = e => { e.end = performance.now(); A.render(); };
   A.magicClear = () => { MAGIC.length = 0; A.render(); };
-  A.setLive = l => { live = l; A.render(); };
+  A.setLive = l => { live = l; renderLive(); };
   A.setOverlay = f => { overlay = f; A.render(); };
   A.laser = (x, y) => { LASER.push([x, y, performance.now()]); A.render(); };
-  A.render = () => { if (!raf) raf = requestAnimationFrame(frame); };
+  // yazarkən lövhənin qalan hissəsi yenidən çəkilmir: hazır şəkildən götürülür, üstünə yalnız yazılan xətt çəkilir
+  let baseCv = null, baseOk = false, baseKey = '';
+  A.render = () => { baseOk = false; if (!raf) raf = requestAnimationFrame(frame); };
+  const renderLive = () => { if (!raf) raf = requestAnimationFrame(frame); };
   function frame(now) {
     raf = 0; const pg = A.page(), cam = pg.cam;
+    const key = cam.x + ',' + cam.y + ',' + cam.z + ',' + cv.width + ',' + cv.height + ',' + ST.cur + ',' + (A.transparentWindow ? 1 : 0);
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
-    if (!A.transparentWindow) drawBg(ctx, pg.bg, cam, cv.width, cv.height, DPR);
-    ctx.setTransform(DPR * cam.z, 0, 0, DPR * cam.z, -cam.x * cam.z * DPR, -cam.y * cam.z * DPR);
-    const vr = A.viewRect(); let anim = false;
-    const bgl = A.transparentWindow ? A.bgLayer(pg) : null;
-    for (const o of pg.objs) {
-      if (o._hidden || (bgl && bgl.has(o.id))) continue;
-      const b = A.bounds(o); if (!U.rectsHit(b, { x: vr.x - 50, y: vr.y - 50, w: vr.w + 100, h: vr.h + 100 })) continue;
-      try { A.drawObj(ctx, o, cam.z, now); } catch (e) { console.warn(e); }
-      if (o.type === 'sim' && o.play !== false) anim = true;
+    let anim = false;
+    if (baseOk && baseKey === key && baseCv) {
+      ctx.drawImage(baseCv, 0, 0);
+      ctx.setTransform(DPR * cam.z, 0, 0, DPR * cam.z, -cam.x * cam.z * DPR, -cam.y * cam.z * DPR);
+    } else {
+      if (!A.transparentWindow) drawBg(ctx, pg.bg, cam, cv.width, cv.height, DPR);
+      ctx.setTransform(DPR * cam.z, 0, 0, DPR * cam.z, -cam.x * cam.z * DPR, -cam.y * cam.z * DPR);
+      const vr = A.viewRect(), vb = { x: vr.x - 50, y: vr.y - 50, w: vr.w + 100, h: vr.h + 100 };
+      const bgl = A.transparentWindow ? A.bgLayer(pg) : null;
+      for (const o of pg.objs) {
+        if (o._hidden || (bgl && bgl.has(o.id))) continue;
+        const b = A.bounds(o); if (!U.rectsHit(b, vb)) continue;
+        try { A.drawObj(ctx, o, cam.z, now); } catch (e) { console.warn(e); }
+        if (o.type === 'sim' && o.play !== false) anim = true;
+      }
+      if (live && !anim) {
+        try {
+          if (!baseCv) baseCv = document.createElement('canvas');
+          if (baseCv.width !== cv.width || baseCv.height !== cv.height) { baseCv.width = cv.width; baseCv.height = cv.height; }
+          const bx = baseCv.getContext('2d'); bx.setTransform(1, 0, 0, 1, 0, 0); bx.clearRect(0, 0, baseCv.width, baseCv.height); bx.drawImage(cv, 0, 0); baseOk = true; baseKey = key;
+        } catch (e) { baseOk = false; }
+      } else baseOk = false;
     }
     if (live) { try { A.drawObj(ctx, live, cam.z, now); } catch (e) { } }
     if (overlay) overlay(ctx, cam.z);
@@ -480,8 +532,8 @@ var APP = (function () {
     const H = [];
     if (objs.length === 1) {
       const o = objs[0];
-      if (o.type === 'poly') { o.pts.forEach((p, i) => H.push({ k: 'v', i, x: p[0], y: p[1], r })); const b = U.bbox(o.pts); H.push({ k: 'rot', x: b.x + b.w / 2, y: b.y - 36 / z, r }); return H; }
-      if (o.type === 'line') { H.push({ k: 'a', x: o.a[0], y: o.a[1], r }, { k: 'b', x: o.b[0], y: o.b[1], r }); return H; }
+      if (o.type === 'poly') { const d = Math.max(o.lw * 0.8, 4.5 / z); o.pts.forEach((p, i) => H.push({ k: 'v', i, x: p[0], y: p[1], r, d })); const b = U.bbox(o.pts); H.push({ k: 'rot', x: b.x + b.w / 2, y: b.y - 36 / z, r }); return H; }
+      if (o.type === 'line') { const d = Math.max(o.lw * 0.6, 3 / z); H.push({ k: 'a', x: o.a[0], y: o.a[1], r, d }, { k: 'b', x: o.b[0], y: o.b[1], r, d }); return H; }
       if (A.isBox(o)) {
         const c = [o.x + o.w / 2, o.y + o.h / 2], R = o.rot || 0, P = (x, y) => U.rot([x, y], c, R);
         [['nw', o.x, o.y], ['ne', o.x + o.w, o.y], ['se', o.x + o.w, o.y + o.h], ['sw', o.x, o.y + o.h]].forEach(([k, x, y]) => { const p = P(x, y); H.push({ k, x: p[0], y: p[1], r }); });
@@ -500,7 +552,7 @@ var APP = (function () {
     for (const id of SEL) { const o = A.byId(id); if (!o) continue; if (A.isBox(o) && o.rot) { const cc = [o.x + o.w / 2, o.y + o.h / 2]; const P = [[o.x, o.y], [o.x + o.w, o.y], [o.x + o.w, o.y + o.h], [o.x, o.y + o.h]].map(p => U.rot(p, cc, o.rot)); c.beginPath(); P.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); c.closePath(); c.stroke(); } else { const b = A.bounds(o); c.strokeRect(b.x - 4 / z, b.y - 4 / z, b.w + 8 / z, b.h + 8 / z); } }
     c.setLineDash([]);
     for (const h of A.handles()) {
-      c.beginPath(); c.arc(h.x, h.y, h.r * 0.75, 0, TAU); c.fillStyle = h.k === 'v' ? '#7c3aed' : '#fff'; c.fill(); c.strokeStyle = '#ff5a1f'; c.lineWidth = 2 / z; c.stroke();
+      c.beginPath(); c.arc(h.x, h.y, h.d || h.r * 0.75, 0, TAU); c.fillStyle = h.k === 'v' ? '#7c3aed' : '#fff'; c.fill(); c.strokeStyle = '#ff5a1f'; c.lineWidth = (h.d ? 1.2 : 2) / z; c.stroke();
       if (h.k === 'rot') { c.beginPath(); c.arc(h.x, h.y, h.r * 0.38, 0.4, TAU - 0.4); c.stroke(); }
       if (h.k === 'move') { c.fillStyle = '#ff5a1f'; c.beginPath(); c.arc(h.x, h.y, h.r * 0.75, 0, TAU); c.fill(); c.strokeStyle = '#fff'; c.beginPath(); const s = h.r * 0.45; c.moveTo(h.x - s, h.y); c.lineTo(h.x + s, h.y); c.moveTo(h.x, h.y - s); c.lineTo(h.x, h.y + s); c.stroke(); }
     }
@@ -527,8 +579,11 @@ var APP = (function () {
 
   /* ---------------- dəyişiklik və saxlama ---------------- */
   let saveT = 0, thumbT = 0;
-  A.changed = () => { A.render(); clearTimeout(saveT); saveT = setTimeout(A.save, 1200); A.thumbDirty(); };
-  A.thumbDirty = () => { clearTimeout(thumbT); thumbT = setTimeout(() => A.onThumb && A.onThumb(ST.cur), 400); };
+  // saxlama və kiçik şəkillər yazı vaxtı işə düşmür: qələm qalxandan sonra edilir
+  const whenIdle = fn => function run() { if (A.busy && A.busy()) return setTimeout(run, 600); fn(); };
+  const saveIdle = whenIdle(() => A.save()), thumbIdle = whenIdle(() => A.onThumb && A.onThumb(ST.cur));
+  A.changed = () => { A.render(); clearTimeout(saveT); saveT = setTimeout(saveIdle, 1500); A.thumbDirty(); };
+  A.thumbDirty = () => { clearTimeout(thumbT); thumbT = setTimeout(thumbIdle, 700); };
   /* Dərslər arxivi: hər dərs ayrıca saxlanır (kv 'L:<id>'), siyahısı kv 'archive'-dadır, açıq dərs kv 'current'.
      Şəkillər və PDF-lər 'blobs' anbarında qalır, dərs onlara id ilə istinad edir. */
   const nowTitle = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `Dərs · ${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`; };

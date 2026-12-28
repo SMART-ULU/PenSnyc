@@ -104,5 +104,16 @@
         };
       },
     };
+    // şəffaf ekran və ekrandan kəsmə (PenSync-in öz Android kodu)
+    const PS = P.PenScreen;
+    if (PS && (!cap.isPluginAvailable || cap.isPluginAvailable('PenScreen'))) {
+      window.PSNative.setTranslucent = on => PS.setTranslucent({ on: !!on });
+      window.PSNative.captureRect = async box => {
+        const r = await PS.captureRect(box || {}); const bin = atob(r.png || ''); const u = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+        return u;
+      };
+      window.PSNative.stopCapture = () => PS.stop();
+    }
   }
 })();
