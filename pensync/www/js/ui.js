@@ -112,6 +112,7 @@
     if (b.dataset.tool && toolLp) { toolLp = false; lpFired = false; return; }
     const lk = b.dataset.tool || b.dataset.act; if (LIC.locked(lk)) { lockedDialog(lk); return; }
     if (b.dataset.tool === 'select' && A.transparentWindow && A.setThrough) { if (ST.tool !== 'select') setTool('select'); else if (!A.isThrough()) A.setThrough(true); return; }
+    if (b.dataset.tool === 'shapes') { const sb = $('#subbar'); if (ST.tool === 'shapes' && !sb.classList.contains('hidden')) { sb.classList.add('hidden'); return; } setTool('shapes', { showSub: true }); return; }
     if (b.dataset.tool) { if (b.dataset.tool === ST.tool) { $('#subbar').classList.add('hidden'); if (b.dataset.tool !== 'scissors') return; } setTool(b.dataset.tool); }
     else ACTS[b.dataset.act] && ACTS[b.dataset.act](b);
   });
@@ -376,8 +377,6 @@
   penBtn.addEventListener('click', e => { if (lpFired) { e.stopImmediatePropagation(); lpFired = false; } }, true);
   penBtn.addEventListener('contextmenu', e => { e.preventDefault(); penFlyout(penBtn); });
   // siçanla: qələmin üzərində bir az saxlayanda seçimlər açılır
-  let hov = 0; penBtn.addEventListener('pointerenter', e => { if (e.pointerType !== 'mouse') return; clearTimeout(hov); hov = setTimeout(() => { if (!$('.fly')) penFlyout(penBtn); }, 650); });
-  penBtn.addEventListener('pointerleave', () => clearTimeout(hov));
   document.addEventListener('pointermove', e => { const f = $('.fly'); if (!f || e.pointerType !== 'mouse') return; const r = f.getBoundingClientRect(), p = penBtn.getBoundingClientRect(), m = 40; const inside = (q) => e.clientX > q.left - m && e.clientX < q.right + m && e.clientY > q.top - m && e.clientY < q.bottom + m; if (!inside(r) && !inside(p)) closeFly(); });
   $('#subbar').addEventListener('contextmenu', e => e.preventDefault());
   $('#subbar').addEventListener('click', async e => {
@@ -722,6 +721,7 @@
   // kəsilən test: əvvəlki test səhifəsi ilə saxlanır, yenisi təmiz halda sol yuxarı küncə qoyulur
   async function placeCut(blob, w, h) {
     const id = await A.storeImage(blob);
+    if (A.layerTr) { SEL.clear(); A.setLayer(false); }
     keepPrevious();
     const z = A.page().cam.z, fa = freeArea();
     const maxW = fa.w * 0.6 / z, maxH = fa.h * 0.7 / z; const k = Math.min(1, maxW / w, maxH / h); w *= k; h *= k;
@@ -1514,7 +1514,7 @@
   const ANDROID_TR = () => !!(window.PSNative && window.PSNative.setTranslucent);
   async function androidTransparent(on) {
     try { await window.PSNative.setTranslucent(on); } catch (e) { toast('Şəffaf ekran açılmadı: ' + (e.message || e), 5000); return; }
-    A.transparentWindow = on; document.body.classList.toggle('transparent', on); document.documentElement.classList.toggle('transparent', on);
+    A.transparentWindow = on; SEL.clear(); A.setLayer(on); document.body.classList.toggle('transparent', on); document.documentElement.classList.toggle('transparent', on);
     $('#bTransp').classList.toggle('on', on); SEL.clear(); onSel(); A.render();
     if (on && !ST.ui.andTip) { ST.ui.andTip = 1; A.save(); modal(`<h3>Şəffaf ekran</h3><p>Arxada başqa proqramın (məsələn, PDF və ya şəkil) görünməsi üçün həmin proqramı açın, sonra «Son proqramlar» düyməsi ilə PenSync-ə qayıdın. Onun üstündə yazacaqsınız.</p><p>Bu ekranda qayçı arxadakı proqramdan kəsir. Android ilk dəfə ekranı çəkməyə icazə soruşacaq.</p><div class="acts"><button class="btn pri" data-close="0">Aydındır</button></div>`); }
     if (!on && window.PSNative.stopCapture) window.PSNative.stopCapture().catch(() => { });
@@ -1587,7 +1587,7 @@
     window.claude.use('desktop').then(async d => {
       DESK = d; if (!d || !d.window) return;
       try { d.app.dock.setIcon(LOGO_ICON).catch(() => { }); } catch (e) { }
-      try { const o = await d.window.getOptions(); if (o.applied && o.applied.transparent) { A.transparentWindow = true; document.body.classList.add('transparent'); try { const ds = await d.screen.getAllDisplays(), wb = await d.window.getBounds(), cx = wb.x + wb.width / 2, cy = wb.y + wb.height / 2; const dp = ds.find(x => cx >= x.bounds.x && cx < x.bounds.x + x.bounds.width && cy >= x.bounds.y && cy < x.bounds.y + x.bounds.height) || ds[0]; if (dp) await d.window.setBounds(dp.bounds); } catch (e) { } const st = document.createElement('style'); st.textContent = '#topbar{-webkit-app-region:drag;app-region:drag}#topbar button,#subbar,#props,#pages,#timer,.drawer{-webkit-app-region:no-drag;app-region:no-drag}'; document.head.appendChild(st); A.render();
+      try { const o = await d.window.getOptions(); if (o.applied && o.applied.transparent) { A.transparentWindow = true; A.setLayer(true); SEL.clear(); onSel(); document.body.classList.add('transparent'); try { const ds = await d.screen.getAllDisplays(), wb = await d.window.getBounds(), cx = wb.x + wb.width / 2, cy = wb.y + wb.height / 2; const dp = ds.find(x => cx >= x.bounds.x && cx < x.bounds.x + x.bounds.width && cy >= x.bounds.y && cy < x.bounds.y + x.bounds.height) || ds[0]; if (dp) await d.window.setBounds(dp.bounds); } catch (e) { } const st = document.createElement('style'); st.textContent = '#topbar{-webkit-app-region:drag;app-region:drag}#topbar button,#subbar,#props,#pages,#timer,.drawer{-webkit-app-region:no-drag;app-region:no-drag}'; document.head.appendChild(st); A.render();
         $('#bTransp').classList.add('on'); d.globalShortcut && d.globalShortcut.register('Control+Shift+L', () => setThrough(!through)).then(okk => okk && toast('Ctrl+Shift+L: siçanı arxadakı proqramlara keçirib geri qaytarır', 5000)).catch(() => { }); } } catch (e) { }
     }).catch(() => { });
   }

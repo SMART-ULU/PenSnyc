@@ -1,5 +1,10 @@
 # PenSync — dəyişikliklər
 
+## 10.9.0 (29 dekabr 2026)
+- Şəffaf ekran açılanda lövhədəki hər şey (yazılar, kəsilən testlər, vərəqlər, açılan fayllar) fonla birlikdə gizlənir. Ekranda yalnız panel və şəffaf ekranda yazdıqlarınız qalır. Adi ekrana qayıdanda lövhə olduğu kimi geri gəlir, şəffaf ekranda yazılanlar isə ayrıca saxlanır və növbəti dəfə şəffaf ekranda görünür.
+- Fiqurlar düyməsinə basan kimi fiqurların siyahısı açılır.
+- Qələm düyməsinin üstünə siçanla gələndə seçimlər artıq açılmır. Qələm, fırça, karandaş və digərləri düyməni basıb saxlayanda (və ya sağ düymə ilə) açılır.
+
 ## 10.8.0 (29 dekabr 2026)
 - Qələm daha sürətli və hamar yazır: yazarkən lövhənin qalan hissəsi yenidən çəkilmir, qələmin gedəcəyi yer əvvəlcədən göstərilir, əl titrəməsi hamarlanır, xətt qələmin qalxdığı yerdə bitir. Saxlama və kiçik şəkillər yazı vaxtı yox, qələm qalxandan sonra edilir. Geri al yaddaşı məhdudlaşdırıldı ki, uzun dərsdə proqram yavaşlamasın.
 - Barmaqla və pozanla pozanda dairəvi iz qalmır.

@@ -575,6 +575,17 @@ var APP = (function () {
     for (const o of page.objs) { if (ids.has(o.id)) continue; const b = A.bounds(o), cx = b.x + b.w / 2, cy = b.y + b.h / 2; if (boxes.some(r => cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h)) ids.add(o.id); }
     return ids;
   };
+  /* Şəffaf ekranın öz qatı: şəffaf ekran açılanda lövhədəki hər şey (yazılar, testlər, fayllar) fonla birlikdə gizlənir,
+     orada yazılanlar ayrıca saxlanır; adi ekrana qayıdanda lövhə olduğu kimi geri gəlir. */
+  A.layerTr = false;
+  const strip = o => JSON.stringify(o, (k, v) => k.startsWith('_') ? undefined : v);
+  function swapPage(p) {
+    const a = p.objs; p.objs = p._other || []; p._other = a;
+    const u = p.undo; p.undo = p._ou || []; p._ou = u; const r = p.redo; p.redo = p._or || []; p._or = r;
+    p._last = strip(p.objs);
+  }
+  A.setLayer = on => { on = !!on; if (A.layerTr === on) return; ST.pages.forEach(swapPage); A.layerTr = on; A.render(); };
+  A.normalObjs = p => (A.layerTr ? p._other : p.objs) || [];
   A.contentBounds = page => { let bb = null; for (const o of page.objs) { const b = A.bounds(o); bb = bb ? U.bbox([[bb.x, bb.y], [bb.x + bb.w, bb.y + bb.h], [b.x, b.y], [b.x + b.w, b.y + b.h]]) : b; } return bb; };
 
   /* ---------------- dəyişiklik və saxlama ---------------- */
@@ -591,7 +602,7 @@ var APP = (function () {
   A.newLessonMeta = () => { A.lesson = { id: 'L' + U.uid(), title: nowTitle(), created: Date.now(), auto: true }; };
   let thumbAt = 0, lastThumb = null;
   function lessonThumb() {
-    const pg = ST.pages.find(p => p.objs.length) || ST.pages[0]; if (!pg) return null;
+    const pg0 = ST.pages.find(p => A.normalObjs(p).length) || ST.pages[0]; if (!pg0) return null; const pg = Object.assign({}, pg0, { objs: A.normalObjs(pg0) });
     const r = A.contentBounds(pg); if (!r) return null;
     const W = 320, H = 220, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
     x.fillStyle = pg.bg && pg.bg.type !== 'transparent' && pg.bg.color ? pg.bg.color : '#ffffff'; x.fillRect(0, 0, W, H);
@@ -601,12 +612,16 @@ var APP = (function () {
     try { A.drawScene(x, pg, { x: cx - W / sc / 2, y: top, w: W / sc, h: vh }, sc, {}); } catch (e) { }
     return c.toDataURL('image/jpeg', 0.72);
   }
-  const hasContent = () => ST.pages.some(p => p.objs.length);
+  const hasContent = () => ST.pages.some(p => p.objs.length || (p._other && p._other.length));
   A.save = async (force) => {
     if (!A.lesson.id) A.newLessonMeta();
     const L = A.lesson;
     const data = { v: 1, id: L.id, title: L.title, created: L.created, cur: ST.cur, pen: ST.pen, eraser: ST.eraser, magic: ST.magic, ui: ST.ui, textSize: ST.textSize, stylusOnly: ST.stylusOnly,
-      pages: ST.pages.map(p => ({ id: p.id, bg: p.bg, cam: p.cam, objs: JSON.parse(JSON.stringify(p.objs, (k, v) => k.startsWith('_') ? undefined : v)) })) };
+      pages: ST.pages.map(p => {
+        const norm = A.layerTr ? (p._other || []) : p.objs, tr = A.layerTr ? p.objs : (p._other || []);
+        norm.forEach(o => { delete o.tr; }); tr.forEach(o => { o.tr = true; });
+        return { id: p.id, bg: p.bg, cam: p.cam, objs: JSON.parse(strip(norm.concat(tr))) };
+      }) };
     data.auto = !!L.auto; data.autoShape = ST.auto;
     await U.dbPut('kv', 'L:' + L.id, data);
     await U.dbPut('kv', 'current', L.id);
@@ -626,7 +641,8 @@ var APP = (function () {
     ST.cur = Math.min(d.cur || 0, ST.pages.length - 1);
     if (d.pen) ST.pen = Object.assign(ST.pen, d.pen); if (d.magic) ST.magic = Object.assign(ST.magic, d.magic); if (d.ui) ST.ui = Object.assign(ST.ui, d.ui); if (d.eraser) ST.eraser = d.eraser; if (d.textSize) ST.textSize = d.textSize;
     ST.auto = d.autoShape !== undefined ? !!d.autoShape : !!d.auto; ST.stylusOnly = !!d.stylusOnly;
-    ST.pages.forEach(p => { p._last = JSON.stringify(p.objs); });
+    ST.pages.forEach(p => { const all = p.objs || []; p.objs = all.filter(o => !o.tr); p._other = all.filter(o => o.tr); p._ou = []; p._or = []; p._last = JSON.stringify(p.objs); });
+    A.layerTr = false; if (A.transparentWindow) A.setLayer(true);
     A.lesson = { id: d.id || ('L' + U.uid()), title: d.title || nowTitle(), created: d.created || Date.now(), auto: d.title ? !!d.auto : true };
     thumbAt = 0; lastThumb = null;
   }
@@ -644,7 +660,7 @@ var APP = (function () {
   A.openLesson = async id => { const d = await U.dbGet('kv', 'L:' + id); if (!d) return false; await A.save(true); applyLesson(d); await U.dbPut('kv', 'current', id); return true; };
   A.newLesson = async (skipSave) => {
     if (!skipSave) await A.save(true);
-    const bg = JSON.parse(JSON.stringify(A.page().bg)); const p = newPage(); p.bg = bg; p._last = '[]';
+    const bg = JSON.parse(JSON.stringify(A.page().bg)); const p = newPage(); p.bg = bg; p._last = '[]'; p._other = [];
     ST.pages = [p]; ST.cur = 0; A.newLessonMeta(); thumbAt = 0; lastThumb = null;
     await U.dbPut('kv', 'current', A.lesson.id);
   };
