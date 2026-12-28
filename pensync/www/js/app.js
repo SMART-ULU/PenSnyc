@@ -150,6 +150,17 @@ var APP = (function () {
     for (let i = 0; i < 900; i++) { x.globalAlpha = 0.25 + rnd() * 0.75; x.fillRect(Math.floor(rnd() * 48), Math.floor(rnd() * 48), 1, 1 + (rnd() < 0.3 ? 1 : 0)); }
     pat = c.createPattern(g, 'repeat'); GRAIN.set(color, pat); return pat;
   }
+  // köməkçi vərəq: rəng və fon (sadə, xətli, damalı, nöqtəli)
+  function drawSheet(c, o) {
+    const fill = o.fill || '#ffffff'; c.save(); c.fillStyle = fill; c.fillRect(o.x, o.y, o.w, o.h);
+    const [r, g, b] = U.hexToRgb(fill); const dark = (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.45;
+    const sp = o.sp || 32; c.beginPath(); c.rect(o.x, o.y, o.w, o.h); c.clip();
+    c.strokeStyle = c.fillStyle = dark ? 'rgba(255,255,255,.22)' : 'rgba(30,64,175,.16)'; c.lineWidth = 1;
+    if (o.pat === 'lines' || o.pat === 'grid') { c.beginPath(); for (let y = o.y + sp; y < o.y + o.h; y += sp) { c.moveTo(o.x, y); c.lineTo(o.x + o.w, y); } if (o.pat === 'grid') for (let x = o.x + sp; x < o.x + o.w; x += sp) { c.moveTo(x, o.y); c.lineTo(x, o.y + o.h); } c.stroke(); }
+    else if (o.pat === 'dots') { for (let y = o.y + sp; y < o.y + o.h; y += sp) for (let x = o.x + sp; x < o.x + o.w; x += sp) { c.beginPath(); c.arc(x, y, 1.4, 0, TAU); c.fill(); } }
+    c.restore();
+    if (o.border !== false) { c.strokeStyle = dark ? '#475569' : '#cbd5e1'; c.lineWidth = 1; c.strokeRect(o.x, o.y, o.w, o.h); }
+  }
   function drawStroke(c, o) {
     const p = o.pts; if (!p.length) return; c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = c.fillStyle = o.color;
     switch (o.tool) {
@@ -348,11 +359,14 @@ var APP = (function () {
         String(o.text).split('\n').forEach((l, i) => c.fillText(l, o.x, o.y + i * o.size * 1.25)); c.restore(); break;
       }
       case 'image': {
+        if (o.sheet) { drawSheet(c, o); break; }
         const e = getImg(o.img);
         if (!e) { c.fillStyle = '#f1f5f9'; c.fillRect(o.x, o.y, o.w, o.h); break; }
         let src = e.img;
         if (o.pdf) { const need = o.w * z * DPR; const hi = HI.get(o.img); if (hi && hi.w >= need * 0.8) src = hi.img; else if (need > e.w * 1.25) { if (hi) src = hi.img; clearTimeout(o._hiT); const want = Math.min(need * 1.3, 5000); o._hiT = setTimeout(() => hiRes(o, want), 300); } }
-        c.save(); c.imageSmoothingQuality = 'high'; c.drawImage(src, o.x, o.y, o.w, o.h); c.restore();
+        c.save(); c.imageSmoothingQuality = 'high';
+        if (o.src) { const iw = src.width, ih = src.height; c.drawImage(src, o.src.x * iw, o.src.y * ih, Math.max(1, o.src.w * iw), Math.max(1, o.src.h * ih), o.x, o.y, o.w, o.h); } else c.drawImage(src, o.x, o.y, o.w, o.h);
+        c.restore();
         if (o.border) { c.strokeStyle = '#cbd5e1'; c.lineWidth = 1; c.strokeRect(o.x, o.y, o.w, o.h); }
         break;
       }
@@ -427,8 +441,9 @@ var APP = (function () {
     if (!A.transparentWindow) drawBg(ctx, pg.bg, cam, cv.width, cv.height, DPR);
     ctx.setTransform(DPR * cam.z, 0, 0, DPR * cam.z, -cam.x * cam.z * DPR, -cam.y * cam.z * DPR);
     const vr = A.viewRect(); let anim = false;
+    const bgl = A.transparentWindow ? A.bgLayer(pg) : null;
     for (const o of pg.objs) {
-      if (o._hidden) continue;
+      if (o._hidden || (bgl && bgl.has(o.id))) continue;
       const b = A.bounds(o); if (!U.rectsHit(b, { x: vr.x - 50, y: vr.y - 50, w: vr.w + 100, h: vr.h + 100 })) continue;
       try { A.drawObj(ctx, o, cam.z, now); } catch (e) { console.warn(e); }
       if (o.type === 'sim' && o.play !== false) anim = true;
@@ -500,6 +515,13 @@ var APP = (function () {
     const now = performance.now();
     for (const o of page.objs) { if (opts.only && !opts.only.has(o.id)) continue; if (!U.rectsHit(A.bounds(o), rect)) continue; try { A.drawObj(c, o, scale, now); } catch (e) { } }
     c.restore();
+  };
+  // şəffaf ekranda lövhənin «fon qatı» gizlənir: kəsilən testlər, vərəqlər, açılan fayllar və üstlərindəki qeydlər
+  A.bgLayer = page => {
+    const base = page.objs.filter(o => o.cut || o.sheet || (o.type === 'image' && o.pdf)), ids = new Set(base.map(o => o.id)); if (!base.length) return ids;
+    const boxes = base.map(o => A.bounds(o));
+    for (const o of page.objs) { if (ids.has(o.id)) continue; const b = A.bounds(o), cx = b.x + b.w / 2, cy = b.y + b.h / 2; if (boxes.some(r => cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h)) ids.add(o.id); }
+    return ids;
   };
   A.contentBounds = page => { let bb = null; for (const o of page.objs) { const b = A.bounds(o); bb = bb ? U.bbox([[bb.x, bb.y], [bb.x + bb.w, bb.y + bb.h], [b.x, b.y], [b.x + b.w, b.y + b.h]]) : b; } return bb; };
 

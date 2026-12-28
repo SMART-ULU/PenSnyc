@@ -108,6 +108,20 @@
   const itemKey = el => el.dataset.key || el.dataset.tool || el.dataset.act || el.id;
   const barItems = () => [...barEl.children].filter(el => el.id !== 'grip');
   const DEFAULT_ORDER = barItems().map(itemKey);
+  // paneldə hansı düymələrin görünəcəyi (quş qoyulan görünür)
+  const ALWAYS = new Set(['menu']);
+  function applyHidden() { const hid = new Set(ST.ui.hidden || []); barItems().forEach(el => el.classList.toggle('ui-off', hid.has(itemKey(el)) && !ALWAYS.has(itemKey(el)))); }
+  function applyPagesVis() { document.body.classList.toggle('no-pages', ST.ui.pages === false); }
+  function barButtonsDialog() {
+    const hid = new Set(ST.ui.hidden || []);
+    const NAMES = { penSq: 'Qələm rəngləri', bgSq: 'Fon rəngləri' };
+    const items = barItems().filter(el => !el.classList.contains('sep')).map(el => { const k = itemKey(el), sp = el.querySelector('span'), ic = el.querySelector('i'); return { k, name: NAMES[el.id] || (sp ? sp.textContent : k), icon: ic ? ic.innerHTML : '' }; });
+    modal(`<h3>Paneldəki düymələr</h3><div class="bbl">${items.map(it => `<label class="bbi"><input type="checkbox" data-bk="${U.esc(it.k)}" ${hid.has(it.k) ? '' : 'checked'} ${ALWAYS.has(it.k) ? 'disabled' : ''}><span class="ic">${it.icon}</span><span>${U.esc(it.name)}</span></label>`).join('')}</div><div class="acts"><button class="btn" data-all>Hamısını göstər</button><button class="btn pri" data-close="0">Hazırdır</button></div>`, m => {
+      const upd = () => { ST.ui.hidden = [...m.querySelectorAll('[data-bk]')].filter(x => !x.checked).map(x => x.dataset.bk); applyHidden(); layoutBar(); A.save(); };
+      m.querySelectorAll('[data-bk]').forEach(x => x.onchange = upd);
+      m.querySelector('[data-all]').onclick = () => { m.querySelectorAll('[data-bk]').forEach(x => { x.checked = true; }); upd(); };
+    });
+  }
   function applyOrder() {
     const want = Array.isArray(ST.ui.order) ? ST.ui.order : null; if (!want) return;
     const map = new Map(barItems().map(el => [itemKey(el), el]));
@@ -404,26 +418,36 @@
   const S = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   /* vərəq və kəsilən test: üstündəki tutacaqla yerini dəyiş, küncündən böyüt (istənilən alətlə işləyir) */
   const HS = 22;
-  const handleObjs = () => A.page().objs.filter(o => (o.sheet || o.cut) && !o._hidden);
+  const handleObjs = () => A.transparentWindow ? [] : A.page().objs.filter(o => (o.sheet || o.cut) && !o._hidden);
   function handleRects(o) {
     const a = A.toScreen(o.x, o.y), b = A.toScreen(o.x + o.w, o.y + o.h);
-    const ty = a[1] - 28 >= 0 ? a[1] - 28 : a[1] + 2;
-    return { move: { x: a[0], y: ty, w: 78, h: 26 }, br: { x: b[0] - HS, y: b[1] - HS, w: HS, h: HS }, bl: { x: a[0], y: b[1] - HS, w: HS, h: HS }, a, b };
+    const ty = a[1] - 28 >= 0 ? a[1] - 28 : a[1] + 2, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    const r = { move: { x: a[0], y: ty, w: 78, h: 26 }, tool: { x: a[0] + 84, y: ty, w: o.cut ? (o._cropping ? 82 : 66) : 56, h: 26 }, br: { x: b[0] - HS, y: b[1] - HS, w: HS, h: HS }, bl: { x: a[0], y: b[1] - HS, w: HS, h: HS }, a, b };
+    if (o._cropping) Object.assign(r, { cl: { x: a[0] - 9, y: my - 26, w: 18, h: 52 }, cr: { x: b[0] - 9, y: my - 26, w: 18, h: 52 }, ct: { x: mx - 26, y: a[1] - 9, w: 52, h: 18 }, cb: { x: mx - 26, y: b[1] - 9, w: 52, h: 18 } });
+    return r;
   }
   const inR = (p, r) => p[0] >= r.x && p[0] <= r.x + r.w && p[1] >= r.y && p[1] <= r.y + r.h;
   function hitGrab(sp) {
     const list = handleObjs();
-    for (let i = list.length - 1; i >= 0; i--) { const o = list[i], r = handleRects(o); for (const k of ['move', 'br', 'bl']) if (inR(sp, r[k])) return { o, kind: k }; }
+    for (let i = list.length - 1; i >= 0; i--) { const o = list[i], r = handleRects(o); for (const k of ['move', 'tool', 'cl', 'cr', 'ct', 'cb', 'br', 'bl']) if (r[k] && inR(sp, r[k])) return { o, kind: k }; }
     return null;
   }
   const centerIn = (b, r) => { const cx = b.x + b.w / 2, cy = b.y + b.h / 2; return cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h; };
   function grabAct(h, p0) {
-    const o = h.o, b0 = { x: o.x, y: o.y, w: o.w, h: o.h }, z = A.page().cam.z, min = 80 / z, ratio = b0.h / b0.w;
+    const o = h.o, b0 = { x: o.x, y: o.y, w: o.w, h: o.h }, z = A.page().cam.z, min = (h.kind[0] === 'c' ? 30 : 80) / z, ratio = b0.h / b0.w, src0 = Object.assign({ x: 0, y: 0, w: 1, h: 1 }, o.src || {});
     const attached = h.kind === 'move' ? A.page().objs.filter(x => x !== o && !x.sheet && !x.cut && !(x.type === 'image' && x.pdf) && centerIn(A.bounds(x), b0)) : [];
     return {
       move: (ev, q) => {
         const dx = q[0] - p0[0], dy = q[1] - p0[1];
         if (h.kind === 'move') { const mx = b0.x + dx - o.x, my = b0.y + dy - o.y; A.moveObj(o, mx, my); attached.forEach(a => A.moveObj(a, mx, my)); }
+        else if (h.kind[0] === 'c') {
+          // kırpma: kənarı içəri çəkəndə şəklin o hissəsi kəsilir, çölə çəkəndə geri gəlir
+          const s0 = src0, kx = b0.w / s0.w, ky = b0.h / s0.h;
+          if (h.kind === 'cl') { const d = U.clamp(dx, -s0.x * kx, b0.w - min); o.x = b0.x + d; o.w = b0.w - d; o.src = { x: s0.x + d / kx, y: s0.y, w: s0.w - d / kx, h: s0.h }; }
+          if (h.kind === 'cr') { const d = U.clamp(dx, min - b0.w, (1 - s0.x - s0.w) * kx); o.w = b0.w + d; o.src = { x: s0.x, y: s0.y, w: s0.w + d / kx, h: s0.h }; }
+          if (h.kind === 'ct') { const d = U.clamp(dy, -s0.y * ky, b0.h - min); o.y = b0.y + d; o.h = b0.h - d; o.src = { x: s0.x, y: s0.y + d / ky, w: s0.w, h: s0.h - d / ky }; }
+          if (h.kind === 'cb') { const d = U.clamp(dy, min - b0.h, (1 - s0.y - s0.h) * ky); o.h = b0.h + d; o.src = { x: s0.x, y: s0.y, w: s0.w, h: s0.h + d / ky }; }
+        }
         else {
           let nw = Math.max(min, h.kind === 'br' ? b0.w + dx : b0.w - dx);
           o.w = nw; o.h = o.cut ? nw * ratio : Math.max(min, b0.h + dy);
@@ -432,7 +456,7 @@
         A.render();
       },
       up: () => { A.commit(); A.changed(); },
-      cancel: () => { Object.assign(o, b0); A.render(); },
+      cancel: () => { Object.assign(o, b0); o.src = o.src ? src0 : o.src; A.render(); },
     };
   }
   A.onFrameScreen = c => {
@@ -443,6 +467,11 @@
       c.beginPath(); if (c.roundRect) c.roundRect(r.move.x, r.move.y, r.move.w, r.move.h, 7); else c.rect(r.move.x, r.move.y, r.move.w, r.move.h); c.fill();
       c.fillStyle = '#fff'; c.font = '600 12px Manrope, system-ui, sans-serif'; c.textBaseline = 'middle';
       c.fillText('✥ Daşı', r.move.x + 10, r.move.y + r.move.h / 2 + 1);
+      c.fillStyle = o._cropping ? 'rgba(22,163,74,.95)' : (o.sheet ? 'rgba(37,99,235,.92)' : 'rgba(255,90,31,.92)');
+      c.beginPath(); if (c.roundRect) c.roundRect(r.tool.x, r.tool.y, r.tool.w, r.tool.h, 7); else c.rect(r.tool.x, r.tool.y, r.tool.w, r.tool.h); c.fill();
+      c.fillStyle = '#fff'; c.fillText(o.cut ? (o._cropping ? '✓ Hazırdır' : '⌗ Kırp') : '◧ Fon', r.tool.x + 9, r.tool.y + r.tool.h / 2 + 1);
+      if (o._cropping) { c.strokeStyle = '#16a34a'; c.lineWidth = 2; c.setLineDash([6, 4]); c.strokeRect(r.a[0], r.a[1], r.b[0] - r.a[0], r.b[1] - r.a[1]); c.setLineDash([]);
+        for (const k of ['cl', 'cr', 'ct', 'cb']) { const q = r[k]; c.fillStyle = '#16a34a'; c.beginPath(); if (c.roundRect) c.roundRect(q.x + 3, q.y + 3, q.w - 6, q.h - 6, 4); else c.rect(q.x + 3, q.y + 3, q.w - 6, q.h - 6); c.fill(); } }
       for (const k of ['br', 'bl']) { const q = r[k]; c.fillStyle = 'rgba(255,255,255,.95)'; c.strokeStyle = o.sheet ? '#2563eb' : '#ff5a1f'; c.lineWidth = 2; c.fillRect(q.x + 3, q.y + 3, q.w - 6, q.h - 6); c.strokeRect(q.x + 3, q.y + 3, q.w - 6, q.h - 6); }
       c.restore();
     }
@@ -455,10 +484,14 @@
     if (ptrs.size > 1) return;
     closePops();
     const p = W(e), z = A.page().cam.z;
-    const touchPan = ST.stylusOnly && sawPen && e.pointerType === 'touch' && !['select', 'hand'].includes(ST.tool);
+    const touchPan = ST.stylusOnly && sawPen && e.pointerType === 'touch' && !['select', 'hand'].includes(ST.tool) && ST.fingerErase === false;
     if (e.button === 1 || space || ST.tool === 'hand' || touchPan) { act = panAct(e); return; }
     if (e.button === 2) return;
-    { const hh = hitGrab(S(e)); if (hh) { act = grabAct(hh, p); return; } }
+    { const hh = hitGrab(S(e)); if (hh) {
+      if (hh.kind === 'tool') { if (hh.o.cut) { const on = !hh.o._cropping; A.page().objs.forEach(x => { delete x._cropping; }); if (on) hh.o._cropping = true; A.render(); } else sheetBgPop(hh.o, S(e)); return; }
+      act = grabAct(hh, p); return; } }
+    // stilusla yazılan cihazda barmaq pozan kimi işləyir
+    if (e.pointerType === 'touch' && sawPen && ST.fingerErase !== false && DRAW_TOOLS.has(ST.tool)) { act = TOOLS.eraser(e, p, z); return; }
     act = (TOOLS[ST.tool] || TOOLS.select)(e, p, z);
   });
   cv.addEventListener('pointermove', e => {
@@ -671,6 +704,7 @@
     const tl = A.toWorld(fa.L + 8, fa.T + 34);
     A.addObj({ type: 'image', x: tl[0], y: tl[1], w, h, img: id, border: true, cut: true });
     SEL.clear(); onSel(); setTool('pen'); A.changed();
+    if (A.transparentWindow) setTransparent(false);
   }
   // Windows: qayçı basılan kimi kompüterin ekranı görünür, test oradan işarələnib kəsilir
   let snipping = false;
@@ -699,6 +733,20 @@
     toast(`Əvvəlki test vərəqi və qeydləri ilə ${ST.cur}-ci səhifədə saxlandı`, 3500);
     return olds.some(o => o.sheet);
   }
+  // vərəqin rəngi və fonu
+  const SHEET_COLORS = ['#ffffff', '#fffbeb', '#fef9c3', '#ecfdf5', '#eff6ff', '#f3f4f6', '#1f2937', '#14532d'];
+  function sheetBgPop(o, sp) {
+    closePops();
+    const pop = U.el('div', { class: 'cut-pop panel sheet-pop' }, `<div class="row">${SHEET_COLORS.map(c => `<button class="sw ${(o.fill || '#ffffff') === c ? 'on' : ''}" data-sf="${c}" style="background:${c}"></button>`).join('')}<label class="sw pick" title="Başqa rəng"><input type="color" data-sfc value="${o.fill || '#ffffff'}"></label></div>
+      <div class="row">${[['plain', 'Sadə'], ['lines', 'Xətli'], ['grid', 'Damalı'], ['dots', 'Nöqtəli']].map(([k, n]) => `<button class="chip ${(o.pat || 'plain') === k ? 'on' : ''}" data-sp="${k}">${n}</button>`).join('')}</div>`);
+    const v = A.view(); pop.style.left = U.clamp(sp[0] - 20, 8, v.w - 340) + 'px'; pop.style.top = U.clamp(sp[1] + 18, 8, v.h - 120) + 'px';
+    document.getElementById('app').appendChild(pop);
+    const set = (k, val) => { o[k] = val; A.commit(); A.changed(); };
+    pop.addEventListener('pointerdown', e => e.stopPropagation());
+    pop.onclick = e => { const b = e.target.closest('[data-sf],[data-sp]'); if (!b) return; if (b.dataset.sf) set('fill', b.dataset.sf); if (b.dataset.sp) set('pat', b.dataset.sp === 'plain' ? undefined : b.dataset.sp); pop.querySelectorAll('.on').forEach(x => x.classList.remove('on')); b.classList.add('on'); };
+    pop.querySelector('[data-sfc]').addEventListener('input', e => set('fill', e.target.value));
+  }
+
   // köməkçi ağ vərəq: açıq PDF səhifəsinin yanına qoyulur, ikisi birlikdə ekrana sığdırılır
   let sheetImg = null;
   async function sheetImgId() {
@@ -928,7 +976,7 @@
       case 'gl': o.p[arg] = !o.p[arg]; break;
       case 'photo': pickImage(async f => { o.photo = await A.storeImage(f); A.commit(); renderProps(); }); return;
       case 'split': SPLIT.open(o); return;
-      case 'tobank': { const e2 = A.getImg(o.img); if (e2) { const c = document.createElement('canvas'); c.width = e2.w; c.height = e2.h; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(e2.img, 0, 0); await BANK.add(c); toast('Test bankına əlavə olundu'); } return; }
+      case 'tobank': { const e2 = A.getImg(o.img); if (e2) { const b = A.bounds(o), sc = Math.max(1, Math.min(4, e2.w * ((o.src && o.src.w) || 1) / b.w)); const c = document.createElement('canvas'); c.width = Math.round(b.w * sc); c.height = Math.round(b.h * sc); A.drawScene(c.getContext('2d'), A.page(), b, sc, { bg: false, white: true, only: new Set([o.id]) }); await BANK.add(c); toast('Test bankına əlavə olundu'); } return; }
       case 'dup': { const cp = objs.map(ob => { const n = JSON.parse(JSON.stringify(ob)); n.id = U.uid(); A.moveObj(n, 30, 30); return n; }); A.page().objs.push(...cp); SEL.clear(); cp.forEach(n => SEL.add(n.id)); break; }
       case 'front': { const pg = A.page(); pg.objs = pg.objs.filter(x => !SEL.has(x.id)).concat(objs); break; }
       case 'back': { const pg = A.page(); pg.objs = objs.concat(pg.objs.filter(x => !SEL.has(x.id))); break; }
@@ -1385,8 +1433,8 @@
     let inst = ''; try { const st = DESK && DESK.install ? await DESK.install.state() : 'unavailable'; if (st === 'available') inst = '<button class="btn pri" data-mn="install">Windows proqramı kimi quraşdır</button>'; else if (st === 'installed' && DESK.install.open && !DESK.window) inst = '<button class="btn" data-mn="openapp">Quraşdırılmış proqramı aç</button>'; } catch (e) { }
     const desk = DESK && DESK.window ? `<button class="btn" data-mn="transp">${A.transparentWindow ? 'Adi pəncərəyə qayıt' : 'Şəffaf rejim: ekranın üstündə yaz'}</button>` : '';
     modal(`<h3>Menyu</h3><p class="cap" style="margin-top:-6px">PenSync v${typeof APP_VERSION !== 'undefined' ? APP_VERSION : '?'}${typeof APP_DATE !== 'undefined' ? ' · ' + APP_DATE : ''}</p><div class="acts" style="justify-content:flex-start;flex-wrap:wrap">${inst}${desk}
-      <button class="btn" data-mn="license">Sınaq müddəti</button><button class="btn" data-mn="barcolor">Panelin rəngi</button><button class="btn" data-mn="barorder">Düymələrin ilkin düzülüşü</button><button class="btn" data-mn="labels">${ST.ui.labels === false ? 'Düymə adlarını göstər' : 'Düymə adlarını gizlət'}</button><button class="btn" data-mn="barpos">Paneli yuxarı qaytar</button><button class="btn" data-mn="full">Tam ekran</button><button class="btn" data-mn="stylus">${ST.stylusOnly ? '✓ ' : ''}Yalnız stilusla yaz</button><button class="btn" data-mn="fit">Məzmunu ekrana sığdır</button><button class="btn" data-mn="unlock">Kilidləri aç</button><button class="btn" data-mn="openlesson">Dərs faylını aç</button><button class="btn dan" data-mn="new">Yeni dərs</button><button class="btn" data-mn="keys">Qısayollar</button></div>
-      <p class="cap">Hər şey bu cihazda avtomatik saxlanır. Proqramı Android-də Claude tətbiqində və ya brauzerdə açın. Windows-da Claude proqramında «Windows proqramı kimi quraşdır» düyməsi ilə ayrıca proqram kimi quraşdırın.</p><div class="acts"><button class="btn" data-close="0">Bağla</button></div>`, (m, close) => {
+      <button class="btn" data-mn="license">Sınaq müddəti</button><button class="btn" data-mn="barcolor">Panelin rəngi</button><button class="btn" data-mn="barorder">Düymələrin ilkin düzülüşü</button><button class="btn" data-mn="labels">${ST.ui.labels === false ? 'Düymə adlarını göstər' : 'Düymə adlarını gizlət'}</button><button class="btn" data-mn="barpos">Paneli yuxarı qaytar</button><button class="btn" data-mn="full">Tam ekran</button><button class="btn" data-mn="stylus">${ST.stylusOnly ? '✓ ' : ''}Yalnız stilusla yaz</button><button class="btn" data-mn="finger">${ST.fingerErase !== false ? '✓ ' : ''}Stilusla yaz, barmaqla poz</button><button class="btn" data-mn="pages">${ST.ui.pages === false ? 'Səhifə göstəricisini göstər' : 'Səhifə göstəricisini gizlət'}</button><button class="btn" data-mn="barbtns">Paneldəki düymələr</button><button class="btn" data-mn="fit">Məzmunu ekrana sığdır</button><button class="btn" data-mn="unlock">Kilidləri aç</button><button class="btn" data-mn="openlesson">Dərs faylını aç</button><button class="btn dan" data-mn="new">Yeni dərs</button><button class="btn" data-mn="keys">Qısayollar</button></div>
+      <p class="cap">Hər dərs bu cihazda avtomatik saxlanır və Arxivdə görünür.</p><div class="acts"><button class="btn" data-close="0">Bağla</button></div>`, (m, close) => {
       m.querySelectorAll('[data-mn]').forEach(b => b.onclick = async () => {
         const k = b.dataset.mn;
         if (k === 'install') { try { const r = await DESK.install.request(); if (r === 'installed') toast('Quraşdırılır. Proqram ayrıca pəncərədə açılacaq.'); } catch (e) { toast('Quraşdırma alınmadı'); } close(null); }
@@ -1398,6 +1446,9 @@
         if (k === 'barcolor') { close(null); const c = await pickColor(ST.ui.color || '#ffffff', 'Panelin rəngi'); if (c) { ST.ui.color = c; layoutBar(); A.save(); } }
         if (k === 'barpos') { close(null); Object.assign(ST.ui, { dock: 'top', x: null, y: null, folded: false, mini: false }); setMini(false); }
         if (k === 'full') { close(null); try { document.fullscreenElement ? await document.exitFullscreen() : await document.documentElement.requestFullscreen(); } catch (e) { toast('Tam ekran bu görünüşdə açılmır'); } }
+        if (k === 'finger') { ST.fingerErase = ST.fingerErase === false; A.save(); close(null); toast(ST.fingerErase ? 'Stilus yazır, barmaq pozur' : 'Barmaq da yazır'); }
+        if (k === 'pages') { ST.ui.pages = ST.ui.pages === false; applyPagesVis(); A.save(); close(null); }
+        if (k === 'barbtns') { close(null); barButtonsDialog(); }
         if (k === 'stylus') { ST.stylusOnly = !ST.stylusOnly; A.save(); close(null); toast(ST.stylusOnly ? 'Barmaq lövhəni sürüşdürəcək, stilus yazacaq' : 'Barmaqla da yazmaq olar'); }
         if (k === 'fit') { close(null); fitContent(); }
         if (k === 'unlock') { A.page().objs.forEach(o => delete o.locked); A.commit(); close(null); toast('Bu səhifədəki kilidlər açıldı'); }
@@ -1481,7 +1532,7 @@
     try { await A.load(); } catch (e) { console.warn(e); }
     try { await LIC.init(); } catch (e) { console.warn(e); }
     try { if (innerWidth < 600 && !localStorage.getItem('dl-ui')) { ST.ui.folded = true; localStorage.setItem('dl-ui', '1'); } } catch (e) { }
-    applyOrder(); A.init(); layoutBar(); paintLocks(); setTool('pen'); A.renderBarSq(); if (ST.ui.mini) setMini(true);
+    applyOrder(); applyHidden(); applyPagesVis(); A.init(); layoutBar(); paintLocks(); setTool('pen'); A.renderBarSq(); if (ST.ui.mini) setMini(true);
     { const st = LIC.state(); if (st.phase === 'trial' && st.left <= 7) setTimeout(() => toast(`Pulsuz sınaq müddətinin bitməsinə ${st.left} gün qalıb`, 5000), 1500); } $('#bAuto').classList.toggle('on', ST.auto); renderPages(); zoomLbl(); A.render();
     ST.pages.forEach((p, i) => { if (i !== ST.cur) setTimeout(() => A.onThumb(i), 300 + i * 60); });
     setTimeout(() => A.onThumb(ST.cur), 200);

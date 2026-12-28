@@ -155,7 +155,7 @@ body.dock-right #props,body.dock-right #timer{right:auto;left:8px}
 .fly .sizes button{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--pan2);display:grid;place-items:center;cursor:pointer}
 .fly .sizes button.on{border-color:var(--acc)}
 .fly .sizes b{display:block;border-radius:50%;background:var(--ink)}
-body.transparent #zoomLbl{display:none!important}
+body.transparent #pages,body.transparent #zoomLbl,body.no-pages #pages{display:none!important}
 #bubble{position:fixed;z-index:40;width:58px;height:58px;border-radius:50%;border:0;padding:0;background:transparent;box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer;touch-action:none}
 #bubble svg{width:58px;height:58px;display:block}
 #topbar .tb.locked i{opacity:.4}
@@ -226,3 +226,18 @@ html.native-desktop #topbar #bClose{display:flex}
 
 /* paneldə izah yazıları göstərilmir */
 #subbar .cap{display:none!important}
+
+/* paneldə gizlədilən düymələr */
+#topbar .ui-off{display:none!important}
+.bbl{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px;max-height:60vh;overflow:auto}
+.bbi{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.bbi input{width:18px;height:18px}
+.bbi .ic{width:24px;height:24px;display:grid;place-items:center}
+.bbi .ic svg{width:22px;height:22px}
+/* vərəqin rəngi */
+.sheet-pop{flex-direction:column;align-items:flex-start;gap:6px;padding:8px}
+.sheet-pop .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sheet-pop .sw{width:28px;height:28px;border-radius:7px;border:1px solid rgba(0,0,0,.2);cursor:pointer;padding:0}
+.sheet-pop .sw.on{box-shadow:0 0 0 2px var(--acc)}
+.sheet-pop .sw.pick{position:relative;overflow:hidden;background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)}
+.sheet-pop .sw.pick input{position:absolute;inset:0;opacity:0;cursor:pointer}

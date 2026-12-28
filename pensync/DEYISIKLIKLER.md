@@ -1,5 +1,14 @@
 # PenSync — dəyişikliklər
 
+## 10.7.0 (28 dekabr 2026)
+- Kırpma: kəsilən testin yuxarısındakı «Kırp» düyməsini basın, kənarlardakı yaşıl tutacaqları içəri çəkib artıq hissələri kəsin. Çölə çəkəndə kəsilən hissə geri gəlir. Bitəndə «Hazırdır» basın.
+- Vərəqin rəngi və fonu: vərəqin yuxarısındakı «Fon» düyməsi ilə rəng (ağ, krem, sarı, yaşıl, mavi, boz, qara, yaşıl lövhə və istənilən rəng) və fon (sadə, xətli, damalı, nöqtəli) seçilir.
+- Stilusla yaz, barmaqla poz: stilus olan planşet və ekranlarda qələm yazır, barmaqla toxunanda pozur. Menyudan söndürmək olar.
+- Şəffaf ekranda kəsilən testlər, vərəqlər, açılan PDF-lər və onların üstündəki qeydlər də fonla birlikdə gizlənir. Yenə basanda geri gəlir. Şəffaf ekranda kəsilən test lövhəyə gələn kimi adi görünüşə qayıdır.
+- Şəffaf ekranda aşağıdakı səhifə göstəricisi görünmür, yalnız panel qalır.
+- Menyuda «Səhifə göstəricisini gizlət/göstər».
+- Menyuda «Paneldəki düymələr»: hansı düymənin qabağında quş varsa, o paneldə görünür. Menyu düyməsi həmişə qalır.
+
 ## 10.6.0 (27 dekabr 2026)
 - Qələmlər artıq bir-birindən aydın fərqlənir:
   - Qələm: təmiz xətt, basqıya görə yüngülcə qalınlaşıb incəlir.
